@@ -396,8 +396,24 @@ export default function BoardStage({
     [scale]
   );
 
-  const handleTouchStart = (e) => {
+  const touchRafRef = useRef(0);
+  const applyStageTransformDom = useCallback((nextPan, nextZoom) => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (nextZoom <= 1.001 && Math.abs(nextPan.x) < 0.5 && Math.abs(nextPan.y) < 0.5) {
+      el.style.transform = '';
+    } else {
+      el.style.transform = `translate3d(${nextPan.x.toFixed(1)}px, ${nextPan.y.toFixed(1)}px, 0) scale(${nextZoom.toFixed(4)})`;
+    }
+  }, []);
+
+  const handleTouchStartRef = useRef(null);
+  const handleTouchMoveRef = useRef(null);
+  const handleTouchEndRef = useRef(null);
+
+  handleTouchStartRef.current = (e) => {
     if (e.touches.length >= 2) {
+      e.preventDefault();
       // Cancel any accidental single-finger drag or laser started just before the second finger touched
       if (dragRef.current) {
         if (dragRef.current.mode === 'student-point') {
@@ -429,7 +445,13 @@ export default function BoardStage({
         startPan: { ...panRef.current },
         startMid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
       };
-    } else if (readOnly && e.touches.length === 1 && userZoomRef.current > 1.02 && !studentPointMode) {
+    } else if (
+      readOnly &&
+      e.touches.length === 1 &&
+      userZoomRef.current > 1.02 &&
+      !studentPointMode &&
+      touchGestureRef.current?.mode !== 'cooldown'
+    ) {
       const p = getLocalTouchPoint(e.touches[0]);
       touchGestureRef.current = {
         mode: 'pan1',
@@ -440,9 +462,12 @@ export default function BoardStage({
     }
   };
 
-  const handleTouchMove = (e) => {
-    if (!touchGestureRef.current) return;
+  handleTouchMoveRef.current = (e) => {
     const g = touchGestureRef.current;
+    if (!g || g.mode === 'cooldown') {
+      if (g?.mode === 'cooldown') e.preventDefault();
+      return;
+    }
     if (g.mode === 'pinch' && e.touches.length >= 2) {
       e.preventDefault();
       const p1 = getLocalTouchPoint(e.touches[0]);
@@ -455,8 +480,15 @@ export default function BoardStage({
         x: mid.x - (g.startMid.x - g.startPan.x) * ratio,
         y: mid.y - (g.startMid.y - g.startPan.y) * ratio,
       };
-      setUserZoom(nextZoom);
-      setPan(clampPan(rawPan, nextZoom));
+      const clamped = clampPan(rawPan, nextZoom);
+      userZoomRef.current = nextZoom;
+      panRef.current = clamped;
+      if (!touchRafRef.current) {
+        touchRafRef.current = requestAnimationFrame(() => {
+          touchRafRef.current = 0;
+          applyStageTransformDom(panRef.current, userZoomRef.current);
+        });
+      }
     } else if (readOnly && g.mode === 'pan1' && e.touches.length === 1) {
       const p = getLocalTouchPoint(e.touches[0]);
       const dx = p.x - g.startPt.x;
@@ -464,22 +496,69 @@ export default function BoardStage({
       if (Math.hypot(dx, dy) > 6) g.moved = true;
       if (g.moved) {
         e.preventDefault();
-        setPan(clampPan({ x: g.startPan.x + dx, y: g.startPan.y + dy }, userZoomRef.current));
+        const clamped = clampPan({ x: g.startPan.x + dx, y: g.startPan.y + dy }, userZoomRef.current);
+        panRef.current = clamped;
+        if (!touchRafRef.current) {
+          touchRafRef.current = requestAnimationFrame(() => {
+            touchRafRef.current = 0;
+            applyStageTransformDom(panRef.current, userZoomRef.current);
+          });
+        }
       }
     }
   };
 
-  const handleTouchEnd = (e) => {
-    if (touchGestureRef.current?.mode === 'pinch' && e.touches.length < 2) {
-      if (userZoomRef.current <= 1.03) {
-        setUserZoom(1);
-        setPan({ x: 0, y: 0 });
+  handleTouchEndRef.current = (e) => {
+    const g = touchGestureRef.current;
+    if (!g) return;
+    if (g.mode === 'pinch' && e.touches.length < 2) {
+      if (touchRafRef.current) {
+        cancelAnimationFrame(touchRafRef.current);
+        touchRafRef.current = 0;
       }
-      touchGestureRef.current = null;
+      if (userZoomRef.current <= 1.04) {
+        userZoomRef.current = 1;
+        panRef.current = { x: 0, y: 0 };
+      }
+      applyStageTransformDom(panRef.current, userZoomRef.current);
+      setUserZoom(userZoomRef.current);
+      setPan({ ...panRef.current });
+      // Keep cooldown while 1 finger is still resting so it doesn't jump or start a stroke
+      touchGestureRef.current = e.touches.length === 0 ? null : { mode: 'cooldown' };
     } else if (e.touches.length === 0) {
+      if (g.mode === 'pan1' && g.moved) {
+        if (touchRafRef.current) {
+          cancelAnimationFrame(touchRafRef.current);
+          touchRafRef.current = 0;
+        }
+        applyStageTransformDom(panRef.current, userZoomRef.current);
+        setPan({ ...panRef.current });
+      }
       touchGestureRef.current = null;
     }
   };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onStart = (e) => handleTouchStartRef.current?.(e);
+    const onMove = (e) => handleTouchMoveRef.current?.(e);
+    const onEnd = (e) => handleTouchEndRef.current?.(e);
+    el.addEventListener('touchstart', onStart, { passive: false });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    el.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+      if (touchRafRef.current) {
+        cancelAnimationFrame(touchRafRef.current);
+        touchRafRef.current = 0;
+      }
+    };
+  }, []);
 
   const commitInlineEdit = useCallback(() => {
     const activeEditId = editingIdRef.current;
@@ -576,7 +655,7 @@ export default function BoardStage({
   );
 
   const handleStagePointerDown = (e) => {
-    if (touchGestureRef.current?.mode === 'pinch') return;
+    if (touchGestureRef.current?.mode === 'pinch' || touchGestureRef.current?.mode === 'cooldown') return;
     if (activeTeacherBlank) setActiveTeacherBlank(null);
     if (readOnly) {
       if (studentPointMode) {
@@ -875,7 +954,7 @@ export default function BoardStage({
       return;
     }
     if (tool !== 'select') return;
-    if (touchGestureRef.current?.mode === 'pinch') return;
+    if (touchGestureRef.current?.mode === 'pinch' || touchGestureRef.current?.mode === 'cooldown') return;
     if (e.pointerId !== undefined) {
       try {
         containerRef.current?.setPointerCapture?.(e.pointerId);
@@ -950,7 +1029,7 @@ export default function BoardStage({
   };
 
   const handlePointerMove = (e) => {
-    if (touchGestureRef.current?.mode === 'pinch') return;
+    if (touchGestureRef.current?.mode === 'pinch' || touchGestureRef.current?.mode === 'cooldown') return;
     if (readOnly) {
       if (studentPointMode && dragRef.current?.mode === 'student-point') {
         onStudentPoint?.(toLogicalCoords(e.clientX, e.clientY));
@@ -1737,10 +1816,6 @@ export default function BoardStage({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerLeave}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
       onContextMenu={(e) => {
         if (!readOnly) e.preventDefault();
       }}
@@ -1756,9 +1831,11 @@ export default function BoardStage({
           height: `${BOARD_HEIGHT * scale}px`,
           transform:
             userZoom > 1.001 || pan.x !== 0 || pan.y !== 0
-              ? `translate(${pan.x}px, ${pan.y}px) scale(${userZoom})`
+              ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${userZoom})`
               : undefined,
           transformOrigin: 'center center',
+          willChange: 'transform',
+          backfaceVisibility: 'hidden',
           boxShadow: edgeToEdge ? 'none' : '0 18px 48px rgba(18, 24, 36, 0.12)',
           border: isDark ? '1px solid rgba(255,255,255,0.10)' : '1px solid rgba(18,24,36,0.10)',
         }}
