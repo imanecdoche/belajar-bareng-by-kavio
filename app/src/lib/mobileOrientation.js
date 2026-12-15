@@ -39,11 +39,11 @@ export async function requestMobileLandscape() {
 
 export async function releaseMobileLandscape() {
   try {
-    if (window.screen?.orientation?.unlock) {
-      window.screen.orientation.unlock();
+    if (window.screen?.orientation?.lock) {
+      await window.screen.orientation.lock('portrait');
     }
   } catch {
-    // Ignore
+    // Ignore if portrait lock requires fullscreen or isn't supported
   }
   try {
     if (isFullscreenActive()) {
@@ -52,6 +52,19 @@ export async function releaseMobileLandscape() {
       } else if (document.webkitExitFullscreen) {
         await document.webkitExitFullscreen();
       }
+    }
+  } catch {
+    // Ignore
+  }
+  try {
+    if (window.screen?.orientation?.unlock) {
+      setTimeout(() => {
+        try {
+          window.screen.orientation.unlock();
+        } catch {
+          // Ignore
+        }
+      }, 300);
     }
   } catch {
     // Ignore

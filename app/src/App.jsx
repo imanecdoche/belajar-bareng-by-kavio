@@ -94,6 +94,12 @@ export default function App() {
   }, [uiTheme]);
 
   useEffect(() => {
+    if (!session) {
+      releaseMobileLandscape();
+    }
+  }, [session]);
+
+  useEffect(() => {
     if (route.mode === 'server') {
       document.title = 'Belajar Bareng Server — Guru | Kavio Academy';
     } else if (route.mode === 'client') {
