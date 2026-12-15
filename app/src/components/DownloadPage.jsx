@@ -194,6 +194,7 @@ const DEMO_SLIDES = {
         y: 410,
         width: 1420,
         text: 'She has lived in Jakarta ...',
+        html: 'She has lived in Jakarta <span class="bb-blank" data-blank-id="b-correct">......</span>',
         fontSize: 64,
         fontWeight: 700,
         fontFamily: 'sans',
@@ -220,11 +221,321 @@ const DEMO_SLIDES = {
 };
 
 const DEMO_BLANK_STATES = {
-  't-blank-main:0': {
+  'b-correct': {
     value: 'for 5 years',
     status: 'correct',
     updatedByName: 'Alesha',
   },
+  'b-wrong': {
+    value: 'goed',
+    status: 'retry',
+    updatedByName: 'Raka',
+  },
+};
+
+const DUAL_META = {
+  isian: {
+    title: 'Isian Siswa — Benar & Salah',
+    subtitle: 'Siswa mengisi soal langsung di papan, guru verifikasi seketika',
+  },
+  mindmap: {
+    title: 'Shape, Garis & Mindmap',
+    subtitle: 'Bagan materi terstruktur dengan bentuk dan konektor lengkung',
+  },
+  formatting: {
+    title: 'Formatting Teks & Bedah Kalimat',
+    subtitle: 'Tipografi Sans, Serif, Mono, alignment, & peran kata otomatis',
+  },
+  magnifier: {
+    title: 'Magnifier & Laser Merah',
+    subtitle: 'Perbesar detail materi yang tersinkronisasi ke layar siswa',
+  },
+  poll: {
+    title: 'Pilihan Ganda Real-Time',
+    subtitle: 'Jajak pendapat kelas langsung tampil di papan guru & siswa',
+  },
+};
+
+const DUAL_SLIDES = {
+  isian: {
+    id: 'dual-isian',
+    title: 'Halaman 1',
+    items: [
+      {
+        id: 'd-isian-title',
+        type: 'text',
+        x: 220,
+        y: 200,
+        width: 1400,
+        text: 'Latihan Interaktif: Lengkapi Kalimat Berikut',
+        fontSize: 34,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#526075',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'd-isian-1',
+        type: 'text',
+        x: 220,
+        y: 340,
+        width: 1480,
+        text: '1. She has lived in Jakarta ...',
+        html: '1. She has lived in Jakarta <span class="bb-blank" data-blank-id="b-correct">......</span>',
+        fontSize: 56,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'd-isian-2',
+        type: 'text',
+        x: 220,
+        y: 540,
+        width: 1480,
+        text: '2. Yesterday, he ... to school.',
+        html: '2. Yesterday, he <span class="bb-blank" data-blank-id="b-wrong">......</span> to school.',
+        fontSize: 56,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'd-isian-note',
+        type: 'text',
+        x: 220,
+        y: 740,
+        width: 1400,
+        text: 'Jawaban benar ditandai hijau, jawaban perlu diperbaiki ditandai merah.',
+        fontSize: 28,
+        fontWeight: 500,
+        fontFamily: 'sans',
+        color: '#526075',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+    ],
+  },
+  mindmap: {
+    id: 'dual-mindmap',
+    title: 'Halaman 2',
+    items: [
+      {
+        id: 'mm-root-box',
+        type: 'rect',
+        x: 200,
+        y: 450,
+        w: 380,
+        h: 150,
+        borderRadius: 24,
+        fillColor: '#0052FF',
+        fillEnabled: true,
+        strokeEnabled: false,
+      },
+      {
+        id: 'mm-root-txt',
+        type: 'text',
+        x: 230,
+        y: 495,
+        width: 320,
+        text: 'English Tenses',
+        fontSize: 42,
+        fontWeight: 800,
+        fontFamily: 'sans',
+        color: '#FFFFFF',
+        role: 'neutral',
+        textAlign: 'center',
+      },
+      {
+        id: 'mm-arr-1',
+        type: 'arrow',
+        x1: 585,
+        y1: 500,
+        x2: 860,
+        y2: 270,
+        curved: true,
+        color: '#0052FF',
+        strokeWidth: 5,
+        arrowSize: 20,
+      },
+      {
+        id: 'mm-arr-2',
+        type: 'arrow',
+        x1: 585,
+        y1: 525,
+        x2: 860,
+        y2: 525,
+        curved: false,
+        color: '#D97706',
+        strokeWidth: 5,
+        arrowSize: 20,
+      },
+      {
+        id: 'mm-arr-3',
+        type: 'arrow',
+        x1: 585,
+        y1: 550,
+        x2: 860,
+        y2: 780,
+        curved: true,
+        color: '#059669',
+        strokeWidth: 5,
+        arrowSize: 20,
+      },
+      {
+        id: 'mm-b1-box',
+        type: 'rect',
+        x: 875,
+        y: 195,
+        w: 790,
+        h: 150,
+        borderRadius: 22,
+        fillColor: '#EEF4FF',
+        fillEnabled: true,
+        color: '#0052FF',
+        strokeWidth: 3,
+      },
+      {
+        id: 'mm-b1-txt',
+        type: 'text',
+        x: 910,
+        y: 225,
+        width: 720,
+        text: 'Present Simple — S + V1 (s/es)\nContoh: She teaches English daily.',
+        fontSize: 32,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'mm-b2-box',
+        type: 'rect',
+        x: 875,
+        y: 450,
+        w: 790,
+        h: 150,
+        borderRadius: 22,
+        fillColor: '#FEF3C7',
+        fillEnabled: true,
+        color: '#D97706',
+        strokeWidth: 3,
+      },
+      {
+        id: 'mm-b2-txt',
+        type: 'text',
+        x: 910,
+        y: 480,
+        width: 720,
+        text: 'Past Simple — S + V2\nContoh: He went to Jakarta yesterday.',
+        fontSize: 32,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'mm-b3-box',
+        type: 'rect',
+        x: 875,
+        y: 705,
+        w: 790,
+        h: 150,
+        borderRadius: 22,
+        fillColor: '#ECFDF5',
+        fillEnabled: true,
+        color: '#059669',
+        strokeWidth: 3,
+      },
+      {
+        id: 'mm-b3-txt',
+        type: 'text',
+        x: 910,
+        y: 735,
+        width: 720,
+        text: 'Future Tense — S + will + V1\nContoh: We will start at 8 AM.',
+        fontSize: 32,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+    ],
+  },
+  formatting: {
+    id: 'dual-formatting',
+    title: 'Halaman 3',
+    items: [
+      {
+        id: 'fmt-h1',
+        type: 'text',
+        x: 240,
+        y: 210,
+        width: 1440,
+        text: 'Formatting Teks & Bedah Kalimat',
+        fontSize: 56,
+        fontWeight: 800,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'fmt-serif',
+        type: 'text',
+        x: 240,
+        y: 320,
+        width: 1440,
+        text: '"Practice makes progress every single day."',
+        fontSize: 40,
+        fontWeight: 500,
+        fontFamily: 'serif',
+        italic: true,
+        color: '#526075',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 'fmt-mono',
+        type: 'text',
+        x: 240,
+        y: 420,
+        width: 1440,
+        text: 'Rumus: Subject + Helper (Be) + Noun + Adverb of Time',
+        fontSize: 34,
+        fontWeight: 600,
+        fontFamily: 'mono',
+        color: '#0052FF',
+        role: 'subject',
+        textAlign: 'left',
+      },
+      {
+        id: 'fmt-grammar',
+        type: 'text',
+        x: 240,
+        y: 540,
+        width: 1440,
+        text: 'My uncle is a doctor since 2027',
+        fontSize: 64,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#121824',
+        role: 'neutral',
+        textAlign: 'left',
+        showGrammarRoles: true,
+      },
+    ],
+  },
+  magnifier: DEMO_SLIDES.focus,
+  poll: DEMO_SLIDES.poll,
 };
 
 const DEMO_STUDENT_POINTERS = [
@@ -291,8 +602,62 @@ function QuickPollOverlay({ compact = false }) {
   );
 }
 
+const CAPTURE_COMBINED_SLIDE = {
+  id: 'capture-placeholder',
+  title: 'Halaman 4',
+  items: [
+    {
+      id: 'c-title',
+      type: 'text',
+      x: 240,
+      y: 220,
+      width: 1400,
+      text: 'Bedah Kalimat & Latihan Isi Bagian Kosong',
+      fontSize: 30,
+      fontWeight: 600,
+      fontFamily: 'sans',
+      color: '#526075',
+      role: 'neutral',
+      textAlign: 'left',
+    },
+    {
+      id: 'c-grammar',
+      type: 'text',
+      x: 240,
+      y: 310,
+      width: 1440,
+      text: 'My uncle is a doctor since 2027',
+      fontSize: 64,
+      fontWeight: 700,
+      fontFamily: 'sans',
+      color: '#121824',
+      role: 'neutral',
+      textAlign: 'left',
+      showGrammarRoles: true,
+    },
+    {
+      id: 't-blank-main',
+      type: 'text',
+      x: 240,
+      y: 610,
+      width: 1420,
+      text: 'She has lived in Jakarta ...',
+      fontSize: 58,
+      fontWeight: 700,
+      fontFamily: 'sans',
+      color: '#121824',
+      role: 'neutral',
+      textAlign: 'left',
+    },
+  ],
+};
+
 export default function DownloadPage({ onNavigate }) {
   const [activeTab, setActiveTab] = useState('grammar');
+  const params =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const captureMode = params ? params.get('capture') : null;
+  const dualMode = params ? params.get('dual') : null;
 
   const boardProps = useMemo(() => {
     return {
@@ -310,6 +675,395 @@ export default function DownloadPage({ onNavigate }) {
       selfPeerId: 'demo-student',
     };
   }, [activeTab]);
+
+  if (dualMode && DUAL_SLIDES[dualMode]) {
+    const meta = DUAL_META[dualMode] || DUAL_META.isian;
+    const slide = DUAL_SLIDES[dualMode];
+    const showProps = dualMode === 'formatting' || dualMode === 'isian';
+    const isMagnifier = dualMode === 'magnifier';
+    const isPoll = dualMode === 'poll';
+    const isIsian = dualMode === 'isian';
+
+    const sharedBoardProps = {
+      slide,
+      boardTheme: 'light',
+      showGrid: true,
+      readOnly: true,
+      edgeToEdge: true,
+      tool: 'select',
+      selectedIds: [],
+      laserPoint: isMagnifier ? { x: 640, y: 470 } : null,
+      magnifierState: isMagnifier ? { x: 860, y: 470, zoom: 2.2 } : null,
+      studentPointers: isIsian ? [{ peerId: 's1', name: 'Alesha', x: 1180, y: 450 }] : [],
+      blankStates: isIsian ? DEMO_BLANK_STATES : {},
+      selfPeerId: 'demo-student',
+    };
+
+    return (
+      <div className="w-screen h-screen bg-[#F4F7FA] p-5 flex flex-col justify-between gap-3.5 overflow-hidden select-none">
+        {/* Top Editorial Header */}
+        <div className="flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logomark.svg" alt="Belajar Bareng" className="w-8 h-8 object-contain shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-[18px] font-extrabold tracking-[-0.02em] text-[#121824] leading-tight truncate">
+                {meta.title}
+              </h1>
+              <p className="text-[12px] font-medium text-[#526075] truncate">{meta.subtitle}</p>
+            </div>
+          </div>
+          <span className="font-mono text-[12px] font-semibold text-[#526075] whitespace-nowrap shrink-0">
+            bbkavio.vercel.app
+          </span>
+        </div>
+
+        {/* Top Screen: Layar Guru */}
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between px-1 shrink-0">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#0052FF]">
+              LAYAR GURU
+            </span>
+            <span className="text-[11px] font-semibold text-[#526075]">
+              Kontrol Papan Penuh
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 rounded-[18px] bg-white shadow-[0_14px_36px_rgba(18,24,36,0.10)] overflow-hidden relative">
+            <BoardStage {...sharedBoardProps} />
+
+            {/* Teacher Top-Left Pill */}
+            <div className="absolute top-3 left-3 flex items-center gap-2 z-20">
+              <div className="bg-white rounded-xl px-2.5 py-1.5 shadow-[0_6px_18px_rgba(18,24,36,0.12)] inline-flex items-center gap-2.5">
+                <img src="/logomark.svg" alt="Belajar Bareng" className="w-4 h-4 object-contain" />
+                <span className="font-mono text-[11px] font-bold text-[#121824]">KAV-204</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#526075]">
+                  <UsersIcon size={12} />
+                  <span>14</span>
+                </span>
+                <span className="font-mono text-[11px] text-[#526075]">24:10</span>
+              </div>
+              <div className="bg-white rounded-xl px-2 py-1.5 shadow-[0_6px_18px_rgba(18,24,36,0.12)] inline-flex items-center gap-1.5">
+                <span className="font-mono text-[11px] font-bold text-[#121824]">1/4</span>
+                <span className="w-5 h-5 rounded-md bg-[#F4F7FA] text-[#121824] flex items-center justify-center">
+                  <PlusIcon size={11} />
+                </span>
+              </div>
+            </div>
+
+            {/* Teacher Panel Properties */}
+            {showProps && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-white rounded-xl px-2.5 py-1 shadow-[0_8px_22px_rgba(18,24,36,0.14)] flex items-center gap-1 text-[10.5px] font-bold text-[#121824]">
+                <span className="px-1.5 py-0.5 rounded-md text-[#526075]">H1</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#0052FF] text-white">H3</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[#526075]">P</span>
+                <span className="w-px h-3.5 bg-[#E2E8F0] mx-0.5" />
+                <span className="px-1.5 py-0.5 rounded-md bg-[#F4F7FA]">Sans</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[#526075]">Serif</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[#526075] font-mono">Mono</span>
+                <span className="w-px h-3.5 bg-[#E2E8F0] mx-0.5" />
+                <span className="px-1 font-mono">64</span>
+                <span className="w-6 h-6 rounded-md bg-[#F4F7FA] flex items-center justify-center">
+                  <TextAlignLeftIcon size={11} />
+                </span>
+              </div>
+            )}
+
+            {/* Teacher Top-Right Pill */}
+            <div className="absolute top-3 right-3 z-20 bg-white rounded-xl p-1 shadow-[0_6px_18px_rgba(18,24,36,0.12)] inline-flex items-center gap-1">
+              <span className="w-7 h-7 rounded-lg bg-[#059669] text-white flex items-center justify-center">
+                <MicIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <UsersIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <BarChartIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <MessageSquareIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#DC2626] flex items-center justify-center">
+                <RecordCircleIcon size={13} />
+              </span>
+            </div>
+
+            {isPoll && (
+              <div className="absolute right-6 top-16 z-20">
+                <QuickPollOverlay />
+              </div>
+            )}
+
+            {/* Teacher Bottom Toolbar */}
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-white rounded-2xl px-2.5 py-1.5 shadow-[0_8px_24px_rgba(18,24,36,0.14)] inline-flex items-center gap-1">
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <UndoIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <RedoIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <MousePointerIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg bg-[#0052FF] text-white flex items-center justify-center">
+                <TypeIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <PenToolIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <HighlighterIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <SquareIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <EraserIcon size={13} />
+              </span>
+              <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                <SparklesIcon size={13} />
+              </span>
+              <div className="pl-1.5 flex items-center gap-1">
+                <span className="w-3 h-3 rounded-full bg-[#121824]" />
+                <span className="w-3 h-3 rounded-full bg-[#0052FF]" />
+                <span className="w-3 h-3 rounded-full bg-[#DC2626]" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Screen: Layar Siswa */}
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between px-1 shrink-0">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#121824]">
+              LAYAR SISWA
+            </span>
+            <span className="text-[11px] font-semibold text-[#526075]">
+              Sinkron Real-Time Tanpa Kamera
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 rounded-[18px] bg-white shadow-[0_14px_36px_rgba(18,24,36,0.10)] overflow-hidden relative">
+            <BoardStage {...sharedBoardProps} />
+
+            {/* Student Top-Left Pill */}
+            <div className="absolute top-3 left-3 z-20 bg-white rounded-xl px-3 py-1.5 shadow-[0_6px_18px_rgba(18,24,36,0.12)] inline-flex items-center gap-2.5">
+              <img src="/logomark.svg" alt="Belajar Bareng" className="w-4 h-4 object-contain" />
+              <span className="font-mono text-[11px] font-bold text-[#121824]">KAV-204</span>
+              <span className="text-[11px] font-semibold text-[#526075]">Hal 1/4</span>
+            </div>
+
+            {isPoll && (
+              <div className="absolute right-16 top-14 z-20">
+                <QuickPollOverlay />
+              </div>
+            )}
+
+            {/* Student Right-Side Floating Controls */}
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
+              <span className="w-9 h-9 rounded-full bg-white text-[#121824] shadow-[0_6px_18px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <DownloadIcon size={15} />
+              </span>
+              <span
+                className={`w-9 h-9 rounded-full shadow-[0_6px_18px_rgba(18,24,36,0.16)] flex items-center justify-center ${
+                  isIsian ? 'bg-[#0052FF] text-white' : 'bg-white text-[#121824]'
+                }`}
+              >
+                <PointerFingerIcon size={15} />
+              </span>
+              <span className="w-9 h-9 rounded-full bg-white text-[#121824] shadow-[0_6px_18px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <HandIcon size={15} />
+              </span>
+              <span className="w-9 h-9 rounded-full bg-white text-[#121824] shadow-[0_6px_18px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <MicIcon size={15} />
+              </span>
+              <span className="w-9 h-9 rounded-full bg-white text-[#121824] shadow-[0_6px_18px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <MessageSquareIcon size={15} />
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (
+    captureMode === 'teacher-magnifier' ||
+    captureMode === 'teacher-poll' ||
+    captureMode === 'teacher-placeholder' ||
+    captureMode === 'student-pointer'
+  ) {
+    const isStudent = captureMode === 'student-pointer';
+    const captureSlide =
+      captureMode === 'teacher-magnifier'
+        ? DEMO_SLIDES.focus
+        : captureMode === 'teacher-poll'
+        ? DEMO_SLIDES.poll
+        : captureMode === 'teacher-placeholder'
+        ? CAPTURE_COMBINED_SLIDE
+        : DEMO_SLIDES.blank;
+
+    return (
+      <div className="w-screen h-screen bg-white relative overflow-hidden select-none">
+        <BoardStage
+          slide={captureSlide}
+          boardTheme="light"
+          showGrid
+          readOnly
+          edgeToEdge
+          tool="select"
+          selectedIds={[]}
+          laserPoint={captureMode === 'teacher-magnifier' ? { x: 640, y: 470 } : null}
+          magnifierState={
+            captureMode === 'teacher-magnifier' ? { x: 860, y: 470, zoom: 2.2 } : null
+          }
+          studentPointers={
+            captureMode === 'teacher-placeholder' || captureMode === 'student-pointer'
+              ? [{ peerId: 's1', name: 'Alesha', x: 1180, y: isStudent ? 510 : 710 }]
+              : []
+          }
+          blankStates={
+            captureMode === 'teacher-placeholder' || captureMode === 'student-pointer'
+              ? DEMO_BLANK_STATES
+              : {}
+          }
+          selfPeerId="demo-student"
+        />
+
+        {isStudent ? (
+          <>
+            <div className="absolute top-4 left-4 z-20 bg-white rounded-2xl px-4 py-2 shadow-[0_8px_24px_rgba(18,24,36,0.12)] inline-flex items-center gap-3">
+              <img src="/logomark.svg" alt="Belajar Bareng" className="w-5 h-5 object-contain" />
+              <span className="font-mono text-[13px] font-bold text-[#121824]">KAV-204</span>
+              <span className="text-[12.5px] font-semibold text-[#526075]">Hal 4/4</span>
+            </div>
+
+            <div className="absolute right-4 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2.5">
+              <span className="w-11 h-11 rounded-full bg-white text-[#121824] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <DownloadIcon size={18} />
+              </span>
+              <span className="w-11 h-11 rounded-full bg-[#0052FF] text-white shadow-[0_8px_24px_rgba(18,24,36,0.18)] flex items-center justify-center">
+                <PointerFingerIcon size={18} />
+              </span>
+              <span className="w-11 h-11 rounded-full bg-white text-[#121824] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <HandIcon size={18} />
+              </span>
+              <span className="w-11 h-11 rounded-full bg-white text-[#121824] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <MicIcon size={18} />
+              </span>
+              <span className="w-11 h-11 rounded-full bg-white text-[#121824] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center">
+                <MessageSquareIcon size={18} />
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="absolute top-4 left-4 flex items-center gap-2 z-20">
+              <div className="bg-white rounded-2xl px-3.5 py-2 shadow-[0_8px_24px_rgba(18,24,36,0.12)] inline-flex items-center gap-3">
+                <img src="/logomark.svg" alt="Belajar Bareng" className="w-5 h-5 object-contain" />
+                <span className="font-mono text-[13px] font-bold text-[#121824]">KAV-204</span>
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#526075]">
+                  <UsersIcon size={14} />
+                  <span>14 Siswa</span>
+                </span>
+                <span className="font-mono text-[12.5px] text-[#526075]">24:10</span>
+              </div>
+              <div className="bg-white rounded-2xl px-3 py-2 shadow-[0_8px_24px_rgba(18,24,36,0.12)] inline-flex items-center gap-2">
+                <span className="font-mono text-[13px] font-bold text-[#121824]">1/4</span>
+                <span className="w-6 h-6 rounded-lg bg-[#F4F7FA] text-[#121824] flex items-center justify-center">
+                  <PlusIcon size={13} />
+                </span>
+              </div>
+            </div>
+
+            {captureMode === 'teacher-placeholder' && (
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-white rounded-2xl px-3 py-1.5 shadow-[0_10px_28px_rgba(18,24,36,0.14)] flex items-center gap-1.5 text-[12px] font-bold text-[#121824]">
+                <span className="px-2 py-1 rounded-lg text-[#526075]">H1</span>
+                <span className="px-2 py-1 rounded-lg text-[#526075]">H2</span>
+                <span className="px-2 py-1 rounded-lg bg-[#0052FF] text-white">H3</span>
+                <span className="px-2 py-1 rounded-lg text-[#526075]">P</span>
+                <span className="w-px h-4 bg-[#E2E8F0] mx-1" />
+                <span className="px-2 py-1 rounded-lg bg-[#F4F7FA]">Sans</span>
+                <span className="px-2 py-1 rounded-lg text-[#526075]">Serif</span>
+                <span className="px-2 py-1 rounded-lg text-[#526075] font-mono">Mono</span>
+                <span className="w-px h-4 bg-[#E2E8F0] mx-1" />
+                <span className="px-2 py-1 rounded-lg bg-[#F4F7FA]">SB</span>
+                <span className="px-1.5 font-mono">64</span>
+                <span className="w-px h-4 bg-[#E2E8F0] mx-1" />
+                <span className="w-7 h-7 rounded-lg bg-[#F4F7FA] flex items-center justify-center">
+                  <TextAlignLeftIcon size={14} />
+                </span>
+                <span className="w-7 h-7 rounded-lg text-[#526075] flex items-center justify-center">
+                  <TextAlignCenterIcon size={14} />
+                </span>
+              </div>
+            )}
+
+            <div className="absolute top-4 right-4 z-20 bg-white rounded-2xl p-1.5 shadow-[0_8px_24px_rgba(18,24,36,0.12)] inline-flex items-center gap-1.5">
+              <span className="w-9 h-9 rounded-xl bg-[#059669] text-white flex items-center justify-center">
+                <MicIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <UsersIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <BarChartIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <MessageSquareIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <SlidersIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#DC2626] flex items-center justify-center">
+                <RecordCircleIcon size={16} />
+              </span>
+            </div>
+
+            {captureMode === 'teacher-poll' && (
+              <div className="absolute right-10 top-24 z-20 scale-125 origin-top-right">
+                <QuickPollOverlay />
+              </div>
+            )}
+
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 bg-white rounded-2xl px-3 py-2 shadow-[0_10px_28px_rgba(18,24,36,0.14)] inline-flex items-center gap-1.5">
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <UndoIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <RedoIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <MousePointerIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl bg-[#0052FF] text-white flex items-center justify-center">
+                <TypeIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <PenToolIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <HighlighterIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <SquareIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <EraserIcon size={16} />
+              </span>
+              <span className="w-9 h-9 rounded-xl text-[#526075] flex items-center justify-center">
+                <SparklesIcon size={16} />
+              </span>
+              <div className="pl-2 flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-[#121824]" />
+                <span className="w-4 h-4 rounded-full bg-[#0052FF]" />
+                <span className="w-4 h-4 rounded-full bg-[#DC2626]" />
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full bg-[#F4F7FA] text-[#121824] flex flex-col">
