@@ -413,3 +413,35 @@ export function FlipHorizontalIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function TextAlignLeftIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className={className}>
+      <path d="M2.5 3.5h11M2.5 6.5h7.5M2.5 9.5h11M2.5 12.5h6" />
+    </svg>
+  );
+}
+
+export function TextAlignCenterIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className={className}>
+      <path d="M2.5 3.5h11M4.25 6.5h7.5M2.5 9.5h11M5 12.5h6" />
+    </svg>
+  );
+}
+
+export function TextAlignRightIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className={className}>
+      <path d="M2.5 3.5h11M6 6.5h7.5M2.5 9.5h11M7.5 12.5h6" />
+    </svg>
+  );
+}
+
+export function TextAlignJustifyIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className={className}>
+      <path d="M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h11" />
+    </svg>
+  );
+}

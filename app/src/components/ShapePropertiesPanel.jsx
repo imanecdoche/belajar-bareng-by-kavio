@@ -18,6 +18,10 @@ import {
   TextAutoWidthIcon,
   TextAutoHeightIcon,
   TextFixedSizeIcon,
+  TextAlignLeftIcon,
+  TextAlignCenterIcon,
+  TextAlignRightIcon,
+  TextAlignJustifyIcon,
 } from './icons';
 import { TEXT_PRESETS, FONT_FAMILIES, FONT_WEIGHTS } from '../lib/richTextEditor';
 
@@ -439,6 +443,31 @@ export default function ShapePropertiesPanel({
                     onClick={() => onTextChange?.({ resizeMode: id })}
                     className={`w-7 h-7 rounded-md flex items-center justify-center cursor-pointer transition ${
                       (values.resizeMode || 'auto-width') === id
+                        ? 'bg-white text-[#121824] shadow-sm'
+                        : 'text-[#526075]'
+                    }`}
+                  >
+                    <Icon size={14} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[#526075]">Alignment</span>
+              <div className="flex items-center gap-0.5 bg-[#F3F5F8] rounded-lg p-0.5">
+                {[
+                  { id: 'left', title: 'Rata Kiri', Icon: TextAlignLeftIcon },
+                  { id: 'center', title: 'Rata Tengah', Icon: TextAlignCenterIcon },
+                  { id: 'right', title: 'Rata Kanan', Icon: TextAlignRightIcon },
+                  { id: 'justify', title: 'Rata Kiri Kanan', Icon: TextAlignJustifyIcon },
+                ].map(({ id, title: t, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    title={t}
+                    onClick={() => onTextChange?.({ textAlign: id })}
+                    className={`w-7 h-7 rounded-md flex items-center justify-center cursor-pointer transition ${
+                      (values.textAlign || 'left') === id
                         ? 'bg-white text-[#121824] shadow-sm'
                         : 'text-[#526075]'
                     }`}

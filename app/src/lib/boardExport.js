@@ -217,10 +217,26 @@ export async function exportBoardSlideToPng({
       const fontCss = resolveFontCss(item.fontFamily || 'sans');
       const fs = item.fontSize || 36;
       const fw = item.fontWeight || 600;
+      const align = item.textAlign || 'left';
       ctx.font = `${fw} ${fs}px ${fontCss}`;
       const lines = String(item.text || '').split('\n');
+      const maxLineW = lines.reduce((m, ln) => Math.max(m, ctx.measureText(ln).width), 0);
+      const boxW =
+        (item.resizeMode || 'auto-width') === 'auto-width'
+          ? Math.max(240, maxLineW + 24)
+          : item.boxWidth || 360;
+      let drawX = item.x + 12;
+      if (align === 'center') {
+        ctx.textAlign = 'center';
+        drawX = item.x + boxW / 2;
+      } else if (align === 'right') {
+        ctx.textAlign = 'right';
+        drawX = item.x + boxW - 12;
+      } else {
+        ctx.textAlign = 'left';
+      }
       lines.forEach((ln, idx) => {
-        ctx.fillText(ln, item.x + 12, item.y + fs + 6 + idx * (fs * 1.35));
+        ctx.fillText(ln, drawX, item.y + fs + 6 + idx * (fs * 1.35));
       });
       ctx.restore();
     }

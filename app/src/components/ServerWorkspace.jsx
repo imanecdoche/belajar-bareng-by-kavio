@@ -31,6 +31,10 @@ import {
   TextAutoWidthIcon,
   TextAutoHeightIcon,
   TextFixedSizeIcon,
+  TextAlignLeftIcon,
+  TextAlignCenterIcon,
+  TextAlignRightIcon,
+  TextAlignJustifyIcon,
   CircleIcon,
   TriangleIcon,
   StarIcon,
@@ -137,6 +141,7 @@ export default function ServerWorkspace({
     fontWeight: 600,
     fontSize: 36,
     resizeMode: 'auto-width',
+    textAlign: 'left',
   });
   const [shapeStyle, setShapeStyle] = useState({
     opacity: 1,
@@ -225,6 +230,7 @@ export default function ServerWorkspace({
           fontWeight: selectedItem.fontWeight || textStyle.fontWeight,
           fontSize: selectedItem.fontSize || textStyle.fontSize,
           resizeMode: selectedItem.resizeMode || 'auto-width',
+          textAlign: selectedItem.textAlign || textStyle.textAlign || 'left',
           preset:
             TEXT_PRESETS.find(
               (p) =>
@@ -245,6 +251,7 @@ export default function ServerWorkspace({
           ...(patch.fontWeight !== undefined ? { fontWeight: patch.fontWeight } : {}),
           ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}),
           ...(patch.resizeMode !== undefined ? { resizeMode: patch.resizeMode } : {}),
+          ...(patch.textAlign !== undefined ? { textAlign: patch.textAlign } : {}),
         };
         if (patch.resizeMode === 'auto-width') {
           delete next.boxWidth;
@@ -1331,6 +1338,36 @@ export default function ServerWorkspace({
                     title={title}
                     aria-label={title}
                     onClick={() => applyTextStyle({ resizeMode: id })}
+                    className={`w-8 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                      isActive
+                        ? 'bg-white text-[var(--bb-text-primary)] shadow-sm'
+                        : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)]'
+                    }`}
+                  >
+                    <Icon size={15} />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="w-px h-5 bg-[var(--bb-border)]" />
+
+            {/* Text Alignment: Left | Center | Right | Justify */}
+            <div className="flex items-center gap-0.5 bg-[var(--bb-bg-well)] p-0.5 rounded-xl">
+              {[
+                { id: 'left', title: 'Rata Kiri', Icon: TextAlignLeftIcon },
+                { id: 'center', title: 'Rata Tengah', Icon: TextAlignCenterIcon },
+                { id: 'right', title: 'Rata Kanan', Icon: TextAlignRightIcon },
+                { id: 'justify', title: 'Rata Kiri Kanan', Icon: TextAlignJustifyIcon },
+              ].map(({ id, title, Icon }) => {
+                const isActive = (activeTextStyle.textAlign || 'left') === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    title={title}
+                    aria-label={title}
+                    onClick={() => applyTextStyle({ textAlign: id })}
                     className={`w-8 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
                       isActive
                         ? 'bg-white text-[var(--bb-text-primary)] shadow-sm'
