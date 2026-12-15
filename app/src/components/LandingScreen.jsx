@@ -1,8 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   MonitorIcon,
   SmartphoneIcon,
   ArrowRightIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  CheckIcon,
+  HomeIcon,
+  RefreshIcon,
+  UploadIcon,
   MicIcon,
   DownloadIcon,
   XIcon,
@@ -11,6 +18,16 @@ import RoomSettingsForm from './RoomSettingsForm';
 import PinSixInput from './PinSixInput';
 import TeacherLoginForm from './TeacherLoginForm';
 import ProUpgradeModal from './ProUpgradeModal';
+import { parseBoardTemplateFile } from '../lib/boardExport';
+
+function generateThreeCharCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 3; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
 
 const DEFAULT_PRECLASS_SETTINGS = {
   pinEnabled: false,
@@ -46,9 +63,19 @@ export default function LandingScreen({
   connecting = false,
 }) {
   const [name, setName] = useState(mode === 'server' ? 'Kak Fatih' : '');
-  const [roomCode, setRoomCode] = useState(initialRoomCode);
+  const [roomCode, setRoomCode] = useState(() =>
+    initialRoomCode || (mode === 'server' ? generateThreeCharCode() : '')
+  );
+  const [className, setClassName] = useState('');
+  const [templateSnapshot, setTemplateSnapshot] = useState(null);
+  const [templateFileName, setTemplateFileName] = useState('');
+  const [templateError, setTemplateError] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [serverStep, setServerStep] = useState(1);
+  const [stepAnimClass, setStepAnimClass] = useState('opacity-100 translate-x-0');
+  const templateInputRef = useRef(null);
+  const stepTimerRef = useRef(null);
   const [installPrompt, setInstallPrompt] = useState(null);
-  const [showCreateSettings, setShowCreateSettings] = useState(false);
   const [createSettings, setCreateSettings] = useState(DEFAULT_PRECLASS_SETTINGS);
   const [createAllMuted, setCreateAllMuted] = useState(false);
   const [proModalFeature, setProModalFeature] = useState('');
@@ -96,14 +123,79 @@ export default function LandingScreen({
 
   useEffect(() => {
     setName(mode === 'server' ? (authUser?.name || 'Kak Fatih') : '');
-    setRoomCode(initialRoomCode || '');
+    setRoomCode(initialRoomCode || (mode === 'server' ? generateThreeCharCode() : ''));
+    setServerStep(1);
+    setStepAnimClass('opacity-100 translate-x-0');
   }, [mode, initialRoomCode, authUser?.name]);
+
+  useEffect(() => {
+    return () => {
+      if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
+    };
+  }, []);
+
+  const goToServerStep = (nextStep) => {
+    if (nextStep === serverStep || nextStep < 1 || nextStep > 3) return;
+    if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
+    const forward = nextStep > serverStep;
+    setStepAnimClass(forward ? 'opacity-0 -translate-x-5' : 'opacity-0 translate-x-5');
+    stepTimerRef.current = setTimeout(() => {
+      setServerStep(nextStep);
+      setStepAnimClass(forward ? 'opacity-0 translate-x-5' : 'opacity-0 -translate-x-5');
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setStepAnimClass('opacity-100 translate-x-0');
+        });
+      });
+    }, 160);
+  };
+
+  const handleCopyRoomCode = async () => {
+    const code = roomCode.trim().toUpperCase();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleImportTemplateFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setTemplateError('');
+    try {
+      const parsed = await parseBoardTemplateFile(file);
+      setTemplateSnapshot(parsed);
+      setTemplateFileName(file.name);
+    } catch (err) {
+      setTemplateError(err?.message || 'Gagal membaca file template .kavio.');
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (connecting) return;
     if (mode === 'server') {
-      setShowCreateSettings(true);
+      if (serverStep < 3) {
+        goToServerStep(serverStep + 1);
+        return;
+      }
+      if (createSettings.pinEnabled && String(createSettings.pin || '').length !== 6) {
+        goToServerStep(2);
+        return;
+      }
+      onStartServer({
+        name: name.trim() || 'Kak Fatih',
+        roomCode: roomCode.trim().toUpperCase() || generateThreeCharCode(),
+        className: className.trim(),
+        templateSnapshot,
+        settings: createSettings,
+        allStudentsMuted: createAllMuted,
+      });
     } else if (mode === 'client') {
       if (!roomCode.trim()) return;
       onJoinClient({
@@ -113,36 +205,76 @@ export default function LandingScreen({
     }
   };
 
-  const handleConfirmCreateClass = () => {
-    if (connecting) return;
-    if (createSettings.pinEnabled && String(createSettings.pin || '').length !== 6) {
-      return;
-    }
-    setShowCreateSettings(false);
-    onStartServer({
-      name: name.trim() || 'Kak Fatih',
-      roomCode: roomCode.trim().toUpperCase(),
-      settings: createSettings,
-      allStudentsMuted: createAllMuted,
-    });
-  };
+  const isServerWizard = mode === 'server' && Boolean(authUser);
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center justify-center p-6 sm:p-8 bg-[var(--bb-bg-app)]">
-      <div className="w-full max-w-[400px] space-y-6">
-        {/* Official Brand Lockup */}
-        <div className="flex flex-col items-center text-center space-y-3">
-          <img
-            src="/logo-full.svg"
-            alt="Belajar Bareng by Kavio Academy"
-            className="h-28 sm:h-32 w-auto object-contain select-none"
-          />
-          {mode !== 'portal' && (
-            <p className="text-[11.5px] font-semibold tracking-[0.08em] uppercase text-[var(--bb-text-secondary)]">
-              {mode === 'server' ? 'Server — Pengajar' : 'Client — Siswa'}
-            </p>
-          )}
-        </div>
+    <div
+      className={`min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] ${
+        isServerWizard ? 'px-5 py-5 sm:px-8 sm:py-7' : 'items-center justify-center p-6 sm:p-8'
+      }`}
+    >
+      {isServerWizard && (
+        <header className="w-full max-w-[960px] mx-auto flex items-center justify-between gap-3 pb-6 sm:pb-10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logomark.svg"
+              alt="Belajar Bareng"
+              className="w-8 h-8 object-contain shrink-0 select-none"
+            />
+            <span className="text-[14px] sm:text-[15px] font-extrabold tracking-[0.04em] text-[#121824] whitespace-nowrap">
+              BELAJAR BARENG
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {authUser.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/admin')}
+                className="h-8 px-2.5 rounded-lg bg-[#EEF4FF] text-[#0052FF] text-[11.5px] font-bold cursor-pointer"
+              >
+                Admin
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onLogout}
+              className="h-8 px-2.5 rounded-lg bg-white text-[#526075] hover:text-[#121824] text-[11.5px] font-semibold cursor-pointer"
+            >
+              Keluar
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate?.('/kelas')}
+              title="Kembali ke Portal Kelas"
+              aria-label="Kembali ke Portal Kelas"
+              className="w-8 h-8 rounded-lg bg-white text-[#121824] hover:bg-[#E2E8F0] inline-flex items-center justify-center cursor-pointer transition"
+            >
+              <HomeIcon size={16} />
+            </button>
+          </div>
+        </header>
+      )}
+
+      <div
+        className={`w-full ${
+          isServerWizard ? 'max-w-[440px] mx-auto my-auto space-y-5' : 'max-w-[400px] space-y-6'
+        }`}
+      >
+        {/* Official Brand Lockup (hidden in server wizard because logo moves to top-left) */}
+        {!isServerWizard && (
+          <div className="flex flex-col items-center text-center space-y-3">
+            <img
+              src="/logo-full.svg"
+              alt="Belajar Bareng by Kavio Academy"
+              className="h-28 sm:h-32 w-auto object-contain select-none"
+            />
+            {mode !== 'portal' && (
+              <p className="text-[11.5px] font-semibold tracking-[0.08em] uppercase text-[var(--bb-text-secondary)]">
+                {mode === 'server' ? 'Server — Pengajar' : 'Client — Siswa'}
+              </p>
+            )}
+          </div>
+        )}
 
         {mode === 'portal' ? (
           <div className="space-y-3">
@@ -233,60 +365,16 @@ export default function LandingScreen({
               </button>
             </div>
           </div>
-        ) : (
-          <>
-            {mode === 'server' && authUser && (
-              <div className="bg-white rounded-2xl p-3 shadow-[0_4px_16px_rgba(18,24,36,0.05)] flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {authUser.picture ? (
-                    <img
-                      src={authUser.picture}
-                      alt={authUser.name}
-                      className="w-9 h-9 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <div className="w-9 h-9 rounded-full bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center font-bold text-[13px] shrink-0">
-                      {(authUser.name || authUser.email)[0]?.toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-[12.5px] font-bold text-[#121824] truncate">
-                        {authUser.name}
-                      </p>
-                      <span
-                        className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${
-                          authUser.plan === 'pro'
-                            ? 'bg-[#EEF4FF] text-[#0052FF]'
-                            : 'bg-[#F1F5F9] text-[#475569]'
-                        }`}
-                      >
-                        {authUser.plan === 'pro' ? 'PRO' : 'FREE'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#64748B] truncate">{authUser.email}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {authUser.role === 'admin' && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate?.('/admin')}
-                      className="h-7 px-2 rounded-lg bg-[#EEF4FF] text-[#0052FF] text-[11px] font-bold cursor-pointer"
-                    >
-                      Admin
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    className="h-7 px-2 rounded-lg bg-[#F3F5F8] text-[#526075] hover:text-[#121824] text-[11px] font-semibold cursor-pointer"
-                  >
-                    Keluar
-                  </button>
-                </div>
-              </div>
-            )}
+        ) : isServerWizard ? (
+          <div className="space-y-5 text-left">
+            <div className="flex items-baseline justify-between gap-2">
+              <h1 className="text-[22px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#121824]">
+                Buat Kelas
+              </h1>
+              <span className="text-[12px] font-mono font-semibold text-[#64748B]">
+                {serverStep}/3
+              </span>
+            </div>
 
             {errorMessage && (
               <div className="rounded-xl px-4 py-3 text-[12.5px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)]">
@@ -294,46 +382,213 @@ export default function LandingScreen({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5 overflow-hidden">
+              <div className={`transition-all duration-150 ease-out ${stepAnimClass}`}>
+                {serverStep === 1 && (
+                  <div className="space-y-4 text-left">
+                    <div>
+                      <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5 text-left">
+                        Nama Pengajar
+                      </label>
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Kak Fatih"
+                        className="bb-input h-11 px-3.5 text-[14px] text-left"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5 text-left">
+                        Kode Kelas
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={roomCode}
+                          maxLength={12}
+                          onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                          placeholder="X7K"
+                          className="bb-input h-11 px-3.5 font-mono text-[15px] font-bold tracking-wider uppercase text-left flex-1 min-w-0"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setRoomCode(generateThreeCharCode())}
+                          title="Generate Kode Acak"
+                          aria-label="Generate Kode Acak"
+                          className="w-11 h-11 rounded-xl bg-white border border-[var(--bb-border)] text-[#526075] hover:text-[#121824] inline-flex items-center justify-center shrink-0 cursor-pointer transition"
+                        >
+                          <RefreshIcon size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyRoomCode}
+                          title="Salin Kode Kelas"
+                          aria-label="Salin Kode Kelas"
+                          className="w-11 h-11 rounded-xl bg-white border border-[var(--bb-border)] text-[#526075] hover:text-[#0052FF] inline-flex items-center justify-center shrink-0 cursor-pointer transition"
+                        >
+                          {copiedCode ? (
+                            <CheckIcon size={16} className="text-[#059669]" />
+                          ) : (
+                            <CopyIcon size={16} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {serverStep === 2 && (
+                  <div className="bg-white rounded-2xl p-4 border border-[var(--bb-border)] text-left max-h-[60vh] overflow-y-auto">
+                    <RoomSettingsForm
+                      settings={createSettings}
+                      allStudentsMuted={createAllMuted}
+                      userPlan={authUser?.plan || 'free'}
+                      onRequirePro={(feat) => setProModalFeature(feat)}
+                      onChangeSettings={setCreateSettings}
+                      onChangeAllStudentsMuted={setCreateAllMuted}
+                    />
+                  </div>
+                )}
+
+                {serverStep === 3 && (
+                  <div className="space-y-4 text-left">
+                    <div>
+                      <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5 text-left">
+                        Nama Kelas (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={className}
+                        onChange={(e) => setClassName(e.target.value)}
+                        placeholder="Contoh: Grammar A1 — Nominal Sentence"
+                        className="bb-input h-11 px-3.5 text-[14px] text-left"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5 text-left">
+                        Template Kelas (.kavio)
+                      </label>
+                      <input
+                        ref={templateInputRef}
+                        type="file"
+                        accept=".json,.kavio.json"
+                        onChange={handleImportTemplateFile}
+                        className="hidden"
+                      />
+                      {templateFileName ? (
+                        <div className="h-11 px-3.5 rounded-xl bg-white border border-[var(--bb-border)] flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium text-[#121824] truncate">
+                            {templateFileName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTemplateSnapshot(null);
+                              setTemplateFileName('');
+                            }}
+                            aria-label="Hapus template"
+                            className="w-7 h-7 rounded-lg text-[#64748B] hover:text-[#EF4444] inline-flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <XIcon size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => templateInputRef.current?.click()}
+                          className="w-full h-11 px-3.5 rounded-xl bg-white border border-[var(--bb-border)] hover:border-[var(--bb-primary)] text-[13px] font-semibold text-[#121824] flex items-center gap-2.5 cursor-pointer transition text-left"
+                        >
+                          <UploadIcon size={15} className="text-[#0052FF] shrink-0" />
+                          <span>Import Template (.kavio)</span>
+                        </button>
+                      )}
+                      {templateError && (
+                        <p className="text-[12px] text-[#EF4444] mt-1.5">{templateError}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={serverStep === 1}
+                  onClick={() => goToServerStep(serverStep - 1)}
+                  title="Kembali"
+                  aria-label="Kembali"
+                  className="w-11 h-11 rounded-xl bg-white border border-[var(--bb-border)] text-[#121824] hover:bg-[#F1F5F9] inline-flex items-center justify-center cursor-pointer transition disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                >
+                  <ChevronLeftIcon size={18} />
+                </button>
+
+                {serverStep < 3 ? (
+                  <button
+                    type="submit"
+                    title="Lanjut"
+                    aria-label="Lanjut"
+                    className="w-11 h-11 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white inline-flex items-center justify-center cursor-pointer transition shrink-0"
+                  >
+                    <ChevronRightIcon size={18} />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={connecting}
+                    className="bb-btn-primary h-11 px-6 text-[13.5px] font-bold whitespace-nowrap"
+                  >
+                    <span>{connecting ? 'Menghubungkan...' : 'BUKA KELAS'}</span>
+                    <ArrowRightIcon size={15} className="shrink-0" />
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        ) : (
+          <>
+            {errorMessage && (
+              <div className="rounded-xl px-4 py-3 text-[12.5px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)]">
+                {errorMessage}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4 text-left">
               <div>
-                <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5">
-                  {mode === 'server' ? 'Nama Pengajar' : 'Nama Siswa'}
+                <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5 text-left">
+                  Nama Siswa
                 </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={mode === 'server' ? 'Kak Fatih' : 'Contoh: Alesha'}
-                  className="bb-input h-11 px-3.5 text-[14px]"
+                  placeholder="Contoh: Alesha"
+                  className="bb-input h-11 px-3.5 text-[14px] text-left"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5">
-                  {mode === 'server' ? 'Kode Kelas (Kosongkan untuk Otomatis)' : 'Kode Kelas dari Guru'}
+                <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1.5 text-left">
+                  Kode Kelas dari Guru
                 </label>
                 <input
                   type="text"
-                  required={mode === 'client'}
+                  required
                   value={roomCode}
                   onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
                   placeholder="Contoh: KAV-7X2"
-                  className="bb-input h-11 px-3.5 font-mono text-[15px] font-semibold tracking-wider uppercase"
+                  className="bb-input h-11 px-3.5 font-mono text-[15px] font-semibold tracking-wider uppercase text-left"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={connecting || (mode === 'client' && !roomCode.trim())}
+                disabled={connecting || !roomCode.trim()}
                 className="bb-btn-primary w-full h-12 text-[14px] whitespace-nowrap"
               >
-                <span>
-                  {connecting
-                    ? 'Menghubungkan...'
-                    : mode === 'server'
-                    ? 'Buka Kelas'
-                    : 'Masuk Kelas'}
-                </span>
+                <span>{connecting ? 'Menghubungkan...' : 'Masuk Kelas'}</span>
                 <ArrowRightIcon size={16} className="shrink-0" />
               </button>
 
@@ -383,69 +638,6 @@ export default function LandingScreen({
           </div>
         )}
       </div>
-
-      {/* Pre-Class Room Settings Dialog (Server) */}
-      {showCreateSettings && (
-        <div
-          onClick={() => setShowCreateSettings(false)}
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl w-full max-w-[420px] max-h-[90vh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(18,24,36,0.22)]"
-          >
-            <div className="px-5 pt-5 pb-3 flex items-center justify-between">
-              <div>
-                <h2 className="text-[17px] font-bold text-[#121824]">Pengaturan Kelas</h2>
-                <p className="text-[12px] text-[#64748B] mt-0.5">
-                  Atur akses & kontrol kelas sebelum dimulai
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateSettings(false)}
-                aria-label="Tutup"
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-[#526075] hover:bg-[#F3F5F8] cursor-pointer transition"
-              >
-                <XIcon size={16} />
-              </button>
-            </div>
-
-            <div className="px-5 py-2 overflow-y-auto flex-1">
-              <RoomSettingsForm
-                settings={createSettings}
-                allStudentsMuted={createAllMuted}
-                userPlan={authUser?.plan || 'free'}
-                onRequirePro={(feat) => setProModalFeature(feat)}
-                onChangeSettings={setCreateSettings}
-                onChangeAllStudentsMuted={setCreateAllMuted}
-              />
-            </div>
-
-            <div className="px-5 py-4 flex items-center justify-end gap-2 bg-[#F7F9FC]">
-              <button
-                type="button"
-                onClick={() => setShowCreateSettings(false)}
-                className="h-10 px-4 rounded-xl bg-white text-[13px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer transition"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={
-                  connecting ||
-                  (createSettings.pinEnabled && String(createSettings.pin || '').length !== 6)
-                }
-                onClick={handleConfirmCreateClass}
-                className="bb-btn-primary h-10 px-5 text-[13px] whitespace-nowrap disabled:opacity-45"
-              >
-                <span>{connecting ? 'Membuka...' : 'Mulai Kelas'}</span>
-                <ArrowRightIcon size={15} className="shrink-0" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 6-Digit PIN Prompt Dialog (Student) */}
       {pinPrompt && (

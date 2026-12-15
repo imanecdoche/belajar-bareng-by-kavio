@@ -558,23 +558,63 @@ export default function App() {
     };
   }, []);
 
-  const handleStartServer = useCallback(({ name, roomCode, settings, allStudentsMuted: initMuted }) => {
-    requestMobileLandscape();
-    setConnecting(true);
-    setErrorMessage('');
-    const initialSnap = createInitialSnapshot();
-    setSnapshot(initialSnap);
-    sessionRef.current = { pendingName: name };
-    realtimeRef.current?.connectAndJoin({
-      type: 'room:create',
-      name,
-      roomCode: roomCode || '',
-      authToken: getStoredToken(),
-      settings: settings || {},
-      allStudentsMuted: Boolean(initMuted),
-      initialSnapshot: initialSnap,
-    });
-  }, []);
+  const handleStartServer = useCallback(
+    ({ name, roomCode, className = '', templateSnapshot = null, settings, allStudentsMuted: initMuted }) => {
+      requestMobileLandscape();
+      setConnecting(true);
+      setErrorMessage('');
+      let initialSnap = templateSnapshot ? templateSnapshot : createInitialSnapshot();
+      const trimmedClass = String(className || '').trim();
+      if (!templateSnapshot && trimmedClass && initialSnap.slides?.[0]) {
+        const escaped = trimmedClass
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        initialSnap = {
+          ...initialSnap,
+          slides: initialSnap.slides.map((s, idx) =>
+            idx === 0
+              ? {
+                  ...s,
+                  title: trimmedClass,
+                  items: [
+                    ...(s.items || []),
+                    {
+                      id: `title-${Date.now()}`,
+                      type: 'text',
+                      x: 360,
+                      y: 480,
+                      boxWidth: 1200,
+                      resizeMode: 'auto-height',
+                      textAlign: 'center',
+                      fontFamily: 'sans',
+                      fontSize: 64,
+                      fontWeight: 800,
+                      color: '#121824',
+                      role: 'neutral',
+                      text: trimmedClass,
+                      html: `<p>${escaped}</p>`,
+                    },
+                  ],
+                }
+              : s
+          ),
+        };
+      }
+      setSnapshot(initialSnap);
+      sessionRef.current = { pendingName: name };
+      realtimeRef.current?.connectAndJoin({
+        type: 'room:create',
+        name,
+        roomCode: roomCode || '',
+        authToken: getStoredToken(),
+        settings: settings || {},
+        allStudentsMuted: Boolean(initMuted),
+        initialSnapshot: initialSnap,
+      });
+    },
+    []
+  );
 
   const handleJoinClient = useCallback(({ name, roomCode, pin }) => {
     requestMobileLandscape();

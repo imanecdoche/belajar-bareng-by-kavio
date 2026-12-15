@@ -525,3 +525,23 @@ export function LockIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function HomeIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M2.2 6.8L8 2.2l5.8 4.6" />
+      <path d="M3.6 5.8v7.4a.8.8 0 0 0 .8.8h7.2a.8.8 0 0 0 .8-.8V5.8" />
+    </svg>
+  );
+}
+
+export function RefreshIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M13.2 4.6A5.6 5.6 0 0 0 3.4 4.8L2.2 6" />
+      <path d="M2.2 2.8V6h3.2" />
+      <path d="M2.8 11.4a5.6 5.6 0 0 0 9.8-.2l1.2-1.2" />
+      <path d="M13.8 13.2V10h-3.2" />
+    </svg>
+  );
+}
