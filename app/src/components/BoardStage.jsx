@@ -33,6 +33,7 @@ import {
   applyGrammarErrorsToHtml,
   removeErrorMarkerFromHtml,
   handleRichTextKeyDown,
+  handleRichTextInput,
 } from '../lib/richTextEditor';
 import { analyzeBlankContext, evaluateBlankAnswer, analyzeSentenceRoles } from '../lib/grammarEngine';
 import MagnifierLens from './MagnifierLens';
@@ -2290,7 +2291,10 @@ export default function BoardStage({
                     onPointerDown={(e) => e.stopPropagation()}
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
-                    onInput={syncRichContent}
+                    onInput={() => {
+                      handleRichTextInput(richEditorRef.current);
+                      syncRichContent();
+                    }}
                     onBlur={() => {
                       commitInlineEdit();
                       if (tool === 'text') {

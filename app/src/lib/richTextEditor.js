@@ -184,6 +184,73 @@ function placeCaretAtStart(el) {
  * Microsoft Word-style rich text key handling inside a contentEditable whiteboard text box.
  * Returns true if the key event was handled directly.
  */
+function replaceTextSliceWithBlankSpan(node, startIdx, endIdx, sel) {
+  const txt = node.textContent || '';
+  const before = txt.slice(0, startIdx);
+  const after = txt.slice(endIdx);
+  const parent = node.parentNode;
+  if (!parent) return false;
+
+  const blankSpan = document.createElement('span');
+  blankSpan.className = 'bb-blank';
+  blankSpan.setAttribute('contenteditable', 'false');
+  blankSpan.setAttribute(
+    'data-blank-id',
+    `blk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  blankSpan.textContent = '...';
+
+  const trailingText = after.startsWith(' ') ? after : ` ${after}`;
+  const afterNode = document.createTextNode(trailingText);
+
+  if (before) {
+    node.textContent = before;
+    parent.insertBefore(blankSpan, node.nextSibling);
+    parent.insertBefore(afterNode, blankSpan.nextSibling);
+  } else {
+    parent.insertBefore(blankSpan, node);
+    parent.insertBefore(afterNode, node);
+    parent.removeChild(node);
+  }
+
+  const nextRange = document.createRange();
+  nextRange.setStart(afterNode, 1);
+  nextRange.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(nextRange);
+  return true;
+}
+
+/**
+ * Handles mobile/IME soft-keyboard input where keydown reports e.key === 'Unidentified'
+ * or auto-replaces "..." with Unicode ellipsis "…".
+ */
+export function handleRichTextInput(editorEl, onSync) {
+  if (!editorEl) return false;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return false;
+  const range = sel.getRangeAt(0);
+  if (!range.collapsed) return false;
+  const node = range.startContainer;
+  if (!node || node.nodeType !== 3 || !editorEl.contains(node)) return false;
+  if (node.parentElement?.closest('.bb-blank, .bb-error')) return false;
+
+  const off = range.startOffset;
+  const beforeCaret = (node.textContent || '').slice(0, off);
+  if (beforeCaret.endsWith('...') || beforeCaret.endsWith('___')) {
+    if (replaceTextSliceWithBlankSpan(node, off - 3, off, sel)) {
+      onSync?.();
+      return true;
+    }
+  } else if (beforeCaret.endsWith('\u2026')) {
+    if (replaceTextSliceWithBlankSpan(node, off - 1, off, sel)) {
+      onSync?.();
+      return true;
+    }
+  }
+  return false;
+}
+
 export function handleRichTextKeyDown(e, editorEl, onSync) {
   if (!editorEl) return false;
 
@@ -227,39 +294,9 @@ export function handleRichTextKeyDown(e, editorEl, onSync) {
         (e.key === '_' && off >= 2 && node.textContent.slice(off - 2, off) === '__'))
     ) {
       e.preventDefault();
-      const txt = node.textContent;
-      const before = txt.slice(0, off - 2);
-      const after = txt.slice(off);
-      const parent = node.parentNode;
-
-      const blankSpan = document.createElement('span');
-      blankSpan.className = 'bb-blank';
-      blankSpan.setAttribute('contenteditable', 'false');
-      blankSpan.setAttribute(
-        'data-blank-id',
-        `blk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
-      );
-      blankSpan.textContent = '...';
-
-      const trailingText = after.startsWith(' ') ? after : ` ${after}`;
-      const afterNode = document.createTextNode(trailingText);
-
-      if (before) {
-        node.textContent = before;
-        parent.insertBefore(blankSpan, node.nextSibling);
-        parent.insertBefore(afterNode, blankSpan.nextSibling);
-      } else {
-        parent.insertBefore(blankSpan, node);
-        parent.insertBefore(afterNode, node);
-        parent.removeChild(node);
+      if (replaceTextSliceWithBlankSpan(node, off - 2, off, sel)) {
+        onSync?.();
       }
-
-      const nextRange = document.createRange();
-      nextRange.setStart(afterNode, 1);
-      nextRange.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(nextRange);
-      onSync?.();
       return true;
     }
 
