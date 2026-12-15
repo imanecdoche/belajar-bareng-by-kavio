@@ -5,7 +5,20 @@ import {
   ArrowRightIcon,
   MicIcon,
   DownloadIcon,
+  XIcon,
 } from './icons';
+import RoomSettingsForm from './RoomSettingsForm';
+import PinSixInput from './PinSixInput';
+
+const DEFAULT_PRECLASS_SETTINGS = {
+  pinEnabled: false,
+  pin: '',
+  requireApproval: false,
+  maxParticipants: 0,
+  chatDisabled: false,
+  allowBoardDownload: true,
+  locked: false,
+};
 
 export default function LandingScreen({
   mode = 'portal',
@@ -16,6 +29,13 @@ export default function LandingScreen({
   errorMessage = '',
   roomNotFoundModal = null,
   onDismissRoomNotFound,
+  roomAccessModal = null,
+  onDismissRoomAccessModal,
+  pinPrompt = null,
+  onSubmitPin,
+  onCancelPin,
+  waitingApproval = null,
+  onCancelWaiting,
   micPermissionGranted = false,
   onRequestMicPermission,
   connecting = false,
@@ -23,6 +43,16 @@ export default function LandingScreen({
   const [name, setName] = useState(mode === 'server' ? 'Kak Fatih' : '');
   const [roomCode, setRoomCode] = useState(initialRoomCode);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [showCreateSettings, setShowCreateSettings] = useState(false);
+  const [createSettings, setCreateSettings] = useState(DEFAULT_PRECLASS_SETTINGS);
+  const [createAllMuted, setCreateAllMuted] = useState(false);
+  const [pinDraft, setPinDraft] = useState('');
+
+  useEffect(() => {
+    if (pinPrompt) {
+      setPinDraft('');
+    }
+  }, [pinPrompt?.roomCode, pinPrompt?.attempt]);
 
   useEffect(() => {
     const isStandalone =
@@ -67,10 +97,7 @@ export default function LandingScreen({
     e.preventDefault();
     if (connecting) return;
     if (mode === 'server') {
-      onStartServer({
-        name: name.trim() || 'Kak Fatih',
-        roomCode: roomCode.trim().toUpperCase(),
-      });
+      setShowCreateSettings(true);
     } else if (mode === 'client') {
       if (!roomCode.trim()) return;
       onJoinClient({
@@ -78,6 +105,20 @@ export default function LandingScreen({
         roomCode: roomCode.trim().toUpperCase(),
       });
     }
+  };
+
+  const handleConfirmCreateClass = () => {
+    if (connecting) return;
+    if (createSettings.pinEnabled && String(createSettings.pin || '').length !== 6) {
+      return;
+    }
+    setShowCreateSettings(false);
+    onStartServer({
+      name: name.trim() || 'Kak Fatih',
+      roomCode: roomCode.trim().toUpperCase(),
+      settings: createSettings,
+      allStudentsMuted: createAllMuted,
+    });
   };
 
   return (
@@ -234,6 +275,168 @@ export default function LandingScreen({
           </div>
         )}
       </div>
+
+      {/* Pre-Class Room Settings Dialog (Server) */}
+      {showCreateSettings && (
+        <div
+          onClick={() => setShowCreateSettings(false)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl w-full max-w-[420px] max-h-[90vh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(18,24,36,0.22)]"
+          >
+            <div className="px-5 pt-5 pb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-[17px] font-bold text-[#121824]">Pengaturan Kelas</h2>
+                <p className="text-[12px] text-[#64748B] mt-0.5">
+                  Atur akses & kontrol kelas sebelum dimulai
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateSettings(false)}
+                aria-label="Tutup"
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-[#526075] hover:bg-[#F3F5F8] cursor-pointer transition"
+              >
+                <XIcon size={16} />
+              </button>
+            </div>
+
+            <div className="px-5 py-2 overflow-y-auto flex-1">
+              <RoomSettingsForm
+                settings={createSettings}
+                allStudentsMuted={createAllMuted}
+                onChangeSettings={setCreateSettings}
+                onChangeAllStudentsMuted={setCreateAllMuted}
+              />
+            </div>
+
+            <div className="px-5 py-4 flex items-center justify-end gap-2 bg-[#F7F9FC]">
+              <button
+                type="button"
+                onClick={() => setShowCreateSettings(false)}
+                className="h-10 px-4 rounded-xl bg-white text-[13px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={
+                  connecting ||
+                  (createSettings.pinEnabled && String(createSettings.pin || '').length !== 6)
+                }
+                onClick={handleConfirmCreateClass}
+                className="bb-btn-primary h-10 px-5 text-[13px] whitespace-nowrap disabled:opacity-45"
+              >
+                <span>{connecting ? 'Membuka...' : 'Mulai Kelas'}</span>
+                <ArrowRightIcon size={15} className="shrink-0" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6-Digit PIN Prompt Dialog (Student) */}
+      {pinPrompt && (
+        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-[380px] p-6 space-y-5 shadow-[0_20px_60px_rgba(18,24,36,0.22)]">
+            <div className="space-y-1">
+              <h2 className="text-[17px] font-bold text-[#121824]">Masukkan PIN Kelas</h2>
+              <p className="text-[12.5px] text-[#64748B]">
+                Kelas <span className="font-mono font-bold text-[#121824]">{pinPrompt.roomCode}</span> bersifat private. Masukkan 6 digit PIN dari guru.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <PinSixInput
+                value={pinDraft}
+                onChange={setPinDraft}
+                autoFocus
+                onComplete={(code6) => onSubmitPin?.(code6)}
+              />
+              {pinPrompt.error && (
+                <p className="text-[12px] font-medium text-[#EF4444] text-center">
+                  {pinPrompt.error}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onCancelPin}
+                className="h-10 px-4 rounded-xl bg-[#F3F5F8] text-[13px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={pinDraft.length !== 6}
+                onClick={() => onSubmitPin?.(pinDraft)}
+                className="bb-btn-primary h-10 px-5 text-[13px] disabled:opacity-45"
+              >
+                Masuk
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Waiting Room Dialog (Student) */}
+      {waitingApproval && (
+        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-[360px] p-6 space-y-5 text-center shadow-[0_20px_60px_rgba(18,24,36,0.22)]">
+            <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] mx-auto flex items-center justify-center">
+              <span className="w-3.5 h-3.5 rounded-full bg-[#0052FF] animate-ping" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-[17px] font-bold text-[#121824]">
+                Menunggu Persetujuan Guru
+              </h2>
+              <p className="text-[13px] text-[#64748B] leading-relaxed">
+                Permintaan masuk ke kelas{' '}
+                <span className="font-mono font-bold text-[#121824]">
+                  {waitingApproval.roomCode}
+                </span>{' '}
+                sudah dikirim. Tunggu sebentar ya...
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onCancelWaiting}
+              className="w-full h-10 rounded-xl bg-[#F3F5F8] text-[13px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer transition"
+            >
+              Batalkan
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Room Access Modal (Full / Locked / Rejected) */}
+      {roomAccessModal && (
+        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-[360px] p-6 space-y-4 shadow-[0_20px_60px_rgba(18,24,36,0.22)]">
+            <div className="space-y-1.5">
+              <h2 className="text-[17px] font-bold text-[#121824]">
+                {roomAccessModal.title}
+              </h2>
+              <p className="text-[13px] text-[#64748B] leading-relaxed">
+                {roomAccessModal.message}
+              </p>
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={onDismissRoomAccessModal}
+                className="bb-btn-primary h-10 px-4 text-[13px] whitespace-nowrap"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Room Not Found Dialog */}
       {roomNotFoundModal && (

@@ -57,6 +57,130 @@ function getRoomRoster(room) {
   return list;
 }
 
+function normalizeRoomSettings(raw = {}, prev = null) {
+  const base = prev || {
+    pinEnabled: false,
+    pin: '',
+    requireApproval: false,
+    maxParticipants: 0,
+    chatDisabled: false,
+    allowBoardDownload: true,
+    locked: false,
+  };
+  const pinDigits =
+    raw.pin !== undefined ? String(raw.pin || '').replace(/\D/g, '').slice(0, 6) : base.pin;
+  const pinEnabled =
+    raw.pinEnabled !== undefined ? Boolean(raw.pinEnabled) : base.pinEnabled;
+  const maxVal =
+    raw.maxParticipants !== undefined ? Number(raw.maxParticipants) : base.maxParticipants;
+  return {
+    pinEnabled: pinEnabled && pinDigits.length === 6,
+    pin: pinDigits,
+    requireApproval:
+      raw.requireApproval !== undefined ? Boolean(raw.requireApproval) : base.requireApproval,
+    maxParticipants: Number.isFinite(maxVal) && maxVal > 0 ? Math.min(500, Math.floor(maxVal)) : 0,
+    chatDisabled:
+      raw.chatDisabled !== undefined ? Boolean(raw.chatDisabled) : base.chatDisabled,
+    allowBoardDownload:
+      raw.allowBoardDownload !== undefined
+        ? Boolean(raw.allowBoardDownload)
+        : base.allowBoardDownload,
+    locked: raw.locked !== undefined ? Boolean(raw.locked) : base.locked,
+  };
+}
+
+function getPublicRoomSettings(settings) {
+  const s = normalizeRoomSettings(settings);
+  return {
+    pinEnabled: s.pinEnabled,
+    requireApproval: s.requireApproval,
+    maxParticipants: s.maxParticipants,
+    chatDisabled: s.chatDisabled,
+    allowBoardDownload: s.allowBoardDownload,
+    locked: s.locked,
+  };
+}
+
+function getPendingRequestsList(room) {
+  if (!room?.pendingRequests) return [];
+  return Array.from(room.pendingRequests.values()).map((r) => ({
+    peerId: r.peerId,
+    name: r.name,
+    requestedAt: r.requestedAt,
+  }));
+}
+
+function getStudentCount(room) {
+  let count = 0;
+  for (const p of room.peers.values()) {
+    if (p.role === 'client') count += 1;
+  }
+  return count;
+}
+
+function notifyHostPendingRequests(room, newRequest = null) {
+  if (!room?.hostPeerId) return;
+  const host = room.peers.get(room.hostPeerId);
+  if (!host) return;
+  sendJson(host.ws, {
+    type: 'room:pending_requests',
+    pendingRequests: getPendingRequestsList(room),
+    newRequest,
+  });
+}
+
+function broadcastRoomSettings(room) {
+  const publicSettings = getPublicRoomSettings(room.settings);
+  for (const p of room.peers.values()) {
+    sendJson(p.ws, {
+      type: 'room:settings',
+      settings: p.role === 'server' ? room.settings : publicSettings,
+    });
+  }
+}
+
+function completeStudentJoin(room, peer, name) {
+  if (room.emptyTimer) {
+    clearTimeout(room.emptyTimer);
+    room.emptyTimer = null;
+  }
+  leaveCurrentRoom(peer);
+  peer.pendingRoomCode = null;
+  peer.roomCode = room.code;
+  peer.role = 'client';
+  peer.name = String(name || 'Siswa').trim().slice(0, 60);
+  peer.handRaised = false;
+  peer.micMuted = true;
+  room.peers.set(peer.peerId, peer);
+
+  sendJson(peer.ws, {
+    type: 'room:joined',
+    roomCode: room.code,
+    peerId: peer.peerId,
+    role: 'client',
+    hostPeerId: room.hostPeerId,
+    startedAt: room.startedAt,
+    allStudentsMuted: Boolean(room.allStudentsMuted),
+    settings: getPublicRoomSettings(room.settings),
+    snapshot: room.snapshot,
+    blankStates: room.blankStates || {},
+    messages: room.messages || [],
+    peers: getRoomRoster(room),
+  });
+
+  broadcastRoom(
+    room,
+    {
+      type: 'peer:joined',
+      peerId: peer.peerId,
+      role: 'client',
+      name: peer.name,
+    },
+    peer.peerId
+  );
+  broadcastRoster(room);
+}
+
 function broadcastRoster(room) {
   broadcastRoom(room, {
     type: 'room:roster',
@@ -67,7 +191,15 @@ function broadcastRoster(room) {
 }
 
 function leaveCurrentRoom(peer) {
-  if (!peer || !peer.roomCode) return;
+  if (!peer) return;
+  if (peer.pendingRoomCode) {
+    const pendingRoom = rooms.get(peer.pendingRoomCode);
+    if (pendingRoom?.pendingRequests?.delete(peer.peerId)) {
+      notifyHostPendingRequests(pendingRoom);
+    }
+    peer.pendingRoomCode = null;
+  }
+  if (!peer.roomCode) return;
   const room = rooms.get(peer.roomCode);
   if (!room) {
     peer.roomCode = null;
@@ -162,16 +294,20 @@ wss.on('connection', (ws) => {
       const requestedCode = normalizeRoomCode(msg.roomCode);
       const code = requestedCode || generateRoomCode();
       let room = rooms.get(code);
+      const initialSettings = normalizeRoomSettings(msg.settings || {});
+      const initialAllMuted = Boolean(msg.allStudentsMuted);
       if (!room) {
         room = {
           code,
           hostPeerId: peer.peerId,
           peers: new Map(),
+          pendingRequests: new Map(),
           snapshot: msg.initialSnapshot || null,
           blankStates: {},
           messages: [],
+          settings: initialSettings,
           startedAt: Date.now(),
-          allStudentsMuted: false,
+          allStudentsMuted: initialAllMuted,
           emptyTimer: null,
         };
         rooms.set(code, room);
@@ -181,6 +317,13 @@ wss.on('connection', (ws) => {
           room.emptyTimer = null;
         }
         room.hostPeerId = peer.peerId;
+        if (!room.pendingRequests) room.pendingRequests = new Map();
+        if (msg.settings) {
+          room.settings = normalizeRoomSettings(msg.settings, room.settings);
+        }
+        if (typeof msg.allStudentsMuted === 'boolean') {
+          room.allStudentsMuted = msg.allStudentsMuted;
+        }
         if (!room.startedAt) {
           room.startedAt = Date.now();
         }
@@ -203,12 +346,25 @@ wss.on('connection', (ws) => {
         role: 'server',
         startedAt: room.startedAt,
         allStudentsMuted: Boolean(room.allStudentsMuted),
+        settings: room.settings,
+        pendingRequests: getPendingRequestsList(room),
         snapshot: room.snapshot,
         blankStates: room.blankStates || {},
         messages: room.messages || [],
         peers: getRoomRoster(room),
       });
       broadcastRoster(room);
+      return;
+    }
+
+    if (msg.type === 'room:cancel_request') {
+      if (peer.pendingRoomCode) {
+        const pendingRoom = rooms.get(peer.pendingRoomCode);
+        if (pendingRoom?.pendingRequests?.delete(peer.peerId)) {
+          notifyHostPendingRequests(pendingRoom);
+        }
+        peer.pendingRoomCode = null;
+      }
       return;
     }
 
@@ -225,44 +381,74 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      if (room.emptyTimer) {
-        clearTimeout(room.emptyTimer);
-        room.emptyTimer = null;
+      const settings = normalizeRoomSettings(room.settings);
+
+      if (settings.locked) {
+        sendJson(ws, {
+          type: 'room:error',
+          code: 'ROOM_LOCKED',
+          roomCode: code,
+          message: 'Ruang kelas sedang dikunci oleh guru.',
+        });
+        return;
       }
 
-      leaveCurrentRoom(peer);
-      peer.roomCode = code;
-      peer.role = 'client';
-      peer.name = String(msg.name || 'Siswa').trim().slice(0, 60);
-      peer.handRaised = false;
-      peer.micMuted = true;
-      room.peers.set(peer.peerId, peer);
+      if (settings.maxParticipants > 0 && getStudentCount(room) >= settings.maxParticipants) {
+        sendJson(ws, {
+          type: 'room:error',
+          code: 'ROOM_FULL',
+          roomCode: code,
+          message: `Maaf, ruang kelas sudah penuh (maksimal ${settings.maxParticipants} peserta).`,
+        });
+        return;
+      }
 
-      sendJson(ws, {
-        type: 'room:joined',
-        roomCode: code,
-        peerId: peer.peerId,
-        role: 'client',
-        hostPeerId: room.hostPeerId,
-        startedAt: room.startedAt,
-        allStudentsMuted: Boolean(room.allStudentsMuted),
-        snapshot: room.snapshot,
-        blankStates: room.blankStates || {},
-        messages: room.messages || [],
-        peers: getRoomRoster(room),
-      });
+      if (settings.pinEnabled && settings.pin) {
+        const providedPin = String(msg.pin || '').replace(/\D/g, '').slice(0, 6);
+        if (!providedPin) {
+          sendJson(ws, {
+            type: 'room:pin_required',
+            roomCode: code,
+          });
+          return;
+        }
+        if (providedPin !== settings.pin) {
+          sendJson(ws, {
+            type: 'room:pin_invalid',
+            roomCode: code,
+            message: 'PIN 6 digit salah. Silakan periksa kembali.',
+          });
+          return;
+        }
+      }
 
-      broadcastRoom(
-        room,
-        {
-          type: 'peer:joined',
+      const cleanName = String(msg.name || 'Siswa').trim().slice(0, 60);
+
+      if (settings.requireApproval) {
+        if (!room.pendingRequests) room.pendingRequests = new Map();
+        leaveCurrentRoom(peer);
+        peer.pendingRoomCode = code;
+        peer.name = cleanName;
+        const reqObj = {
           peerId: peer.peerId,
-          role: 'client',
-          name: peer.name,
-        },
-        peer.peerId
-      );
-      broadcastRoster(room);
+          name: cleanName,
+          peer,
+          requestedAt: Date.now(),
+        };
+        room.pendingRequests.set(peer.peerId, reqObj);
+        sendJson(ws, {
+          type: 'room:waiting_approval',
+          roomCode: code,
+        });
+        notifyHostPendingRequests(room, {
+          peerId: reqObj.peerId,
+          name: reqObj.name,
+          requestedAt: reqObj.requestedAt,
+        });
+        return;
+      }
+
+      completeStudentJoin(room, peer, cleanName);
       return;
     }
 
@@ -376,7 +562,51 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'room:update_settings') {
+      if (peer.role !== 'server') return;
+      room.settings = normalizeRoomSettings(msg.settings || {}, room.settings);
+      if (typeof msg.allStudentsMuted === 'boolean') {
+        room.allStudentsMuted = msg.allStudentsMuted;
+        if (room.allStudentsMuted) {
+          for (const p of room.peers.values()) {
+            if (p.role === 'client') {
+              p.micMuted = true;
+              sendJson(p.ws, { type: 'student:muted', muted: true });
+            }
+          }
+        }
+        broadcastRoster(room);
+      }
+      broadcastRoomSettings(room);
+      return;
+    }
+
+    if (msg.type === 'room:approve_join') {
+      if (peer.role !== 'server' || !msg.targetPeerId) return;
+      const reqObj = room.pendingRequests?.get(msg.targetPeerId);
+      if (!reqObj) return;
+      room.pendingRequests.delete(msg.targetPeerId);
+      notifyHostPendingRequests(room);
+      completeStudentJoin(room, reqObj.peer, reqObj.name);
+      return;
+    }
+
+    if (msg.type === 'room:reject_join') {
+      if (peer.role !== 'server' || !msg.targetPeerId) return;
+      const reqObj = room.pendingRequests?.get(msg.targetPeerId);
+      if (!reqObj) return;
+      room.pendingRequests.delete(msg.targetPeerId);
+      if (reqObj.peer) reqObj.peer.pendingRoomCode = null;
+      sendJson(reqObj.peer.ws, {
+        type: 'room:join_rejected',
+        message: 'Permintaan masuk kelas ditolak oleh guru.',
+      });
+      notifyHostPendingRequests(room);
+      return;
+    }
+
     if (msg.type === 'chat:send') {
+      if (room.settings?.chatDisabled && peer.role !== 'server') return;
       const text = String(msg.text || '').trim().slice(0, 1000);
       if (!text) return;
       if (!Array.isArray(room.messages)) room.messages = [];

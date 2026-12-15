@@ -46,6 +46,7 @@ import {
 import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
 import ChatPanel from './ChatPanel';
+import RoomSettingsForm from './RoomSettingsForm';
 import {
   GRAMMAR_ROLES,
   BOARD_WIDTH,
@@ -125,6 +126,11 @@ export default function ServerWorkspace({
   onBlankFeedback,
   chatMessages = [],
   onSendChat,
+  roomSettings = {},
+  onUpdateRoomSettings,
+  pendingRequests = [],
+  onApproveJoin,
+  onRejectJoin,
 }) {
   const [tool, setTool] = useState('select');
   const [lastShapeTool, setLastShapeTool] = useState('rect');
@@ -138,6 +144,7 @@ export default function ServerWorkspace({
   const [redoStack, setRedoStack] = useState([]);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [showStudentsPanel, setShowStudentsPanel] = useState(false);
   const [isEditingItem, setIsEditingItem] = useState(false);
@@ -654,7 +661,15 @@ export default function ServerWorkspace({
 
   const handleCopyInviteLink = async (mode = 'link') => {
     const joinUrl = `${window.location.origin}/bbclient?room=${encodeURIComponent(roomCode)}`;
-    const text = mode === 'code' ? roomCode : joinUrl;
+    const hasPin = Boolean(roomSettings?.pinEnabled && roomSettings?.pin);
+    const text =
+      mode === 'code'
+        ? hasPin
+          ? `${roomCode} (PIN: ${roomSettings.pin})`
+          : roomCode
+        : hasPin
+        ? `${joinUrl}\nPIN: ${roomSettings.pin}`
+        : joinUrl;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedMode(mode);
@@ -1050,9 +1065,18 @@ export default function ServerWorkspace({
 
           <button
             type="button"
-            onClick={() => setShowStudentsPanel((v) => !v)}
+            onClick={() => {
+              setShowStudentsPanel((v) => {
+                const next = !v;
+                if (next) {
+                  setChatOpen(false);
+                  setSettingsOpen(false);
+                }
+                return next;
+              });
+            }}
             title="Daftar & Kontrol Siswa"
-            className={`h-9 px-2 rounded-lg inline-flex items-center gap-1.5 text-[13px] font-semibold transition cursor-pointer whitespace-nowrap tabular-nums ${
+            className={`relative h-9 px-2 rounded-lg inline-flex items-center gap-1.5 text-[13px] font-semibold transition cursor-pointer whitespace-nowrap tabular-nums ${
               showStudentsPanel
                 ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
                 : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
@@ -1060,6 +1084,9 @@ export default function ServerWorkspace({
           >
             <UsersIcon size={18} active={showStudentsPanel} />
             <span>{studentPeers.length}</span>
+            {pendingRequests.length > 0 && (
+              <span className="absolute top-1.5 right-1 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+            )}
           </button>
 
           {/* Chat Toggle (icon-only, clean header) */}
@@ -1068,7 +1095,10 @@ export default function ServerWorkspace({
             onClick={() => {
               setChatOpen((v) => {
                 const next = !v;
-                if (next) setShowStudentsPanel(false);
+                if (next) {
+                  setShowStudentsPanel(false);
+                  setSettingsOpen(false);
+                }
                 return next;
               });
             }}
@@ -1084,6 +1114,30 @@ export default function ServerWorkspace({
             {unreadChatCount > 0 && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
             )}
+          </button>
+
+          {/* Room Settings Toggle (icon-only, clean header) */}
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsOpen((v) => {
+                const next = !v;
+                if (next) {
+                  setShowStudentsPanel(false);
+                  setChatOpen(false);
+                }
+                return next;
+              });
+            }}
+            title="Pengaturan Kelas"
+            aria-label="Pengaturan Kelas"
+            className={`w-9 h-9 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+              settingsOpen
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <SlidersIcon size={18} />
           </button>
 
           {/* Mic Toggle (icon-only, no label, no container) */}
@@ -1683,6 +1737,69 @@ export default function ServerWorkspace({
               <span>{n.text}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Live Join Approval Requests (Waiting Room) */}
+      {pendingRequests.length > 0 && (
+        <div className="fixed bottom-20 right-4 z-40 w-[300px] space-y-2">
+          {pendingRequests.map((req) => (
+            <div
+              key={req.peerId}
+              className="bg-white rounded-2xl p-3.5 shadow-[0_14px_36px_rgba(18,24,36,0.18)] space-y-2.5"
+            >
+              <div>
+                <p className="text-[11px] font-semibold text-[#0052FF]">Permintaan Masuk Kelas</p>
+                <p className="text-[13.5px] font-bold text-[#121824] truncate mt-0.5">{req.name}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onRejectJoin?.(req.peerId)}
+                  className="h-8 rounded-xl bg-[#F3F5F8] text-[12px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer transition"
+                >
+                  Tolak
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onApproveJoin?.(req.peerId)}
+                  className="h-8 rounded-xl bg-[#0052FF] text-[12px] font-semibold text-white hover:bg-[#0044D6] cursor-pointer transition"
+                >
+                  Terima
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Floating Live Room Settings Panel */}
+      {settingsOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed top-16 right-4 z-40 w-[356px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-92px)] bg-white rounded-3xl shadow-[0_16px_48px_rgba(18,24,36,0.18)] flex flex-col overflow-hidden"
+        >
+          <div className="px-4 py-3.5 flex items-center justify-between bg-[#F7F9FC]">
+            <span className="text-[13.5px] font-bold text-[#121824]">Pengaturan Kelas</span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              aria-label="Tutup Pengaturan"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#526075] hover:bg-black/5 cursor-pointer transition"
+            >
+              <XIcon size={15} />
+            </button>
+          </div>
+          <div className="p-4 overflow-y-auto flex-1">
+            <RoomSettingsForm
+              settings={roomSettings}
+              allStudentsMuted={allStudentsMuted}
+              showLockOption
+              onChangeSettings={(next) => onUpdateRoomSettings?.(next)}
+              onChangeAllStudentsMuted={(muted) => onUpdateRoomSettings?.(roomSettings, muted)}
+            />
+          </div>
         </div>
       )}
 

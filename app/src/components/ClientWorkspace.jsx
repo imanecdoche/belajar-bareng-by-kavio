@@ -57,6 +57,7 @@ export default function ClientWorkspace({
   onBlankUpdate,
   chatMessages = [],
   onSendChat,
+  roomSettings = {},
 }) {
   const [zoomMode, setZoomMode] = useState('fit');
   const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
@@ -493,23 +494,25 @@ export default function ClientWorkspace({
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute bottom-4 right-4 z-30 flex flex-col items-center gap-2"
       >
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            exportBoardSlideToPng({
-              slide: currentSlide,
-              boardTheme,
-              roomCode,
-              slideIndex: activeSlideIndex,
-            });
-          }}
-          title="Simpan Papan ke PNG"
-          aria-label="Simpan Papan ke PNG"
-          className="w-11 h-11 rounded-full bg-white text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center transition cursor-pointer"
-        >
-          <DownloadIcon size={18} />
-        </button>
+        {roomSettings.allowBoardDownload !== false && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              exportBoardSlideToPng({
+                slide: currentSlide,
+                boardTheme,
+                roomCode,
+                slideIndex: activeSlideIndex,
+              });
+            }}
+            title="Simpan Papan ke PNG"
+            aria-label="Simpan Papan ke PNG"
+            className="w-11 h-11 rounded-full bg-white text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center transition cursor-pointer"
+          >
+            <DownloadIcon size={18} />
+          </button>
+        )}
 
         <button
           type="button"
@@ -606,6 +609,7 @@ export default function ClientWorkspace({
           messages={chatMessages}
           selfPeerId={selfPeerId}
           isTeacher={false}
+          chatDisabled={Boolean(roomSettings.chatDisabled)}
           onSendMessage={onSendChat}
           onClose={() => setChatOpen(false)}
           className="absolute bottom-4 right-[68px] z-30"

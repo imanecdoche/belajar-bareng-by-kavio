@@ -14,6 +14,7 @@ export default function ChatPanel({
   messages = [],
   selfPeerId = null,
   isTeacher = false,
+  chatDisabled = false,
   onSendMessage,
   onPinToBoard,
   onClose,
@@ -118,26 +119,34 @@ export default function ChatPanel({
       </div>
 
       {/* Input */}
-      <form onSubmit={handleSubmit} className="p-2.5 bg-[#F7F9FC] flex items-center gap-2">
-        <input
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.stopPropagation()}
-          placeholder="Ketik pesan..."
-          maxLength={1000}
-          className="flex-1 h-9 px-3 rounded-xl bg-white text-[12.5px] text-[#121824] placeholder:text-[#94A3B8] outline-none"
-        />
-        <button
-          type="submit"
-          disabled={!draft.trim()}
-          aria-label="Kirim Pesan"
-          className="w-9 h-9 rounded-xl bg-[#0052FF] text-white flex items-center justify-center disabled:opacity-40 hover:bg-[#0044D6] cursor-pointer transition shrink-0"
-        >
-          <SendIcon size={15} />
-        </button>
-      </form>
+      {chatDisabled && !isTeacher ? (
+        <div className="px-4 py-3 bg-[#F7F9FC] text-center">
+          <p className="text-[12px] font-medium text-[#64748B]">
+            Chat sedang ditutup oleh guru
+          </p>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="p-2.5 bg-[#F7F9FC] flex items-center gap-2">
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Ketik pesan..."
+            maxLength={1000}
+            className="flex-1 h-9 px-3 rounded-xl bg-white text-[12.5px] text-[#121824] placeholder:text-[#94A3B8] outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim()}
+            aria-label="Kirim Pesan"
+            className="w-9 h-9 rounded-xl bg-[#0052FF] text-white flex items-center justify-center disabled:opacity-40 hover:bg-[#0044D6] cursor-pointer transition shrink-0"
+          >
+            <SendIcon size={15} />
+          </button>
+        </form>
+      )}
     </div>
   );
 }

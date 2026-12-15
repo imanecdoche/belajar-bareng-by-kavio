@@ -58,6 +58,20 @@ export default function App() {
   const [laserPoint, setLaserPoint] = useState(null);
   const [magnifierState, setMagnifierState] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
+  const [roomSettings, setRoomSettings] = useState({
+    pinEnabled: false,
+    pin: '',
+    requireApproval: false,
+    maxParticipants: 0,
+    chatDisabled: false,
+    allowBoardDownload: true,
+    locked: false,
+  });
+  const [pendingRequests, setPendingRequests] = useState([]);
+  const [pinPrompt, setPinPrompt] = useState(null);
+  const [waitingApproval, setWaitingApproval] = useState(null);
+  const [roomAccessModal, setRoomAccessModal] = useState(null);
+  const pendingJoinPayloadRef = useRef(null);
 
   const [micMuted, setMicMuted] = useState(true);
   const [micAvailable, setMicAvailable] = useState(false);
@@ -178,14 +192,58 @@ export default function App() {
         setLatencyMs(msg.ms);
       } else if (msg.type === 'room:error') {
         setConnecting(false);
+        setPinPrompt(null);
+        setWaitingApproval(null);
         releaseMobileLandscape();
         if (msg.code === 'ROOM_NOT_FOUND') {
           setErrorMessage('');
           setRoomNotFoundModal({ roomCode: msg.roomCode || '' });
+        } else if (msg.code === 'ROOM_FULL') {
+          setErrorMessage('');
+          setRoomAccessModal({
+            title: 'Ruang Kelas Penuh',
+            message: msg.message || 'Maaf, ruang kelas sudah mencapai batas maksimal peserta.',
+          });
+        } else if (msg.code === 'ROOM_LOCKED') {
+          setErrorMessage('');
+          setRoomAccessModal({
+            title: 'Ruang Kelas Dikunci',
+            message: msg.message || 'Ruang kelas sedang dikunci oleh guru.',
+          });
         } else {
           setErrorMessage(msg.message || 'Gagal masuk ke kelas.');
         }
         rt.disconnect();
+      } else if (msg.type === 'room:pin_required') {
+        setConnecting(false);
+        setPinPrompt({ roomCode: msg.roomCode || '', error: '', attempt: Date.now() });
+      } else if (msg.type === 'room:pin_invalid') {
+        setConnecting(false);
+        setPinPrompt({
+          roomCode: msg.roomCode || '',
+          error: msg.message || 'PIN 6 digit salah. Silakan coba lagi.',
+          attempt: Date.now(),
+        });
+      } else if (msg.type === 'room:waiting_approval') {
+        setConnecting(false);
+        setPinPrompt(null);
+        setWaitingApproval({ roomCode: msg.roomCode || '' });
+      } else if (msg.type === 'room:join_rejected') {
+        setConnecting(false);
+        setWaitingApproval(null);
+        setPinPrompt(null);
+        setRoomAccessModal({
+          title: 'Permintaan Ditolak',
+          message: msg.message || 'Permintaan masuk kelas ditolak oleh guru.',
+        });
+        rt.disconnect();
+      } else if (msg.type === 'room:settings' && msg.settings) {
+        setRoomSettings(msg.settings);
+      } else if (msg.type === 'room:pending_requests') {
+        setPendingRequests(Array.isArray(msg.pendingRequests) ? msg.pendingRequests : []);
+        if (msg.newRequest) {
+          playHandRaiseSound();
+        }
       } else if (msg.type === 'room:ended') {
         if (sessionRef.current?.role === 'client') {
           voice.destroy();
@@ -222,9 +280,16 @@ export default function App() {
         setConnecting(false);
         setErrorMessage('');
         setRoomNotFoundModal(null);
+        setRoomAccessModal(null);
+        setPinPrompt(null);
+        setWaitingApproval(null);
         setClassEndedModal(null);
         setPeers(msg.peers || []);
         setAllStudentsMuted(Boolean(msg.allStudentsMuted));
+        if (msg.settings) {
+          setRoomSettings(msg.settings);
+        }
+        setPendingRequests(Array.isArray(msg.pendingRequests) ? msg.pendingRequests : []);
         setSelfPeerId(msg.peerId || null);
         setBlankStates(msg.blankStates || {});
         setChatMessages(Array.isArray(msg.messages) ? msg.messages : []);
@@ -404,7 +469,7 @@ export default function App() {
     };
   }, []);
 
-  const handleStartServer = useCallback(({ name, roomCode }) => {
+  const handleStartServer = useCallback(({ name, roomCode, settings, allStudentsMuted: initMuted }) => {
     setConnecting(true);
     setErrorMessage('');
     const initialSnap = createInitialSnapshot();
@@ -414,19 +479,74 @@ export default function App() {
       type: 'room:create',
       name,
       roomCode: roomCode || '',
+      settings: settings || {},
+      allStudentsMuted: Boolean(initMuted),
       initialSnapshot: initialSnap,
     });
   }, []);
 
-  const handleJoinClient = useCallback(({ name, roomCode }) => {
+  const handleJoinClient = useCallback(({ name, roomCode, pin }) => {
     setConnecting(true);
     setErrorMessage('');
+    pendingJoinPayloadRef.current = { name, roomCode };
     sessionRef.current = { pendingName: name };
     realtimeRef.current?.connectAndJoin({
       type: 'room:join',
       name,
       roomCode,
+      ...(pin ? { pin } : {}),
     });
+  }, []);
+
+  const handleSubmitPin = useCallback((pin) => {
+    const base = pendingJoinPayloadRef.current;
+    if (!base) return;
+    setConnecting(true);
+    if (realtimeRef.current?.connected) {
+      realtimeRef.current.send({
+        type: 'room:join',
+        name: base.name,
+        roomCode: base.roomCode,
+        pin,
+      });
+    } else {
+      realtimeRef.current?.connectAndJoin({
+        type: 'room:join',
+        name: base.name,
+        roomCode: base.roomCode,
+        pin,
+      });
+    }
+  }, []);
+
+  const handleCancelPin = useCallback(() => {
+    setPinPrompt(null);
+    setConnecting(false);
+    realtimeRef.current?.disconnect();
+  }, []);
+
+  const handleCancelWaiting = useCallback(() => {
+    realtimeRef.current?.send({ type: 'room:cancel_request' });
+    setWaitingApproval(null);
+    setConnecting(false);
+    realtimeRef.current?.disconnect();
+  }, []);
+
+  const handleUpdateRoomSettings = useCallback((nextSettings, nextAllMuted) => {
+    setRoomSettings(nextSettings);
+    realtimeRef.current?.send({
+      type: 'room:update_settings',
+      settings: nextSettings,
+      ...(typeof nextAllMuted === 'boolean' ? { allStudentsMuted: nextAllMuted } : {}),
+    });
+  }, []);
+
+  const handleApproveJoin = useCallback((targetPeerId) => {
+    realtimeRef.current?.send({ type: 'room:approve_join', targetPeerId });
+  }, []);
+
+  const handleRejectJoin = useCallback((targetPeerId) => {
+    realtimeRef.current?.send({ type: 'room:reject_join', targetPeerId });
   }, []);
 
   const handleRequestMicPermission = useCallback(async () => {
@@ -528,6 +648,9 @@ export default function App() {
     setStudentPointers({});
     setBlankStates({});
     setChatMessages([]);
+    setPendingRequests([]);
+    setPinPrompt(null);
+    setWaitingApproval(null);
     setSelfPeerId(null);
   }, []);
 
@@ -546,6 +669,13 @@ export default function App() {
         errorMessage={errorMessage}
         roomNotFoundModal={roomNotFoundModal}
         onDismissRoomNotFound={() => setRoomNotFoundModal(null)}
+        roomAccessModal={roomAccessModal}
+        onDismissRoomAccessModal={() => setRoomAccessModal(null)}
+        pinPrompt={pinPrompt}
+        onSubmitPin={handleSubmitPin}
+        onCancelPin={handleCancelPin}
+        waitingApproval={waitingApproval}
+        onCancelWaiting={handleCancelWaiting}
         micPermissionGranted={micPermissionGranted}
         onRequestMicPermission={handleRequestMicPermission}
         connecting={connecting}
@@ -582,6 +712,11 @@ export default function App() {
         onBlankFeedback={handleBlankFeedback}
         chatMessages={chatMessages}
         onSendChat={handleSendChat}
+        roomSettings={roomSettings}
+        onUpdateRoomSettings={handleUpdateRoomSettings}
+        pendingRequests={pendingRequests}
+        onApproveJoin={handleApproveJoin}
+        onRejectJoin={handleRejectJoin}
       />
     );
   }
@@ -617,6 +752,7 @@ export default function App() {
       onBlankUpdate={handleBlankUpdate}
       chatMessages={chatMessages}
       onSendChat={handleSendChat}
+      roomSettings={roomSettings}
     />
   );
 }
