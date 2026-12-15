@@ -218,6 +218,14 @@ export default function App() {
             title: 'Ruang Kelas Dikunci',
             message: msg.message || 'Ruang kelas sedang dikunci oleh guru.',
           });
+        } else if (msg.code === 'ROOM_IN_USE') {
+          setErrorMessage('');
+          setRoomAccessModal({
+            title: 'Kode Kelas Sedang Digunakan',
+            message:
+              msg.message ||
+              'Kode kelas ini sedang digunakan pengajar lain. Silakan gunakan kode lain.',
+          });
         } else {
           setErrorMessage(msg.message || 'Gagal masuk ke kelas.');
         }
@@ -640,19 +648,19 @@ export default function App() {
     realtimeRef.current?.send({ type: 'blank:feedback', blankId, status, reason });
   }, []);
 
-  const handleLeaveOrEnd = useCallback(() => {
+  const handleLeaveOrEnd = useCallback(({ endRoom = true } = {}) => {
     const isServer = sessionRef.current?.role === 'server';
-    if (isServer) {
+    if (isServer && endRoom) {
       realtimeRef.current?.send({ type: 'room:end' });
     }
     voiceRef.current?.destroy();
     const finishDisconnect = () => {
       realtimeRef.current?.disconnect();
     };
-    if (isServer) {
+    releaseMobileLandscape();
+    if (isServer && endRoom) {
       setTimeout(finishDisconnect, 60);
     } else {
-      releaseMobileLandscape();
       finishDisconnect();
     }
     setSession(null);
@@ -753,7 +761,8 @@ export default function App() {
         micNotice={micNotice}
         localAudioLevel={localAudioLevel}
         onToggleMic={handleToggleMic}
-        onEndSession={handleLeaveOrEnd}
+        onEndSession={() => handleLeaveOrEnd({ endRoom: true })}
+        onLeaveSession={() => handleLeaveOrEnd({ endRoom: false })}
         blankStates={blankStates}
         selfPeerId={selfPeerId}
         onBlankFeedback={handleBlankFeedback}

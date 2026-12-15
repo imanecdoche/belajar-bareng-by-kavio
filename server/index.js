@@ -183,6 +183,47 @@ function completeStudentJoin(room, peer, name) {
   broadcastRoster(room);
 }
 
+const NO_HOST_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes without a teacher -> auto-close room
+
+function scheduleNoHostClose(room) {
+  if (!room) return;
+  if (room.noHostTimer) {
+    clearTimeout(room.noHostTimer);
+    room.noHostTimer = null;
+  }
+  room.noHostTimer = setTimeout(() => {
+    const current = rooms.get(room.code);
+    if (!current) return;
+    if (current.hostPeerId && current.peers.has(current.hostPeerId)) {
+      current.noHostTimer = null;
+      return;
+    }
+    broadcastRoom(current, {
+      type: 'room:ended',
+      message: 'Kelas berakhir otomatis karena tidak ada pengajar selama 5 menit.',
+    });
+    if (current.pendingRequests) {
+      for (const reqObj of current.pendingRequests.values()) {
+        if (reqObj.peer) reqObj.peer.pendingRoomCode = null;
+        sendJson(reqObj.peer?.ws, {
+          type: 'room:join_rejected',
+          message: 'Kelas telah berakhir otomatis.',
+        });
+      }
+      current.pendingRequests.clear();
+    }
+    for (const p of current.peers.values()) {
+      p.roomCode = null;
+    }
+    current.peers.clear();
+    if (current.emptyTimer) {
+      clearTimeout(current.emptyTimer);
+      current.emptyTimer = null;
+    }
+    rooms.delete(current.code);
+  }, NO_HOST_TIMEOUT_MS);
+}
+
 function broadcastRoster(room) {
   broadcastRoom(room, {
     type: 'room:roster',
@@ -211,6 +252,7 @@ function leaveCurrentRoom(peer) {
   room.peers.delete(peer.peerId);
   if (room.hostPeerId === peer.peerId) {
     room.hostPeerId = null;
+    scheduleNoHostClose(room);
   }
 
   if (room.blankStates) {
@@ -313,12 +355,27 @@ wss.on('connection', (ws) => {
           startedAt: Date.now(),
           allStudentsMuted: initialAllMuted,
           emptyTimer: null,
+          noHostTimer: null,
         };
         rooms.set(code, room);
       } else {
+        // Block duplicate room code if another teacher is currently active in this room
+        if (room.hostPeerId && room.hostPeerId !== peer.peerId && room.peers.has(room.hostPeerId)) {
+          sendJson(ws, {
+            type: 'room:error',
+            code: 'ROOM_IN_USE',
+            roomCode: code,
+            message: `Kode kelas "${code}" sedang digunakan oleh pengajar lain. Gunakan kode lain atau kosongkan untuk kode otomatis.`,
+          });
+          return;
+        }
         if (room.emptyTimer) {
           clearTimeout(room.emptyTimer);
           room.emptyTimer = null;
+        }
+        if (room.noHostTimer) {
+          clearTimeout(room.noHostTimer);
+          room.noHostTimer = null;
         }
         room.hostPeerId = peer.peerId;
         if (!room.pendingRequests) room.pendingRequests = new Map();
@@ -359,6 +416,17 @@ wss.on('connection', (ws) => {
         isRecording: Boolean(room.isRecording),
         peers: getRoomRoster(room),
       });
+      // Notify any waiting/existing students so they reconnect audio to the new/returning teacher
+      broadcastRoom(
+        room,
+        {
+          type: 'peer:joined',
+          peerId: peer.peerId,
+          role: 'server',
+          name: peer.name,
+        },
+        peer.peerId
+      );
       broadcastRoster(room);
       return;
     }

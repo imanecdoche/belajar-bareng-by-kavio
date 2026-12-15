@@ -145,6 +145,7 @@ export default function ServerWorkspace({
   localAudioLevel,
   onToggleMic,
   onEndSession,
+  onLeaveSession,
   blankStates = {},
   selfPeerId = null,
   onBlankFeedback,
@@ -2774,33 +2775,58 @@ export default function ServerWorkspace({
 
       {/* Confirm End Class Modal */}
       {showEndConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-[var(--bb-border)] rounded-2xl w-full max-w-[360px] p-6 space-y-4 shadow-xl">
+        <div
+          onClick={() => setShowEndConfirm(false)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl w-full max-w-[380px] p-6 space-y-5 shadow-[0_20px_60px_rgba(18,24,36,0.22)]"
+          >
             <div className="space-y-1.5">
-              <h2 className="text-[17px] font-bold text-[var(--bb-text-primary)]">
-                Akhiri Kelas?
+              <h2 className="text-[17px] font-bold text-[#121824]">
+                Keluar atau Akhiri Kelas?
               </h2>
-              <p className="text-[13px] text-[var(--bb-text-secondary)] leading-relaxed">
-                Sesi untuk kode <span className="font-mono font-semibold text-[var(--bb-text-primary)]">{roomCode}</span> akan ditutup dan seluruh siswa akan keluar dari papan.
+              <p className="text-[13px] text-[#64748B] leading-relaxed">
+                Kamu bisa <strong className="text-[#121824]">keluar sementara</strong> agar guru lain dapat melanjutkan kelas{' '}
+                <span className="font-mono font-bold text-[#121824]">{roomCode}</span> (otomatis berakhir jika tanpa guru selama 5 menit), atau langsung mengakhiri kelas untuk semua siswa.
               </p>
             </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowEndConfirm(false)}
-                className="bb-btn-secondary h-10 px-4 text-[13px]"
+                onClick={async () => {
+                  setShowEndConfirm(false);
+                  if (recorderRef.current?.recording) {
+                    await recorderRef.current.stop();
+                    onRecordingStateChange?.(false);
+                  }
+                  onLeaveSession?.();
+                }}
+                className="w-full h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#0052FF] text-[13px] font-semibold cursor-pointer hover:bg-[#DCE8FF] transition"
               >
-                Batal
+                Keluar Tanpa Menutup Kelas
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   setShowEndConfirm(false);
-                  onEndSession();
+                  if (recorderRef.current?.recording) {
+                    await recorderRef.current.stop();
+                    onRecordingStateChange?.(false);
+                  }
+                  onEndSession?.();
                 }}
-                className="h-10 px-4 rounded-xl bg-[var(--bb-danger)] text-white text-[13px] font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+                className="w-full h-10 px-4 rounded-xl bg-[#EF4444] text-white text-[13px] font-semibold cursor-pointer hover:bg-[#DC2626] transition"
               >
-                Ya, Akhiri Kelas
+                Akhiri Kelas untuk Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowEndConfirm(false)}
+                className="w-full h-10 px-4 rounded-xl bg-[#F3F5F8] text-[#526075] text-[13px] font-semibold cursor-pointer hover:text-[#121824] transition"
+              >
+                Batal
               </button>
             </div>
           </div>
