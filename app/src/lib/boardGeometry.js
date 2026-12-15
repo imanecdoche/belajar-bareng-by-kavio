@@ -428,6 +428,70 @@ export function translateItem(item, dx, dy) {
   };
 }
 
+export function scaleItemInBounds(item, fromBounds, toBounds) {
+  const fw = Math.max(1, fromBounds.w);
+  const fh = Math.max(1, fromBounds.h);
+  const sx = toBounds.w / fw;
+  const sy = toBounds.h / fh;
+  const sMean = Math.sqrt(Math.max(0.01, sx * sy));
+  const mapX = (x) => toBounds.x + (x - fromBounds.x) * sx;
+  const mapY = (y) => toBounds.y + (y - fromBounds.y) * sy;
+
+  if (item.type === 'stroke') {
+    return {
+      ...item,
+      points: (item.points || []).map((p) => ({
+        x: mapX(p.x),
+        y: mapY(p.y),
+      })),
+      width: Math.max(1, Math.round((item.width || 5) * sMean)),
+    };
+  }
+  if (item.type === 'line' || item.type === 'arrow') {
+    return {
+      ...item,
+      x1: Math.round(mapX(item.x1)),
+      y1: Math.round(mapY(item.y1)),
+      x2: Math.round(mapX(item.x2)),
+      y2: Math.round(mapY(item.y2)),
+      ...(item.curveOffset !== undefined
+        ? { curveOffset: Math.round(item.curveOffset * sMean) }
+        : {}),
+    };
+  }
+  if (
+    item.type === 'rect' ||
+    item.type === 'ellipse' ||
+    item.type === 'triangle' ||
+    item.type === 'star' ||
+    item.type === 'image'
+  ) {
+    return {
+      ...item,
+      x: Math.round(mapX(item.x)),
+      y: Math.round(mapY(item.y)),
+      w: Math.max(12, Math.round((item.w || 40) * sx)),
+      h: Math.max(12, Math.round((item.h || 40) * sy)),
+    };
+  }
+  if (item.type === 'text') {
+    const next = {
+      ...item,
+      x: Math.round(mapX(item.x)),
+      y: Math.round(mapY(item.y)),
+      fontSize: Math.max(12, Math.min(180, Math.round((item.fontSize || 36) * sMean))),
+    };
+    if (item.boxWidth) next.boxWidth = Math.max(80, Math.round(item.boxWidth * sx));
+    if (item.boxHeight) next.boxHeight = Math.max(40, Math.round(item.boxHeight * sy));
+    return next;
+  }
+  return {
+    ...item,
+    x: Math.round(mapX(item.x)),
+    y: Math.round(mapY(item.y)),
+  };
+}
+
 export function computeSmartSnap(dragBounds, otherItems = [], domMap, threshold = 10) {
   const targetsX = [
     { pos: BOARD_WIDTH / 2, minY: 0, maxY: BOARD_HEIGHT },

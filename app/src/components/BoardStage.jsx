@@ -39,6 +39,7 @@ import {
   rectsIntersect,
   hitTestItem,
   translateItem,
+  scaleItemInBounds,
   computeSmartSnap,
   getTrianglePoints,
   getStarPoints,
@@ -1162,6 +1163,52 @@ export default function BoardStage({
         itemNodesRef.current
       );
       onLiveItemsChange?.(updated);
+    } else if (d.mode === 'resize-multi') {
+      d.moved = true;
+      const dx = pt.x - d.startPt.x;
+      const dy = pt.y - d.startPt.y;
+      const { x: sx0, y: sy0, w: sw0, h: sh0 } = d.startBounds;
+      let nextX = sx0;
+      let nextY = sy0;
+      let nextW = sw0;
+      let nextH = sh0;
+
+      const isCorner = d.handle.length === 2;
+      if (isCorner && e.shiftKey) {
+        const aspect = sw0 / Math.max(1, sh0);
+        const rawW = d.handle.includes('e') ? sw0 + dx : sw0 - dx;
+        const rawH = d.handle.includes('s') ? sh0 + dy : sh0 - dy;
+        const scaleRatio = Math.max(
+          24 / Math.max(sw0, sh0),
+          Math.max(rawW / Math.max(1, sw0), rawH / Math.max(1, sh0))
+        );
+        nextW = Math.max(24, sw0 * scaleRatio);
+        nextH = Math.max(24, nextW / aspect);
+        if (d.handle.includes('w')) nextX = sx0 + (sw0 - nextW);
+        if (d.handle.includes('n')) nextY = sy0 + (sh0 - nextH);
+      } else {
+        if (d.handle.includes('e')) nextW = Math.max(24, sw0 + dx);
+        if (d.handle.includes('w')) {
+          nextW = Math.max(24, sw0 - dx);
+          nextX = sx0 + (sw0 - nextW);
+        }
+        if (d.handle.includes('s')) nextH = Math.max(24, sh0 + dy);
+        if (d.handle.includes('n')) {
+          nextH = Math.max(24, sh0 - dy);
+          nextY = sy0 + (sh0 - nextH);
+        }
+      }
+
+      const toBounds = { x: nextX, y: nextY, w: nextW, h: nextH };
+      const snapshotMap = d.snapshotMap;
+      const updated = reconcileConnectedLines(
+        itemsRef.current.map((it) => {
+          const orig = snapshotMap.get(it.id);
+          return orig ? scaleItemInBounds(orig, d.startBounds, toBounds) : it;
+        }),
+        itemNodesRef.current
+      );
+      onLiveItemsChange?.(updated);
     } else if (d.mode === 'resize-line') {
       d.moved = true;
       const snap = findNearestAnchor(
@@ -1229,6 +1276,7 @@ export default function BoardStage({
         d.mode === 'resize-text-edge' ||
         d.mode === 'resize-image' ||
         d.mode === 'resize-shape' ||
+        d.mode === 'resize-multi' ||
         d.mode === 'resize-line') &&
       d.moved
     ) {
@@ -2423,7 +2471,29 @@ export default function BoardStage({
           })()}
 
         {/* Unified Multi-Select / Group / Stroke Bounding Box */}
-        {!readOnly && multiBounds && !editingId && (
+        {!readOnly && multiBounds && !editingId && (() => {
+          const startMultiResize = (e, handle) => {
+            e.stopPropagation();
+            if (tool !== 'select') return;
+            const pt = getBoardPoint(e);
+            const snapshotMap = new Map(
+              selectedItemsList.map((it) => [it.id, it])
+            );
+            dragRef.current = {
+              mode: 'resize-multi',
+              handle,
+              startPt: pt,
+              startBounds: {
+                x: multiBounds.x,
+                y: multiBounds.y,
+                w: multiBounds.w,
+                h: multiBounds.h,
+              },
+              snapshotMap,
+              moved: false,
+            };
+          };
+          return (
           <>
             <div
               style={{
@@ -2435,10 +2505,40 @@ export default function BoardStage({
               }}
               className="pointer-events-none absolute border-2 border-[#0052FF]"
             >
-              <span className="absolute -top-1.5 -left-1.5 w-3 h-3 bg-white border-2 border-[#0052FF] rounded-[2px]" />
-              <span className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-white border-2 border-[#0052FF] rounded-[2px]" />
-              <span className="absolute -bottom-1.5 -left-1.5 w-3 h-3 bg-white border-2 border-[#0052FF] rounded-[2px]" />
-              <span className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-white border-2 border-[#0052FF] rounded-[2px]" />
+              {/* Edge Resize Strips */}
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'w')}
+                className="pointer-events-auto absolute top-2 bottom-2 -left-1.5 w-3 cursor-ew-resize z-10"
+              />
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'e')}
+                className="pointer-events-auto absolute top-2 bottom-2 -right-1.5 w-3 cursor-ew-resize z-10"
+              />
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'n')}
+                className="pointer-events-auto absolute left-2 right-2 -top-1.5 h-3 cursor-ns-resize z-10"
+              />
+              <span
+                onPointerDown={(e) => startMultiResize(e, 's')}
+                className="pointer-events-auto absolute left-2 right-2 -bottom-1.5 h-3 cursor-ns-resize z-10"
+              />
+              {/* Corner Resize Handles */}
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'nw')}
+                className="pointer-events-auto absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+              />
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'ne')}
+                className="pointer-events-auto absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+              />
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'sw')}
+                className="pointer-events-auto absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+              />
+              <span
+                onPointerDown={(e) => startMultiResize(e, 'se')}
+                className="pointer-events-auto absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+              />
               {allGrouped && (
                 <span
                   style={{
@@ -2541,7 +2641,8 @@ export default function BoardStage({
               );
             })()}
           </>
-        )}
+          );
+        })()}
 
         {/* Top-Level Clamped Floating Action Bars (Always On Top & Never Clipped) */}
         {!readOnly && singleSelectedText && (() => {
