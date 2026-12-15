@@ -22,7 +22,7 @@ function Write-Log($msg) {
 
 # Single-instance mutex so duplicate boots/triggers never clash
 $createdNew = $false
-$mutex = New-Object System.Threading.Mutex($true, 'Global\BelajarBarengRealtimeAutoStart', [ref]$createdNew)
+$mutex = New-Object System.Threading.Mutex($true, 'Local\BelajarBarengRealtimeAutoStart', [ref]$createdNew)
 if (-not $createdNew) {
   Write-Log 'Another autostart instance is already running. Exiting.'
   exit 0
