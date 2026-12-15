@@ -462,3 +462,23 @@ export function SendIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function GroupIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2" strokeDasharray="2.2 2" />
+      <rect x="4.5" y="4.5" width="3.5" height="3.5" rx="0.7" fill="currentColor" stroke="none" />
+      <rect x="8" y="8" width="3.5" height="3.5" rx="0.7" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function UngroupIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="2.5" y="2.5" width="5" height="5" rx="1" />
+      <rect x="8.5" y="8.5" width="5" height="5" rx="1" />
+      <path d="M11 3.5l2.5 2.5M13.5 3.5L11 6" />
+    </svg>
+  );
+}

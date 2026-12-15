@@ -13,6 +13,8 @@ import {
   AlignBottomIcon,
   DistributeHIcon,
   DistributeVIcon,
+  GroupIcon,
+  UngroupIcon,
 } from './icons';
 import {
   BOARD_WIDTH,
@@ -1444,7 +1446,7 @@ export default function BoardStage({
       : null;
   const FLOATING_Z = items.length + 100;
   const getClampedFloatingPos = (bounds, estWidthPx = 240, estHeightPx = 56) => {
-    const inv = 1 / Math.max(0.25, scale);
+    const inv = 1 / Math.max(0.25, scale * userZoom);
     const halfW = (estWidthPx * inv) / 2;
     const effH = estHeightPx * inv;
     const gap = 14 * inv;
@@ -2073,8 +2075,11 @@ export default function BoardStage({
             const startResize = (e, corner) => {
               e.preventDefault();
               e.stopPropagation();
+              if (e.pointerId !== undefined) {
+                try { containerRef.current?.setPointerCapture?.(e.pointerId); } catch {}
+              }
               const box = e.currentTarget.parentElement?.getBoundingClientRect();
-              const logicalW = box ? box.width / scale : 240;
+              const logicalW = box ? box.width / (scale * userZoom) : 240;
               const logicalH = box ? box.height / scale : 60;
               dragRef.current = {
                 mode: 'resize-text',
@@ -2095,8 +2100,11 @@ export default function BoardStage({
             const startEdgeResize = (e, edge) => {
               e.preventDefault();
               e.stopPropagation();
+              if (e.pointerId !== undefined) {
+                try { containerRef.current?.setPointerCapture?.(e.pointerId); } catch {}
+              }
               const box = e.currentTarget.parentElement?.getBoundingClientRect();
-              const logicalW = box ? box.width / scale : 240;
+              const logicalW = box ? box.width / (scale * userZoom) : 240;
               const logicalH = box ? box.height / scale : 60;
               dragRef.current = {
                 mode: 'resize-text-edge',
@@ -2497,6 +2505,9 @@ export default function BoardStage({
             const startShapeResize = (e, handle) => {
               e.preventDefault();
               e.stopPropagation();
+              if (e.pointerId !== undefined) {
+                try { containerRef.current?.setPointerCapture?.(e.pointerId); } catch {}
+              }
               dragRef.current = {
                 mode: 'resize-shape',
                 itemId: shape.id,
@@ -2679,9 +2690,17 @@ export default function BoardStage({
         {/* Unified Multi-Select / Group / Stroke Bounding Box */}
         {!readOnly && multiBounds && !editingId && (() => {
           const startMultiResize = (e, handle) => {
+            e.preventDefault();
             e.stopPropagation();
             if (tool !== 'select') return;
-            const pt = getBoardPoint(e);
+            if (e.pointerId !== undefined) {
+              try {
+                containerRef.current?.setPointerCapture?.(e.pointerId);
+              } catch {
+                // ignore
+              }
+            }
+            const pt = toLogicalCoords(e.clientX, e.clientY);
             const snapshotMap = new Map(
               selectedItemsList.map((it) => [it.id, it])
             );
@@ -2748,7 +2767,7 @@ export default function BoardStage({
               {allGrouped && (
                 <span
                   style={{
-                    transform: `scale(${1 / Math.max(0.25, scale)})`,
+                    transform: `scale(${1 / Math.max(0.25, scale * userZoom)})`,
                     transformOrigin: 'bottom left',
                   }}
                   className="absolute -top-7 left-0 px-2 py-0.5 rounded-md bg-[#0052FF] text-white text-[11px] font-bold whitespace-nowrap"
@@ -2759,7 +2778,7 @@ export default function BoardStage({
             </div>
 
             {selectedItemsList.length > 1 && (() => {
-              const pos = getClampedFloatingPos(multiBounds, 330, 52);
+              const pos = getClampedFloatingPos(multiBounds, 370, 52);
               return (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
@@ -2842,6 +2861,38 @@ export default function BoardStage({
                   className="w-8 h-8 rounded-lg flex items-center justify-center text-[#121824] hover:bg-black/5 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
                 >
                   <DistributeVIcon size={16} />
+                </button>
+                <span className="w-px h-5 bg-black/10 mx-0.5" />
+                <button
+                  type="button"
+                  title={allGrouped ? 'Ungroup (Ctrl+Shift+G)' : 'Group (Ctrl+G)'}
+                  aria-label={allGrouped ? 'Ungroup' : 'Group'}
+                  onClick={() => {
+                    const selectedSet = new Set(selectedIds);
+                    if (allGrouped) {
+                      onCommitItems(
+                        itemsRef.current.map((it) => {
+                          if (!selectedSet.has(it.id)) return it;
+                          const { groupId: _removed, ...rest } = it;
+                          return rest;
+                        })
+                      );
+                    } else {
+                      const newGroupId = makeItemId('grp');
+                      onCommitItems(
+                        itemsRef.current.map((it) =>
+                          selectedSet.has(it.id) ? { ...it, groupId: newGroupId } : it
+                        )
+                      );
+                    }
+                  }}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition ${
+                    allGrouped
+                      ? 'bg-[#EEF4FF] text-[#0052FF]'
+                      : 'text-[#121824] hover:bg-black/5'
+                  }`}
+                >
+                  {allGrouped ? <UngroupIcon size={16} /> : <GroupIcon size={16} />}
                 </button>
               </div>
               );
