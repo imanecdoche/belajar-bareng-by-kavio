@@ -739,6 +739,62 @@ export default function ServerWorkspace({
     return () => window.removeEventListener('keydown', onEscZen);
   }, [zenLaserMode, handleLaserMove]);
 
+  // Disable built-in desktop browser shortcuts (Save, Print, Find, Reload, Zoom, History, etc.)
+  useEffect(() => {
+    if (isMobile) return;
+    const isInputEl = (target) => {
+      const tag = target?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable;
+    };
+    const EDITABLE_CTRL_KEYS = new Set(['c', 'v', 'x', 'a', 'z', 'y', 'b', 'i', 'u']);
+    const BLOCKED_FN_KEYS = new Set(['F1', 'F3', 'F5', 'F6', 'F7', 'F12']);
+    const BLOCKED_BROWSER_CTRL_KEYS = new Set([
+      's', 'p', 'f', 'h', 'j', 'k', 'l', 'o', 'r', 'e', 'd', 'g', 'u',
+      '=', '+', '-', '_', '0',
+    ]);
+
+    const onKeyDownBlockBrowser = (e) => {
+      if (BLOCKED_FN_KEYS.has(e.key)) {
+        e.preventDefault();
+        return;
+      }
+      if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase();
+        const editing = isInputEl(e.target) || isEditingItemRef.current;
+        if (editing && EDITABLE_CTRL_KEYS.has(k)) {
+          return;
+        }
+        if (BLOCKED_BROWSER_CTRL_KEYS.has(k)) {
+          e.preventDefault();
+        }
+      }
+    };
+
+    const onWheelBlockZoom = (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+      }
+    };
+
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+
+    window.addEventListener('keydown', onKeyDownBlockBrowser);
+    window.addEventListener('wheel', onWheelBlockZoom, { passive: false });
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('keydown', onKeyDownBlockBrowser);
+      window.removeEventListener('wheel', onWheelBlockZoom);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [isMobile]);
+
   useEffect(() => {
     return () => {
       if (mobileInfoTimerRef.current) clearTimeout(mobileInfoTimerRef.current);
