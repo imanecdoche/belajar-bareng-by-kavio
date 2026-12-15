@@ -52,7 +52,7 @@ const DEMO_SLIDES = {
         fontSize: 32,
         fontWeight: 600,
         fontFamily: 'sans',
-        color: '#94A3B8',
+        color: '#526075',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -66,7 +66,7 @@ const DEMO_SLIDES = {
         fontSize: 68,
         fontWeight: 700,
         fontFamily: 'sans',
-        color: '#F8FAFC',
+        color: '#121824',
         role: 'neutral',
         textAlign: 'left',
         showGrammarRoles: true,
@@ -81,7 +81,7 @@ const DEMO_SLIDES = {
         fontSize: 28,
         fontWeight: 500,
         fontFamily: 'sans',
-        color: '#CBD5E1',
+        color: '#526075',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -101,7 +101,7 @@ const DEMO_SLIDES = {
         fontSize: 56,
         fontWeight: 800,
         fontFamily: 'sans',
-        color: '#F8FAFC',
+        color: '#121824',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -115,7 +115,7 @@ const DEMO_SLIDES = {
         fontSize: 52,
         fontWeight: 700,
         fontFamily: 'sans',
-        color: '#00D2FF',
+        color: '#0052FF',
         role: 'subject',
         textAlign: 'left',
       },
@@ -129,7 +129,7 @@ const DEMO_SLIDES = {
         fontSize: 34,
         fontWeight: 500,
         fontFamily: 'sans',
-        color: '#E2E8F0',
+        color: '#526075',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -149,7 +149,7 @@ const DEMO_SLIDES = {
         fontSize: 48,
         fontWeight: 800,
         fontFamily: 'sans',
-        color: '#F8FAFC',
+        color: '#121824',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -163,7 +163,7 @@ const DEMO_SLIDES = {
         fontSize: 32,
         fontWeight: 500,
         fontFamily: 'sans',
-        color: '#CBD5E1',
+        color: '#526075',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -183,7 +183,7 @@ const DEMO_SLIDES = {
         fontSize: 36,
         fontWeight: 700,
         fontFamily: 'sans',
-        color: '#94A3B8',
+        color: '#526075',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -197,7 +197,7 @@ const DEMO_SLIDES = {
         fontSize: 64,
         fontWeight: 700,
         fontFamily: 'sans',
-        color: '#F8FAFC',
+        color: '#121824',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -211,7 +211,7 @@ const DEMO_SLIDES = {
         fontSize: 28,
         fontWeight: 500,
         fontFamily: 'sans',
-        color: '#CBD5E1',
+        color: '#526075',
         role: 'neutral',
         textAlign: 'left',
       },
@@ -297,7 +297,7 @@ export default function DownloadPage({ onNavigate }) {
   const boardProps = useMemo(() => {
     return {
       slide: DEMO_SLIDES[activeTab] || DEMO_SLIDES.grammar,
-      boardTheme: 'dark',
+      boardTheme: 'light',
       showGrid: true,
       readOnly: true,
       edgeToEdge: true,
@@ -431,7 +431,7 @@ export default function DownloadPage({ onNavigate }) {
                   className="w-full h-auto block mix-blend-multiply"
                 />
                 <div
-                  className="absolute overflow-hidden bg-[#121824] pointer-events-none"
+                  className="absolute overflow-hidden bg-white pointer-events-none"
                   style={{
                     top: '5.09%',
                     bottom: '29.06%',
@@ -573,7 +573,7 @@ export default function DownloadPage({ onNavigate }) {
                   className="w-full h-auto block drop-shadow-[0_26px_54px_rgba(18,24,36,0.28)]"
                 />
                 <div
-                  className="absolute overflow-hidden bg-[#121824] rounded-[18px] sm:rounded-[24px] pointer-events-none"
+                  className="absolute overflow-hidden bg-white rounded-[18px] sm:rounded-[24px] pointer-events-none"
                   style={{
                     top: '6.05%',
                     bottom: '6.48%',
