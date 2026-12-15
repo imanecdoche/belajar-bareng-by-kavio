@@ -51,6 +51,7 @@ import {
   pointsToSmoothSvgPath,
 } from '../lib/boardModel';
 import { formatDuration } from '../lib/soundEffects';
+import { exportBoardSlideToPng } from '../lib/boardExport';
 import {
   TEXT_PRESETS,
   FONT_FAMILIES,
@@ -600,192 +601,12 @@ export default function ServerWorkspace({
   };
 
   const handleExportPng = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = BOARD_WIDTH;
-    canvas.height = BOARD_HEIGHT;
-    const ctx = canvas.getContext('2d');
-    const isDark = boardTheme === 'dark';
-
-    ctx.fillStyle = isDark ? '#121824' : '#FFFFFF';
-    ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
-
-    // Draw strokes, rects, arrows, text, and blocks cleanly
-    for (const item of currentSlide.items) {
-      const theme = getRoleTheme(item.role, boardTheme);
-      if (item.type === 'stroke') {
-        const path = new Path2D(pointsToSmoothSvgPath(item.points));
-        ctx.save();
-        ctx.strokeStyle = theme.color;
-        ctx.lineWidth = item.width || 5;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.globalAlpha = item.highlighter ? 0.34 : 0.96;
-        ctx.stroke(path);
-        ctx.restore();
-      } else if (item.type === 'rect') {
-        const sw = item.strokeWidth ?? 4;
-        ctx.save();
-        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
-        ctx.beginPath();
-        ctx.roundRect(item.x, item.y, item.w, item.h, item.borderRadius ?? 16);
-        if (item.fillEnabled !== false) {
-          ctx.globalAlpha = (item.opacity ?? 1) * (item.fillOpacity ?? 1);
-          ctx.fillStyle = item.bg || theme.bg;
-          ctx.fill();
-        }
-        if (item.strokeEnabled !== false && sw > 0) {
-          ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
-          ctx.strokeStyle = item.color || theme.color;
-          ctx.lineWidth = sw;
-          if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (item.type === 'ellipse') {
-        const sw = item.strokeWidth ?? 4;
-        ctx.save();
-        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
-        ctx.beginPath();
-        ctx.ellipse(
-          item.x + item.w / 2,
-          item.y + item.h / 2,
-          Math.abs(item.w) / 2,
-          Math.abs(item.h) / 2,
-          0,
-          0,
-          Math.PI * 2
-        );
-        if (item.fillEnabled !== false) {
-          ctx.globalAlpha = (item.opacity ?? 1) * (item.fillOpacity ?? 1);
-          ctx.fillStyle = item.bg || theme.bg;
-          ctx.fill();
-        }
-        if (item.strokeEnabled !== false && sw > 0) {
-          ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
-          ctx.strokeStyle = item.color || theme.color;
-          ctx.lineWidth = sw;
-          if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (item.type === 'triangle' || item.type === 'star') {
-        const sw = item.strokeWidth ?? 4;
-        const pts =
-          item.type === 'triangle'
-            ? getTrianglePoints(item.x, item.y, item.w, item.h)
-            : getStarPoints(item.x, item.y, item.w, item.h);
-        ctx.save();
-        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
-        ctx.closePath();
-        if (item.fillEnabled !== false) {
-          ctx.globalAlpha = (item.opacity ?? 1) * (item.fillOpacity ?? 1);
-          ctx.fillStyle = item.bg || theme.bg;
-          ctx.fill();
-        }
-        if (item.strokeEnabled !== false && sw > 0) {
-          ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
-          ctx.strokeStyle = item.color || theme.color;
-          ctx.lineWidth = sw;
-          if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (item.type === 'line') {
-        if (item.strokeEnabled === false) continue;
-        const sw = item.strokeWidth ?? 5;
-        if (sw <= 0) continue;
-        ctx.save();
-        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
-        ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
-        ctx.strokeStyle = item.color || theme.color;
-        ctx.lineWidth = sw;
-        ctx.lineCap = 'round';
-        if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
-        ctx.beginPath();
-        ctx.moveTo(item.x1, item.y1);
-        if (item.curved) {
-          const { cx, cy } = getConnectorCurve(item);
-          ctx.quadraticCurveTo(cx, cy, item.x2, item.y2);
-        } else {
-          ctx.lineTo(item.x2, item.y2);
-        }
-        ctx.stroke();
-        ctx.restore();
-      } else if (item.type === 'arrow') {
-        if (item.strokeEnabled === false) continue;
-        const sw = item.strokeWidth ?? 5;
-        if (sw <= 0) continue;
-        ctx.save();
-        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
-        ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
-        ctx.strokeStyle = item.color || theme.color;
-        ctx.lineWidth = sw;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
-        const curve = item.curved ? getConnectorCurve(item) : null;
-        ctx.beginPath();
-        ctx.moveTo(item.x1, item.y1);
-        if (curve) {
-          ctx.quadraticCurveTo(curve.cx, curve.cy, item.x2, item.y2);
-        } else {
-          ctx.lineTo(item.x2, item.y2);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        const [[lx, ly], [tipX, tipY], [rx, ry]] = getArrowHeadPath(
-          curve ? curve.cx : item.x1,
-          curve ? curve.cy : item.y1,
-          item.x2,
-          item.y2,
-          item.arrowSize || 22
-        );
-        ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.lineTo(tipX, tipY);
-        ctx.lineTo(rx, ry);
-        ctx.stroke();
-        ctx.restore();
-      } else if (item.type === 'block') {
-        ctx.save();
-        ctx.fillStyle = theme.bg;
-        ctx.strokeStyle = theme.color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.roundRect(item.x, item.y, Math.max(200, (item.text?.length || 4) * 21 + 48), 90, 16);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = theme.color;
-        ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(theme.label.toUpperCase(), item.x + 22, item.y + 30);
-        ctx.fillStyle = isDark ? '#F4F7FA' : '#121824';
-        ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(item.text || '', item.x + 22, item.y + 68);
-        ctx.restore();
-      } else if (item.type === 'text') {
-        ctx.save();
-        ctx.fillStyle = item.color || theme.color;
-        const fontCss = resolveFontCss(item.fontFamily || 'sans');
-        const fs = item.fontSize || 36;
-        const fw = item.fontWeight || 600;
-        ctx.font = `${fw} ${fs}px ${fontCss}`;
-        const lines = String(item.text || '').split('\n');
-        lines.forEach((ln, idx) => {
-          ctx.fillText(ln, item.x + 12, item.y + fs + 6 + idx * (fs * 1.35));
-        });
-        ctx.restore();
-      }
-    }
-
-    const url = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `BelajarBareng_${roomCode}_Halaman_${activeSlideIndex + 1}.png`;
-    a.click();
+    exportBoardSlideToPng({
+      slide: currentSlide,
+      boardTheme,
+      roomCode,
+      slideIndex: activeSlideIndex,
+    });
   };
 
   // Keyboard shortcuts for fast PC teaching without touchscreen

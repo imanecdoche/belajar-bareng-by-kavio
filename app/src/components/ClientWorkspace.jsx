@@ -11,10 +11,12 @@ import {
   ZoomInIcon,
   MenuIcon,
   XIcon,
+  DownloadIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import { createEmptySlide } from '../lib/boardModel';
 import { formatDuration } from '../lib/soundEffects';
+import { exportBoardSlideToPng } from '../lib/boardExport';
 import {
   isMobileViewport,
   isPortraitMobileViewport,
@@ -465,12 +467,30 @@ export default function ClientWorkspace({
         )}
       </main>
 
-      {/* Always-Visible Floating Corner Controls Stack (Point, Hand, Mic above Hamburger) */}
+      {/* Always-Visible Floating Corner Controls Stack (Download, Point, Hand, Mic above Hamburger) */}
       <div
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute bottom-4 right-4 z-30 flex flex-col items-center gap-2"
       >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            exportBoardSlideToPng({
+              slide: currentSlide,
+              boardTheme,
+              roomCode,
+              slideIndex: activeSlideIndex,
+            });
+          }}
+          title="Simpan Papan ke PNG"
+          aria-label="Simpan Papan ke PNG"
+          className="w-11 h-11 rounded-full bg-white text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center transition cursor-pointer"
+        >
+          <DownloadIcon size={18} />
+        </button>
+
         <button
           type="button"
           onClick={handleTogglePointMode}
