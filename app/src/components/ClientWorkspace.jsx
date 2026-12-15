@@ -60,6 +60,7 @@ export default function ClientWorkspace({
   onSendChat,
   activePoll = null,
   onVotePoll,
+  isRecording = false,
   roomSettings = {},
 }) {
   const [zoomMode, setZoomMode] = useState('fit');
@@ -663,6 +664,14 @@ export default function ClientWorkspace({
           {panelOpen ? <XIcon size={18} /> : <MenuIcon size={18} />}
         </button>
       </div>
+
+      {/* Subtle Recording Indicator for Student */}
+      {isRecording && (
+        <div className="pointer-events-none absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-bold tracking-wide">
+          <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
+          <span>REC</span>
+        </div>
+      )}
 
       {/* Student Live Quick Poll Card */}
       {activePoll && activePoll.id !== dismissedPollId && (

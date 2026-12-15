@@ -47,6 +47,8 @@ import {
   MinimizeIcon,
   BarChartIcon,
   UploadIcon,
+  RecordCircleIcon,
+  StopSquareIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
@@ -78,6 +80,7 @@ import {
   exportBoardTemplate,
   parseBoardTemplateFile,
 } from '../lib/boardExport';
+import { ClassRecorder } from '../lib/classRecorder';
 import {
   TEXT_PRESETS,
   FONT_FAMILIES,
@@ -133,6 +136,9 @@ export default function ServerWorkspace({
   snapshot,
   setSnapshot,
   realtime,
+  voice = null,
+  isRecording = false,
+  onRecordingStateChange,
   micMuted,
   micAvailable,
   micNotice,
@@ -171,7 +177,17 @@ export default function ServerWorkspace({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [recordingStartedAt, setRecordingStartedAt] = useState(null);
   const templateInputRef = useRef(null);
+  const recorderRef = useRef(null);
+  const latestRecordStateRef = useRef({});
+  latestRecordStateRef.current = {
+    slide: currentSlide,
+    boardTheme,
+    showGrid,
+    laserPoint,
+    studentPointers,
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileInfoExpanded, setMobileInfoExpanded] = useState(false);
   const [zenLaserMode, setZenLaserMode] = useState(false);
@@ -855,6 +871,39 @@ export default function ServerWorkspace({
     });
   };
 
+  const handleToggleRecording = async () => {
+    if (recorderRef.current?.recording) {
+      await recorderRef.current.stop();
+      recorderRef.current = null;
+      setRecordingStartedAt(null);
+      onRecordingStateChange?.(false);
+      return;
+    }
+    try {
+      const rec = new ClassRecorder({
+        getState: () => latestRecordStateRef.current,
+        getAudioStreams: () => voice?.getAllAudioStreams?.() || [],
+        roomCode,
+        isMobile,
+      });
+      await rec.start();
+      recorderRef.current = rec;
+      setRecordingStartedAt(Date.now());
+      onRecordingStateChange?.(true);
+    } catch {
+      onRecordingStateChange?.(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current?.recording) {
+        recorderRef.current.stop();
+        recorderRef.current = null;
+      }
+    };
+  }, []);
+
   const handleSaveTemplate = () => {
     exportBoardTemplate({
       snapshot: snapshotRef.current,
@@ -1493,6 +1542,30 @@ export default function ServerWorkspace({
             <span>Ujian</span>
           </button>
 
+          {/* Record Class Toggle (clean board + mixed audio) */}
+          <button
+            type="button"
+            onClick={handleToggleRecording}
+            title={isRecording ? 'Hentikan & Simpan Rekaman' : 'Rekam Kelas (Papan + Suara)'}
+            className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap tabular-nums ${
+              isRecording
+                ? 'bg-[#EF4444] text-white'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            {isRecording ? (
+              <>
+                <StopSquareIcon size={14} />
+                <span className="font-mono">{formatDuration(recordingStartedAt, now)}</span>
+              </>
+            ) : (
+              <>
+                <RecordCircleIcon size={16} className="text-[#EF4444]" />
+                <span className="hidden md:inline">Rekam</span>
+              </>
+            )}
+          </button>
+
           <div className="relative hidden sm:block">
             <button
               type="button"
@@ -1819,6 +1892,27 @@ export default function ServerWorkspace({
               >
                 {boardTheme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />}
                 <span>{boardTheme === 'dark' ? 'Papan Putih' : 'Papan Gelap'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleToggleRecording();
+                }}
+                className={`w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold cursor-pointer ${
+                  isRecording ? 'bg-[#FEF2F2] text-[#DC2626]' : 'text-[#121824] hover:bg-[#F3F5F8]'
+                }`}
+              >
+                {isRecording ? (
+                  <StopSquareIcon size={15} className="text-[#DC2626]" />
+                ) : (
+                  <RecordCircleIcon size={15} className="text-[#EF4444]" />
+                )}
+                <span>
+                  {isRecording
+                    ? `Stop Rekam (${formatDuration(recordingStartedAt, now)})`
+                    : 'Rekam Kelas'}
+                </span>
               </button>
               <button
                 type="button"

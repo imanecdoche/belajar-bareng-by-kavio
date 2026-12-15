@@ -166,6 +166,7 @@ function completeStudentJoin(room, peer, name) {
     blankStates: room.blankStates || {},
     messages: room.messages || [],
     activePoll: room.activePoll || null,
+    isRecording: Boolean(room.isRecording),
     peers: getRoomRoster(room),
   });
 
@@ -307,6 +308,7 @@ wss.on('connection', (ws) => {
           blankStates: {},
           messages: [],
           activePoll: null,
+          isRecording: false,
           settings: initialSettings,
           startedAt: Date.now(),
           allStudentsMuted: initialAllMuted,
@@ -354,6 +356,7 @@ wss.on('connection', (ws) => {
         blankStates: room.blankStates || {},
         messages: room.messages || [],
         activePoll: room.activePoll || null,
+        isRecording: Boolean(room.isRecording),
         peers: getRoomRoster(room),
       });
       broadcastRoster(room);
@@ -605,6 +608,13 @@ wss.on('connection', (ws) => {
         message: 'Permintaan masuk kelas ditolak oleh guru.',
       });
       notifyHostPendingRequests(room);
+      return;
+    }
+
+    if (msg.type === 'recording:state') {
+      if (peer.role !== 'server') return;
+      room.isRecording = Boolean(msg.recording);
+      broadcastRoom(room, { type: 'recording:state', recording: room.isRecording });
       return;
     }
 

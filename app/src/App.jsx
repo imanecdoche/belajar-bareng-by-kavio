@@ -59,6 +59,7 @@ export default function App() {
   const [magnifierState, setMagnifierState] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [activePoll, setActivePoll] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
   const [roomSettings, setRoomSettings] = useState({
     pinEnabled: false,
     pin: '',
@@ -304,6 +305,7 @@ export default function App() {
         setBlankStates(msg.blankStates || {});
         setChatMessages(Array.isArray(msg.messages) ? msg.messages : []);
         setActivePoll(msg.activePoll || null);
+        setIsRecording(Boolean(msg.isRecording));
         if (msg.snapshot) {
           setSnapshot(msg.snapshot);
         }
@@ -455,6 +457,8 @@ export default function App() {
         }
       } else if (msg.type === 'poll:state') {
         setActivePoll(msg.poll || null);
+      } else if (msg.type === 'recording:state') {
+        setIsRecording(Boolean(msg.recording));
       } else if (msg.type === 'chat:message' && msg.message) {
         setChatMessages((prev) => {
           if (prev.some((m) => m.id === msg.message.id)) return prev;
@@ -666,6 +670,7 @@ export default function App() {
     setBlankStates({});
     setChatMessages([]);
     setActivePoll(null);
+    setIsRecording(false);
     setPendingRequests([]);
     setPinPrompt(null);
     setWaitingApproval(null);
@@ -690,6 +695,11 @@ export default function App() {
 
   const handleVotePoll = useCallback((optionId) => {
     realtimeRef.current?.send({ type: 'poll:vote', optionId });
+  }, []);
+
+  const handleRecordingStateChange = useCallback((recording) => {
+    setIsRecording(Boolean(recording));
+    realtimeRef.current?.send({ type: 'recording:state', recording: Boolean(recording) });
   }, []);
 
   if (!session) {
@@ -735,6 +745,9 @@ export default function App() {
         snapshot={snapshot}
         setSnapshot={setSnapshot}
         realtime={realtimeRef.current}
+        voice={voiceRef.current}
+        isRecording={isRecording}
+        onRecordingStateChange={handleRecordingStateChange}
         micMuted={micMuted}
         micAvailable={micAvailable}
         micNotice={micNotice}
@@ -792,6 +805,7 @@ export default function App() {
       onSendChat={handleSendChat}
       activePoll={activePoll}
       onVotePoll={handleVotePoll}
+      isRecording={isRecording}
       roomSettings={roomSettings}
     />
   );

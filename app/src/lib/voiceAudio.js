@@ -352,6 +352,20 @@ export class VoiceAudioManager {
     }
   }
 
+  getAllAudioStreams() {
+    const streams = [];
+    if (this.localStream && this.localStream.getAudioTracks().length > 0) {
+      streams.push(this.localStream);
+    }
+    for (const audioEl of this.audioEls.values()) {
+      const s = audioEl?.srcObject;
+      if (s && typeof s.getAudioTracks === 'function' && s.getAudioTracks().length > 0) {
+        streams.push(s);
+      }
+    }
+    return streams;
+  }
+
   removePeer(remotePeerId) {
     this.pendingIce.delete(remotePeerId);
     const pc = this.peers.get(remotePeerId);

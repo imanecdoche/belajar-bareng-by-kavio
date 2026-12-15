@@ -499,3 +499,20 @@ export function UploadIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function RecordCircleIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="8" cy="8" r="3" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function StopSquareIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+      <rect x="3.5" y="3.5" width="9" height="9" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
