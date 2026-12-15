@@ -724,13 +724,21 @@ export default function BrandLandingPage({ onNavigate }) {
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-[18px] font-bold text-white">Pro</h3>
-                    <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-                      <span className="text-[32px] font-extrabold tracking-[-0.03em] text-white whitespace-nowrap shrink-0">
-                        Aktivasi Admin
-                      </span>
-                      <span className="text-[13.5px] font-medium text-[#94A3B8] whitespace-nowrap shrink-0">
-                        via Kavio Academy
-                      </span>
+                    <div className="mt-2 space-y-1">
+                      <p className="text-[14.5px] font-semibold text-[#94A3B8] line-through whitespace-nowrap shrink-0">
+                        Rp 200.000/bulan
+                      </p>
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="text-[36px] font-extrabold tracking-[-0.03em] text-white whitespace-nowrap shrink-0">
+                          Rp 50.000
+                        </span>
+                        <span className="text-[13.5px] font-medium text-[#94A3B8] whitespace-nowrap shrink-0">
+                          / bulan
+                        </span>
+                      </div>
+                      <p className="text-[12.5px] font-semibold text-[#00D2FF]">
+                        Penawaran terbatas hingga 31 Januari 2027
+                      </p>
                     </div>
                     <p className="mt-2 text-[14px] text-[#94A3B8]">
                       Untuk tutor aktif, kelas besar, dan lembaga bimbel.
