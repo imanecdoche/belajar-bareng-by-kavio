@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   MonitorIcon,
   SmartphoneIcon,
@@ -173,41 +173,6 @@ function BoardScene({ activeTab, compact = false }) {
 
 export default function DownloadPage({ onNavigate }) {
   const [activeTab, setActiveTab] = useState('grammar');
-  const [installPrompt, setInstallPrompt] = useState(null);
-
-  useEffect(() => {
-    const isStandalone =
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(display-mode: standalone)').matches ||
-        window.navigator.standalone === true);
-    if (isStandalone) return;
-
-    const handleBeforeInstall = (e) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
-    const handleInstalled = () => setInstallPrompt(null);
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('appinstalled', handleInstalled);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('appinstalled', handleInstalled);
-    };
-  }, []);
-
-  const handleInstallDesktop = async () => {
-    if (!installPrompt) return;
-    try {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice?.outcome === 'accepted') {
-        setInstallPrompt(null);
-      }
-    } catch {
-      // ignore
-    }
-  };
 
   return (
     <div className="min-h-screen w-full bg-[#F4F7FA] text-[#121824] flex flex-col">
@@ -320,143 +285,163 @@ export default function DownloadPage({ onNavigate }) {
             </div>
 
             {/* Dual-Device Mockup Stage */}
-            <div className="max-w-[1060px] mx-auto mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-              {/* Laptop / Monitor Mockup — Tampilan Guru */}
-              <div className="lg:col-span-8">
-                <div className="bg-[#121824] rounded-[22px] p-2.5 sm:p-3.5 shadow-[0_24px_60px_rgba(18,24,36,0.12)]">
-                  <div className="aspect-video w-full rounded-[14px] bg-white overflow-hidden relative flex flex-col justify-between p-3.5 sm:p-5">
+            <div className="max-w-[1120px] mx-auto mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              {/* Real Desktop Monitor Mockup — Tampilan Guru */}
+              <div className="lg:col-span-7">
+                <div className="relative w-full select-none">
+                  <img
+                    src="/mockup-monitor.jpg"
+                    alt="Monitor Desktop Belajar Bareng"
+                    className="w-full h-auto block mix-blend-multiply"
+                  />
+                  <div
+                    className="absolute overflow-hidden flex flex-col justify-between p-2.5 sm:p-4"
+                    style={{
+                      top: '21%',
+                      bottom: '32.7%',
+                      left: '19%',
+                      right: '19%',
+                    }}
+                  >
                     {/* Top Teacher Workspace Row */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <div className="bg-[#F4F7FA] rounded-xl px-2.5 py-1.5 inline-flex items-center gap-2.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="bg-[#F4F7FA] rounded-lg px-2 py-1 inline-flex items-center gap-2">
                           <img
                             src="/logomark.svg"
                             alt="Belajar Bareng"
-                            className="w-4 h-4 object-contain shrink-0"
+                            className="w-3.5 h-3.5 object-contain shrink-0"
                           />
-                          <span className="font-mono text-[11px] font-bold text-[#121824] whitespace-nowrap">
+                          <span className="font-mono text-[10px] font-bold text-[#121824] whitespace-nowrap">
                             KAV-204
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#526075] whitespace-nowrap">
-                            <UsersIcon size={12} />
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#526075] whitespace-nowrap">
+                            <UsersIcon size={10} />
                             <span>14</span>
                           </span>
-                          <span className="font-mono text-[11px] font-medium text-[#526075] whitespace-nowrap">
+                          <span className="font-mono text-[10px] font-medium text-[#526075] whitespace-nowrap">
                             24:10
                           </span>
                         </div>
 
-                        <div className="bg-[#F4F7FA] rounded-xl px-2 py-1.5 inline-flex items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-bold text-[#121824] whitespace-nowrap">
+                        <div className="bg-[#F4F7FA] rounded-lg px-1.5 py-1 inline-flex items-center gap-1">
+                          <span className="font-mono text-[10px] font-bold text-[#121824] whitespace-nowrap">
                             1/4
                           </span>
-                          <span className="w-5 h-5 rounded-md bg-white text-[#121824] flex items-center justify-center shrink-0">
-                            <PlusIcon size={11} />
+                          <span className="w-4 h-4 rounded bg-white text-[#121824] flex items-center justify-center shrink-0">
+                            <PlusIcon size={9} />
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="w-8 h-8 rounded-xl bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                          <MicIcon size={14} />
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
+                          <MicIcon size={12} />
                         </span>
-                        <span className="w-8 h-8 rounded-xl bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
-                          <UsersIcon size={14} />
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
+                          <UsersIcon size={12} />
                         </span>
-                        <span className="w-8 h-8 rounded-xl bg-[#F4F7FA] text-[#DC2626] flex items-center justify-center shrink-0">
-                          <RecordCircleIcon size={14} />
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F4F7FA] text-[#DC2626] flex items-center justify-center shrink-0">
+                          <RecordCircleIcon size={12} />
                         </span>
                       </div>
                     </div>
 
                     {/* Center Whiteboard Canvas */}
-                    <div className="px-2 sm:px-6 py-2">
+                    <div className="px-1 sm:px-4 py-1">
                       <BoardScene activeTab={activeTab} />
                     </div>
 
                     {/* Bottom Teacher Floating Toolbar */}
                     <div className="flex justify-center">
-                      <div className="bg-[#F4F7FA] rounded-2xl px-2.5 py-1.5 inline-flex items-center gap-1.5">
-                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl text-[#526075] flex items-center justify-center shrink-0">
-                          <MousePointerIcon size={14} />
+                      <div className="bg-[#F4F7FA] rounded-xl px-2 py-1 inline-flex items-center gap-1">
+                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                          <MousePointerIcon size={12} />
                         </span>
-                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                          <TypeIcon size={14} />
+                        <span className="w-6 h-6 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
+                          <TypeIcon size={12} />
                         </span>
-                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl text-[#526075] flex items-center justify-center shrink-0">
-                          <PenToolIcon size={14} />
+                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                          <PenToolIcon size={12} />
                         </span>
-                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl text-[#526075] flex items-center justify-center shrink-0">
-                          <HighlighterIcon size={14} />
+                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                          <HighlighterIcon size={12} />
                         </span>
-                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl text-[#526075] flex items-center justify-center shrink-0">
-                          <ZoomInIcon size={14} />
+                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                          <ZoomInIcon size={12} />
                         </span>
-                        <div className="pl-1.5 flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#121824] shrink-0" />
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#0052FF] shrink-0" />
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#DC2626] shrink-0" />
+                        <div className="pl-1 flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#121824] shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#0052FF] shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] shrink-0" />
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
-                {/* Monitor Stand */}
-                <div className="hidden sm:block">
-                  <div className="w-24 h-5 bg-[#CBD5E1] mx-auto" />
-                  <div className="w-44 h-2 bg-[#94A3B8] rounded-full mx-auto" />
-                </div>
-                <p className="text-[12.5px] font-semibold text-[#526075] text-center mt-3">
+                <p className="text-[12.5px] font-semibold text-[#526075] text-center -mt-4">
                   Tampilan Papan Pengajar (Windows &amp; Browser)
                 </p>
               </div>
 
-              {/* Android Landscape Phone Mockup — Tampilan Siswa */}
-              <div className="lg:col-span-4">
-                <div className="bg-[#121824] rounded-[24px] p-2.5 shadow-[0_20px_50px_rgba(18,24,36,0.14)] flex items-center gap-2">
-                  <div className="w-1 h-10 rounded-full bg-[#1E293B] shrink-0" />
-                  <div className="aspect-[16/10] w-full rounded-[14px] bg-white overflow-hidden flex flex-col justify-between p-3">
+              {/* Real Latest iPhone Landscape Mockup — Tampilan Siswa */}
+              <div className="lg:col-span-5">
+                <div className="relative w-full select-none">
+                  <img
+                    src="/mockup-iphone.jpg"
+                    alt="iPhone Terbaru Belajar Bareng"
+                    className="w-full h-auto block mix-blend-multiply"
+                  />
+                  <div
+                    className="absolute overflow-hidden flex flex-col justify-between py-2.5 pr-3 pl-6 sm:pl-7 rounded-[18px]"
+                    style={{
+                      top: '23.2%',
+                      bottom: '23.3%',
+                      left: '18.1%',
+                      right: '18.2%',
+                    }}
+                  >
                     {/* Top Student Info Bar */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="bg-[#F4F7FA] rounded-lg px-2 py-1 inline-flex items-center gap-2">
-                        <span className="font-mono text-[10px] font-bold text-[#121824] whitespace-nowrap">
+                      <div className="bg-[#F4F7FA] rounded-lg px-2 py-0.5 inline-flex items-center gap-2">
+                        <span className="font-mono text-[9.5px] font-bold text-[#121824] whitespace-nowrap">
                           KAV-204
                         </span>
-                        <span className="font-mono text-[10px] text-[#526075] whitespace-nowrap">
+                        <span className="font-mono text-[9.5px] text-[#526075] whitespace-nowrap">
                           Hal 1/4
                         </span>
                       </div>
-                      <span className="w-6 h-6 rounded-lg bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
-                        <DownloadIcon size={12} />
+                      <span className="w-5 h-5 rounded-md bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
+                        <DownloadIcon size={11} />
                       </span>
                     </div>
 
                     {/* Synchronized Student Canvas */}
-                    <div className="px-1 py-1">
+                    <div className="px-1 py-0.5">
                       <BoardScene activeTab={activeTab} compact />
                     </div>
 
                     {/* Bottom Student Controls */}
                     <div className="flex justify-center">
-                      <div className="bg-[#F4F7FA] rounded-xl px-2 py-1 inline-flex items-center gap-1.5">
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <MicIcon size={12} />
+                      <div className="bg-[#F4F7FA] rounded-lg px-1.5 py-1 inline-flex items-center gap-1">
+                        <span className="w-5 h-5 rounded text-[#526075] flex items-center justify-center shrink-0">
+                          <MicIcon size={11} />
                         </span>
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <HandIcon size={12} />
+                        <span className="w-5 h-5 rounded text-[#526075] flex items-center justify-center shrink-0">
+                          <HandIcon size={11} />
                         </span>
-                        <span className="w-6 h-6 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                          <PointerFingerIcon size={12} />
+                        <span className="w-5 h-5 rounded bg-[#0052FF] text-white flex items-center justify-center shrink-0">
+                          <PointerFingerIcon size={11} />
                         </span>
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <DownloadIcon size={12} />
+                        <span className="w-5 h-5 rounded text-[#526075] flex items-center justify-center shrink-0">
+                          <DownloadIcon size={11} />
                         </span>
                       </div>
                     </div>
                   </div>
                 </div>
-                <p className="text-[12.5px] font-semibold text-[#526075] text-center mt-3">
-                  Tampilan Layar Penuh Siswa di HP (Android)
+                <p className="text-[12.5px] font-semibold text-[#526075] text-center -mt-2">
+                  Tampilan Layar Penuh Siswa di HP (iPhone &amp; Android)
                 </p>
               </div>
             </div>
@@ -511,28 +496,15 @@ export default function DownloadPage({ onNavigate }) {
                 </div>
 
                 <div className="space-y-2.5">
-                  {installPrompt ? (
-                    <button
-                      type="button"
-                      onClick={handleInstallDesktop}
-                      className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <DownloadIcon size={16} />
-                      <span>Instal Aplikasi Desktop</span>
-                    </button>
-                  ) : (
-                    <a
-                      href="https://github.com/imanecdoche/belajar-bareng-by-kavio/releases"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14px] font-bold transition whitespace-nowrap shrink-0"
-                    >
-                      <DownloadIcon size={16} />
-                      <span>Unduh untuk Windows</span>
-                    </a>
-                  )}
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full inline-flex items-center justify-center py-3.5 px-5 rounded-xl bg-[#E2E8F0] text-[#526075] text-[14px] font-bold cursor-not-allowed whitespace-nowrap shrink-0"
+                  >
+                    Segera Datang
+                  </button>
                   <p className="text-[12px] text-[#526075] text-center">
-                    Atau buka lewat Edge/Chrome lalu pilih Instal Aplikasi
+                    Sementara gunakan langsung lewat browser desktop.
                   </p>
                 </div>
               </div>
@@ -572,17 +544,15 @@ export default function DownloadPage({ onNavigate }) {
                 </div>
 
                 <div className="space-y-2.5">
-                  <a
-                    href="https://github.com/imanecdoche/belajar-bareng-by-kavio/releases"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14px] font-bold transition whitespace-nowrap shrink-0"
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full inline-flex items-center justify-center py-3.5 px-5 rounded-xl bg-[#E2E8F0] text-[#526075] text-[14px] font-bold cursor-not-allowed whitespace-nowrap shrink-0"
                   >
-                    <DownloadIcon size={16} />
-                    <span>Unduh APK Android</span>
-                  </a>
+                    Segera Datang
+                  </button>
                   <p className="text-[12px] text-[#526075] text-center">
-                    Pilih rilis APK terbaru dari halaman rilis resmi
+                    Sementara gunakan langsung lewat browser HP.
                   </p>
                 </div>
               </div>
