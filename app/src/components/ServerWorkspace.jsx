@@ -1,0 +1,1849 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  MousePointerIcon,
+  TypeIcon,
+  BlocksIcon,
+  SparklesIcon,
+  PenToolIcon,
+  HighlighterIcon,
+  ArrowUpRightIcon,
+  SquareIcon,
+  EraserIcon,
+  UndoIcon,
+  RedoIcon,
+  TrashIcon,
+  PlusIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MicIcon,
+  MicOffIcon,
+  CopyIcon,
+  CheckIcon,
+  SunIcon,
+  MoonIcon,
+  GridIcon,
+  UsersIcon,
+  HandIcon,
+  LogOutIcon,
+  DownloadIcon,
+  XIcon,
+  MagnetIcon,
+  TextAutoWidthIcon,
+  TextAutoHeightIcon,
+  TextFixedSizeIcon,
+  CircleIcon,
+  TriangleIcon,
+  StarIcon,
+  LineIcon,
+  ChevronDownIcon,
+  SlidersIcon,
+} from './icons';
+import BoardStage from './BoardStage';
+import ShapePropertiesPanel from './ShapePropertiesPanel';
+import {
+  GRAMMAR_ROLES,
+  BOARD_WIDTH,
+  BOARD_HEIGHT,
+  createEmptySlide,
+  compressImageFileToDataUrl,
+  makeItemId,
+  getRoleTheme,
+  pointsToSmoothSvgPath,
+} from '../lib/boardModel';
+import { formatDuration } from '../lib/soundEffects';
+import {
+  TEXT_PRESETS,
+  FONT_FAMILIES,
+  FONT_WEIGHTS,
+  resolveFontCss,
+  findBlankContextInItems,
+} from '../lib/richTextEditor';
+import { analyzeBlankContext, evaluateBlankAnswer } from '../lib/grammarEngine';
+import {
+  translateItem,
+  renderItemsToPngItem,
+  getTrianglePoints,
+  getStarPoints,
+  getArrowHeadPath,
+  mapBlendMode,
+  reconcileConnectedLines,
+  getConnectorCurve,
+  alignItems,
+  distributeItems,
+} from '../lib/boardGeometry';
+
+const SHAPE_TOOLS = [
+  { id: 'rect', label: 'Rectangle', key: 'R', Icon: SquareIcon },
+  { id: 'ellipse', label: 'Ellipse', key: 'O', Icon: CircleIcon },
+  { id: 'line', label: 'Line', key: 'Shift+L', Icon: LineIcon },
+  { id: 'arrow', label: 'Arrow', key: 'A', Icon: ArrowUpRightIcon },
+  { id: 'triangle', label: 'Polygon', key: '', Icon: TriangleIcon },
+  { id: 'star', label: 'Star', key: '', Icon: StarIcon },
+];
+
+const TOOLS = [
+  { id: 'select', label: 'Pilih', key: 'V', Icon: MousePointerIcon },
+  { id: 'text', label: 'Teks', key: 'T', Icon: TypeIcon },
+  { id: 'block', label: 'Balok', key: 'B', Icon: BlocksIcon },
+  { id: 'laser', label: 'Laser', key: 'L', Icon: SparklesIcon },
+  { id: 'pen', label: 'Pena', key: 'P', Icon: PenToolIcon },
+  { id: 'highlighter', label: 'Stabilo', key: 'H', Icon: HighlighterIcon },
+  { id: 'eraser', label: 'Hapus', key: 'E', Icon: EraserIcon },
+];
+
+export default function ServerWorkspace({
+  roomCode,
+  teacherName,
+  startedAt,
+  notifications = [],
+  studentPointers = [],
+  allStudentsMuted = false,
+  onKickStudent,
+  onMuteStudent,
+  onToggleMuteAllStudents,
+  wsConnected,
+  latencyMs,
+  peers = [],
+  snapshot,
+  setSnapshot,
+  realtime,
+  micMuted,
+  micAvailable,
+  micNotice,
+  localAudioLevel,
+  onToggleMic,
+  onEndSession,
+  blankStates = {},
+  selfPeerId = null,
+  onBlankFeedback,
+}) {
+  const [tool, setTool] = useState('select');
+  const [lastShapeTool, setLastShapeTool] = useState('rect');
+  const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
+  const [activeRole, setActiveRole] = useState('subject');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [laserPoint, setLaserPoint] = useState(null);
+  const [copiedMode, setCopiedMode] = useState(null);
+  const [undoStack, setUndoStack] = useState([]);
+  const [redoStack, setRedoStack] = useState([]);
+  const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [showStudentsPanel, setShowStudentsPanel] = useState(false);
+  const [isEditingItem, setIsEditingItem] = useState(false);
+  const [textStyle, setTextStyle] = useState({
+    preset: 'H3',
+    fontFamily: 'sans',
+    fontWeight: 600,
+    fontSize: 36,
+    resizeMode: 'auto-width',
+  });
+  const [shapeStyle, setShapeStyle] = useState({
+    opacity: 1,
+    blendMode: 'normal',
+    borderRadius: 16,
+    fillEnabled: true,
+    fillColor: '',
+    fillOpacity: 1,
+    strokeEnabled: true,
+    strokeColor: '',
+    strokeOpacity: 1,
+    strokeWidth: 4,
+    lineStrokeWidth: 5,
+    dashed: false,
+    curved: false,
+    arrowSize: 22,
+  });
+  const [now, setNow] = useState(() => Date.now());
+  const [autoCheckBlanks, setAutoCheckBlanks] = useState(true);
+  const prevBlankStatesRef = useRef({});
+  const [inspectorSide, setInspectorSide] = useState('right');
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [isCanvasInteracting, setIsCanvasInteracting] = useState(false);
+  const boardDomMapRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
+  const isEditingItemRef = useRef(false);
+  isEditingItemRef.current = isEditingItem;
+  const prevToolBeforeRightClickRef = useRef(null);
+  const clipboardItemsRef = useRef([]);
+  const pasteCountRef = useRef(0);
+  const lastLiveBroadcastRef = useRef(0);
+  const lastLaserBroadcastRef = useRef(0);
+  const prevToolBeforeSpaceRef = useRef(null);
+
+  const slides = snapshot.slides || [];
+  const activeSlideIndex = Math.min(snapshot.activeSlideIndex || 0, Math.max(0, slides.length - 1));
+  const currentSlide = slides[activeSlideIndex] || createEmptySlide(1);
+
+  useEffect(() => {
+    const prevAll = prevBlankStatesRef.current || {};
+    if (autoCheckBlanks && onBlankFeedback) {
+      for (const [blankId, st] of Object.entries(blankStates || {})) {
+        const prev = prevAll[blankId];
+        const justFinished =
+          prev?.lockedByPeerId &&
+          !st?.lockedByPeerId &&
+          st?.value?.trim() &&
+          st?.status === 'idle';
+        if (justFinished) {
+          const ctx = findBlankContextInItems(currentSlide.items || [], blankId);
+          if (ctx) {
+            const analysis = analyzeBlankContext(ctx.sentence, ctx.hint);
+            const reasonText = ctx.isError && ctx.reason ? ctx.reason : analysis.reason;
+            const result = evaluateBlankAnswer(st.value, analysis);
+            if (result.isCorrect !== null) {
+              onBlankFeedback(blankId, result.isCorrect ? 'correct' : 'retry', reasonText);
+            }
+          }
+        }
+      }
+    }
+    prevBlankStatesRef.current = blankStates || {};
+  }, [blankStates, autoCheckBlanks, currentSlide.items, onBlankFeedback]);
+  const boardTheme = snapshot.boardTheme || 'light';
+  const showGrid = snapshot.showGrid !== false;
+  const hideErrorsForStudent = Boolean(snapshot.hideErrorsForStudent);
+
+  const studentPeers = peers.filter((p) => p.role === 'client');
+  const selectedItem =
+    selectedIds.length === 1
+      ? currentSlide.items.find((it) => it.id === selectedIds[0]) || null
+      : null;
+  const activeTextStyle =
+    selectedItem?.type === 'text'
+      ? {
+          fontFamily: selectedItem.fontFamily || textStyle.fontFamily,
+          fontWeight: selectedItem.fontWeight || textStyle.fontWeight,
+          fontSize: selectedItem.fontSize || textStyle.fontSize,
+          resizeMode: selectedItem.resizeMode || 'auto-width',
+          preset:
+            TEXT_PRESETS.find(
+              (p) =>
+                p.fontSize === (selectedItem.fontSize || textStyle.fontSize) &&
+                p.fontWeight === (selectedItem.fontWeight || textStyle.fontWeight)
+            )?.id || '',
+        }
+      : textStyle;
+
+  const applyTextStyle = (patch) => {
+    setTextStyle((prev) => ({ ...prev, ...patch }));
+    if (selectedItem?.type === 'text') {
+      const nextItems = currentSlide.items.map((it) => {
+        if (it.id !== selectedItem.id) return it;
+        const next = {
+          ...it,
+          ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
+          ...(patch.fontWeight !== undefined ? { fontWeight: patch.fontWeight } : {}),
+          ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}),
+          ...(patch.resizeMode !== undefined ? { resizeMode: patch.resizeMode } : {}),
+        };
+        if (patch.resizeMode === 'auto-width') {
+          delete next.boxWidth;
+          delete next.boxHeight;
+        } else if (patch.resizeMode === 'auto-height') {
+          next.boxWidth = it.boxWidth || 360;
+          delete next.boxHeight;
+        } else if (patch.resizeMode === 'fixed') {
+          next.boxWidth = it.boxWidth || 360;
+          next.boxHeight = it.boxHeight || 160;
+        }
+        return next;
+      });
+      handleCommitItems(nextItems);
+    }
+  };
+
+  const SHAPE_INSPECTOR_TYPES = ['rect', 'ellipse', 'triangle', 'star', 'line', 'arrow'];
+  const selectedItems = currentSlide.items.filter((it) => selectedIds.includes(it.id));
+  const inspectorMode =
+    selectedItems.length > 1
+      ? 'multi'
+      : selectedItem?.type === 'text'
+      ? 'text'
+      : selectedItem?.type === 'image'
+      ? 'image'
+      : SHAPE_INSPECTOR_TYPES.includes(selectedItem?.type)
+      ? selectedItem.type === 'line' || selectedItem.type === 'arrow'
+        ? 'line'
+        : 'shape'
+      : SHAPE_INSPECTOR_TYPES.includes(tool)
+      ? tool === 'line' || tool === 'arrow'
+        ? 'line'
+        : 'shape'
+      : null;
+  const inspectorType =
+    selectedItems.length > 1
+      ? 'multi'
+      : selectedItem?.type === 'text' || selectedItem?.type === 'image'
+      ? selectedItem.type
+      : SHAPE_INSPECTOR_TYPES.includes(selectedItem?.type)
+      ? selectedItem.type
+      : SHAPE_INSPECTOR_TYPES.includes(tool)
+      ? tool
+      : null;
+  const showShapeInspector = Boolean(inspectorMode);
+  const selectedIsLineLike = selectedItem?.type === 'line' || selectedItem?.type === 'arrow';
+  const activeShapeValues =
+    selectedItems.length > 1
+      ? {
+          ...shapeStyle,
+          opacity: selectedItems[0]?.opacity ?? 1,
+          blendMode: selectedItems[0]?.blendMode || 'normal',
+        }
+      : selectedItem?.type === 'text'
+      ? {
+          ...shapeStyle,
+          ...activeTextStyle,
+          x: selectedItem.x,
+          y: selectedItem.y,
+          opacity: selectedItem.opacity ?? 1,
+          blendMode: selectedItem.blendMode || 'normal',
+          textColor: selectedItem.color || '#121824',
+        }
+      : selectedItem?.type === 'image'
+      ? {
+          ...shapeStyle,
+          x: selectedItem.x,
+          y: selectedItem.y,
+          w: selectedItem.width || 300,
+          h: selectedItem.height || 200,
+          opacity: selectedItem.opacity ?? 1,
+          blendMode: selectedItem.blendMode || 'normal',
+          borderRadius: selectedItem.borderRadius ?? 0,
+        }
+      : selectedItem && SHAPE_INSPECTOR_TYPES.includes(selectedItem.type)
+      ? {
+          x: selectedItem.x,
+          y: selectedItem.y,
+          w: selectedItem.w,
+          h: selectedItem.h,
+          opacity: selectedItem.opacity ?? 1,
+          blendMode: selectedItem.blendMode || 'normal',
+          borderRadius: selectedItem.borderRadius ?? 16,
+          fillEnabled: selectedItem.fillEnabled !== false,
+          fillColor: selectedItem.bg || shapeStyle.fillColor,
+          fillOpacity: selectedItem.fillOpacity ?? 1,
+          strokeEnabled: selectedItem.strokeEnabled !== false,
+          strokeColor: selectedItem.color || shapeStyle.strokeColor,
+          strokeOpacity: selectedItem.strokeOpacity ?? 1,
+          strokeWidth: selectedIsLineLike ? shapeStyle.strokeWidth : selectedItem.strokeWidth ?? 4,
+          lineStrokeWidth: selectedIsLineLike
+            ? selectedItem.strokeWidth ?? 5
+            : shapeStyle.lineStrokeWidth,
+          dashed: Boolean(selectedItem.dashed),
+          curved: Boolean(selectedItem.curved),
+          arrowSize: selectedItem.arrowSize ?? 22,
+        }
+      : shapeStyle;
+
+  const applyShapeStyle = (patch) => {
+    setShapeStyle((prev) => ({ ...prev, ...patch }));
+    if (selectedItems.length > 1) {
+      const selSet = new Set(selectedIds);
+      const nextItems = currentSlide.items.map((it) =>
+        selSet.has(it.id)
+          ? {
+              ...it,
+              ...(patch.opacity !== undefined ? { opacity: patch.opacity } : {}),
+              ...(patch.blendMode !== undefined ? { blendMode: patch.blendMode } : {}),
+            }
+          : it
+      );
+      handleCommitItems(nextItems);
+      return;
+    }
+    if (!selectedItem) return;
+    const isLineLike = selectedItem.type === 'line' || selectedItem.type === 'arrow';
+    const posChanged =
+      patch.x !== undefined ||
+      patch.y !== undefined ||
+      patch.w !== undefined ||
+      patch.h !== undefined;
+    const nextItems = currentSlide.items.map((it) => {
+      if (it.id !== selectedItem.id) return it;
+      if (it.type === 'text') {
+        return {
+          ...it,
+          ...(patch.x !== undefined ? { x: patch.x } : {}),
+          ...(patch.y !== undefined ? { y: patch.y } : {}),
+          ...(patch.opacity !== undefined ? { opacity: patch.opacity } : {}),
+          ...(patch.blendMode !== undefined ? { blendMode: patch.blendMode } : {}),
+          ...(patch.textColor !== undefined ? { color: patch.textColor } : {}),
+        };
+      }
+      if (it.type === 'image') {
+        return {
+          ...it,
+          ...(patch.x !== undefined ? { x: patch.x } : {}),
+          ...(patch.y !== undefined ? { y: patch.y } : {}),
+          ...(patch.w !== undefined ? { width: patch.w } : {}),
+          ...(patch.h !== undefined ? { height: patch.h } : {}),
+          ...(patch.opacity !== undefined ? { opacity: patch.opacity } : {}),
+          ...(patch.blendMode !== undefined ? { blendMode: patch.blendMode } : {}),
+          ...(patch.borderRadius !== undefined ? { borderRadius: patch.borderRadius } : {}),
+        };
+      }
+      if (SHAPE_INSPECTOR_TYPES.includes(it.type)) {
+        return {
+          ...it,
+          ...(!isLineLike && patch.x !== undefined ? { x: patch.x } : {}),
+          ...(!isLineLike && patch.y !== undefined ? { y: patch.y } : {}),
+          ...(!isLineLike && patch.w !== undefined ? { w: patch.w } : {}),
+          ...(!isLineLike && patch.h !== undefined ? { h: patch.h } : {}),
+          ...(patch.opacity !== undefined ? { opacity: patch.opacity } : {}),
+          ...(patch.blendMode !== undefined ? { blendMode: patch.blendMode } : {}),
+          ...(patch.borderRadius !== undefined && it.type === 'rect'
+            ? { borderRadius: patch.borderRadius }
+            : {}),
+          ...(patch.fillEnabled !== undefined ? { fillEnabled: patch.fillEnabled } : {}),
+          ...(patch.fillColor !== undefined ? { bg: patch.fillColor } : {}),
+          ...(patch.fillOpacity !== undefined ? { fillOpacity: patch.fillOpacity } : {}),
+          ...(patch.strokeEnabled !== undefined ? { strokeEnabled: patch.strokeEnabled } : {}),
+          ...(patch.strokeColor !== undefined ? { color: patch.strokeColor } : {}),
+          ...(patch.strokeOpacity !== undefined ? { strokeOpacity: patch.strokeOpacity } : {}),
+          ...(patch.dashed !== undefined ? { dashed: patch.dashed } : {}),
+          ...(patch.curved !== undefined && isLineLike ? { curved: patch.curved } : {}),
+          ...(patch.arrowSize !== undefined && it.type === 'arrow'
+            ? { arrowSize: patch.arrowSize }
+            : {}),
+          ...(!isLineLike && patch.strokeWidth !== undefined
+            ? { strokeWidth: patch.strokeWidth }
+            : {}),
+          ...(isLineLike && patch.lineStrokeWidth !== undefined
+            ? { strokeWidth: patch.lineStrokeWidth }
+            : {}),
+        };
+      }
+      return it;
+    });
+    handleCommitItems(
+      posChanged ? reconcileConnectedLines(nextItems, boardDomMapRef.current) : nextItems
+    );
+  };
+
+  const reorderSelectedLayers = (direction) => {
+    if (selectedIds.length === 0) return;
+    const selectedSet = new Set(selectedIds);
+    const itemsList = [...currentSlide.items];
+    if (direction === 'back') {
+      const selectedInOrder = itemsList.filter((it) => selectedSet.has(it.id));
+      const unselected = itemsList.filter((it) => !selectedSet.has(it.id));
+      handleCommitItems([...selectedInOrder, ...unselected]);
+      return;
+    }
+    if (direction === 'front') {
+      const selectedInOrder = itemsList.filter((it) => selectedSet.has(it.id));
+      const unselected = itemsList.filter((it) => !selectedSet.has(it.id));
+      handleCommitItems([...unselected, ...selectedInOrder]);
+      return;
+    }
+    if (direction === 'backward') {
+      for (let i = 1; i < itemsList.length; i += 1) {
+        if (selectedSet.has(itemsList[i].id) && !selectedSet.has(itemsList[i - 1].id)) {
+          [itemsList[i - 1], itemsList[i]] = [itemsList[i], itemsList[i - 1]];
+        }
+      }
+      handleCommitItems(itemsList);
+      return;
+    }
+    if (direction === 'forward') {
+      for (let i = itemsList.length - 2; i >= 0; i -= 1) {
+        if (selectedSet.has(itemsList[i].id) && !selectedSet.has(itemsList[i + 1].id)) {
+          [itemsList[i + 1], itemsList[i]] = [itemsList[i], itemsList[i + 1]];
+        }
+      }
+      handleCommitItems(itemsList);
+    }
+  };
+
+  const pushBoardSync = useCallback(
+    (nextSnapshot) => {
+      setSnapshot(nextSnapshot);
+      realtime.send({ type: 'board:sync', snapshot: nextSnapshot });
+    },
+    [setSnapshot, realtime]
+  );
+
+  const handleCommitItems = useCallback(
+    (nextItems) => {
+      const prevSnap = snapshotRef.current;
+      setUndoStack((u) => [...u.slice(-29), prevSnap]);
+      setRedoStack([]);
+      const nextSlides = prevSnap.slides.map((s, idx) =>
+        idx === activeSlideIndex ? { ...s, items: nextItems } : s
+      );
+      pushBoardSync({ ...prevSnap, slides: nextSlides });
+    },
+    [activeSlideIndex, pushBoardSync]
+  );
+
+  // Throttled live sync while dragging blocks/text so student phone sees smooth movement
+  const handleLiveItemsChange = useCallback(
+    (nextItems) => {
+      const prevSnap = snapshotRef.current;
+      const nextSlides = prevSnap.slides.map((s, idx) =>
+        idx === activeSlideIndex ? { ...s, items: nextItems } : s
+      );
+      const nextSnap = { ...prevSnap, slides: nextSlides };
+      setSnapshot(nextSnap);
+
+      const now = Date.now();
+      if (now - lastLiveBroadcastRef.current >= 28) {
+        lastLiveBroadcastRef.current = now;
+        realtime.send({ type: 'board:sync', snapshot: nextSnap });
+      }
+    },
+    [activeSlideIndex, setSnapshot, realtime]
+  );
+
+  const handleLaserMove = useCallback(
+    (pt) => {
+      setLaserPoint(pt);
+      const now = Date.now();
+      if (!pt || now - lastLaserBroadcastRef.current >= 24) {
+        lastLaserBroadcastRef.current = now;
+        realtime.send({ type: 'laser:move', point: pt });
+      }
+    },
+    [realtime]
+  );
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setRedoStack((r) => [...r, snapshotRef.current]);
+      pushBoardSync(previous);
+      return u.slice(0, -1);
+    });
+  }, [pushBoardSync]);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setUndoStack((u) => [...u, snapshotRef.current]);
+      pushBoardSync(next);
+      return r.slice(0, -1);
+    });
+  }, [pushBoardSync]);
+
+  const handleClearSlide = () => {
+    if (currentSlide.items.length === 0) return;
+    handleCommitItems([]);
+    setSelectedIds([]);
+  };
+
+  const handleAddSlide = () => {
+    const prevSnap = snapshotRef.current;
+    setUndoStack((u) => [...u.slice(-29), prevSnap]);
+    const nextSlides = [...prevSnap.slides, createEmptySlide(prevSnap.slides.length + 1)];
+    pushBoardSync({
+      ...prevSnap,
+      slides: nextSlides,
+      activeSlideIndex: nextSlides.length - 1,
+    });
+    setSelectedIds([]);
+  };
+
+  const handleSwitchSlide = (nextIdx) => {
+    const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx));
+    const nextSnap = { ...snapshotRef.current, activeSlideIndex: clamped };
+    setSnapshot(nextSnap);
+    setSelectedIds([]);
+    realtime.send({ type: 'slide:change', activeSlideIndex: clamped });
+  };
+
+  const handleToggleBoardTheme = () => {
+    const nextTheme = boardTheme === 'dark' ? 'light' : 'dark';
+    const nextSnap = { ...snapshotRef.current, boardTheme: nextTheme };
+    setSnapshot(nextSnap);
+    realtime.send({ type: 'theme:sync', boardTheme: nextTheme, showGrid });
+  };
+
+  const handleToggleGrid = () => {
+    const nextGrid = !showGrid;
+    const nextSnap = { ...snapshotRef.current, showGrid: nextGrid };
+    setSnapshot(nextSnap);
+    realtime.send({ type: 'theme:sync', boardTheme, showGrid: nextGrid });
+  };
+
+  const handleRoleColorClick = useCallback((roleId) => {
+    setActiveRole(roleId);
+    if (selectedIds.length > 0) {
+      const selectedSet = new Set(selectedIds);
+      const nextItems = currentSlide.items.map((it) =>
+        selectedSet.has(it.id) ? { ...it, role: roleId } : it
+      );
+      handleCommitItems(nextItems);
+    }
+  }, [selectedIds, currentSlide.items, handleCommitItems]);
+
+  const handleCopyInviteLink = async (mode = 'link') => {
+    const joinUrl = `${window.location.origin}/bbclient?room=${encodeURIComponent(roomCode)}`;
+    const text = mode === 'code' ? roomCode : joinUrl;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMode(mode);
+      setTimeout(() => setCopiedMode(null), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExportPng = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = BOARD_WIDTH;
+    canvas.height = BOARD_HEIGHT;
+    const ctx = canvas.getContext('2d');
+    const isDark = boardTheme === 'dark';
+
+    ctx.fillStyle = isDark ? '#121824' : '#FFFFFF';
+    ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+
+    // Draw strokes, rects, arrows, text, and blocks cleanly
+    for (const item of currentSlide.items) {
+      const theme = getRoleTheme(item.role, boardTheme);
+      if (item.type === 'stroke') {
+        const path = new Path2D(pointsToSmoothSvgPath(item.points));
+        ctx.save();
+        ctx.strokeStyle = theme.color;
+        ctx.lineWidth = item.width || 5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = item.highlighter ? 0.34 : 0.96;
+        ctx.stroke(path);
+        ctx.restore();
+      } else if (item.type === 'rect') {
+        const sw = item.strokeWidth ?? 4;
+        ctx.save();
+        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
+        ctx.beginPath();
+        ctx.roundRect(item.x, item.y, item.w, item.h, item.borderRadius ?? 16);
+        if (item.fillEnabled !== false) {
+          ctx.globalAlpha = (item.opacity ?? 1) * (item.fillOpacity ?? 1);
+          ctx.fillStyle = item.bg || theme.bg;
+          ctx.fill();
+        }
+        if (item.strokeEnabled !== false && sw > 0) {
+          ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
+          ctx.strokeStyle = item.color || theme.color;
+          ctx.lineWidth = sw;
+          if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (item.type === 'ellipse') {
+        const sw = item.strokeWidth ?? 4;
+        ctx.save();
+        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
+        ctx.beginPath();
+        ctx.ellipse(
+          item.x + item.w / 2,
+          item.y + item.h / 2,
+          Math.abs(item.w) / 2,
+          Math.abs(item.h) / 2,
+          0,
+          0,
+          Math.PI * 2
+        );
+        if (item.fillEnabled !== false) {
+          ctx.globalAlpha = (item.opacity ?? 1) * (item.fillOpacity ?? 1);
+          ctx.fillStyle = item.bg || theme.bg;
+          ctx.fill();
+        }
+        if (item.strokeEnabled !== false && sw > 0) {
+          ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
+          ctx.strokeStyle = item.color || theme.color;
+          ctx.lineWidth = sw;
+          if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (item.type === 'triangle' || item.type === 'star') {
+        const sw = item.strokeWidth ?? 4;
+        const pts =
+          item.type === 'triangle'
+            ? getTrianglePoints(item.x, item.y, item.w, item.h)
+            : getStarPoints(item.x, item.y, item.w, item.h);
+        ctx.save();
+        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        if (item.fillEnabled !== false) {
+          ctx.globalAlpha = (item.opacity ?? 1) * (item.fillOpacity ?? 1);
+          ctx.fillStyle = item.bg || theme.bg;
+          ctx.fill();
+        }
+        if (item.strokeEnabled !== false && sw > 0) {
+          ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
+          ctx.strokeStyle = item.color || theme.color;
+          ctx.lineWidth = sw;
+          if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (item.type === 'line') {
+        if (item.strokeEnabled === false) continue;
+        const sw = item.strokeWidth ?? 5;
+        if (sw <= 0) continue;
+        ctx.save();
+        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
+        ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
+        ctx.strokeStyle = item.color || theme.color;
+        ctx.lineWidth = sw;
+        ctx.lineCap = 'round';
+        if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
+        ctx.beginPath();
+        ctx.moveTo(item.x1, item.y1);
+        if (item.curved) {
+          const { cx, cy } = getConnectorCurve(item);
+          ctx.quadraticCurveTo(cx, cy, item.x2, item.y2);
+        } else {
+          ctx.lineTo(item.x2, item.y2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else if (item.type === 'arrow') {
+        if (item.strokeEnabled === false) continue;
+        const sw = item.strokeWidth ?? 5;
+        if (sw <= 0) continue;
+        ctx.save();
+        ctx.globalCompositeOperation = mapBlendMode(item.blendMode);
+        ctx.globalAlpha = (item.opacity ?? 1) * (item.strokeOpacity ?? 1);
+        ctx.strokeStyle = item.color || theme.color;
+        ctx.lineWidth = sw;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (item.dashed) ctx.setLineDash([sw * 2.8, sw * 2]);
+        const curve = item.curved ? getConnectorCurve(item) : null;
+        ctx.beginPath();
+        ctx.moveTo(item.x1, item.y1);
+        if (curve) {
+          ctx.quadraticCurveTo(curve.cx, curve.cy, item.x2, item.y2);
+        } else {
+          ctx.lineTo(item.x2, item.y2);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const [[lx, ly], [tipX, tipY], [rx, ry]] = getArrowHeadPath(
+          curve ? curve.cx : item.x1,
+          curve ? curve.cy : item.y1,
+          item.x2,
+          item.y2,
+          item.arrowSize || 22
+        );
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(rx, ry);
+        ctx.stroke();
+        ctx.restore();
+      } else if (item.type === 'block') {
+        ctx.save();
+        ctx.fillStyle = theme.bg;
+        ctx.strokeStyle = theme.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(item.x, item.y, Math.max(200, (item.text?.length || 4) * 21 + 48), 90, 16);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = theme.color;
+        ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(theme.label.toUpperCase(), item.x + 22, item.y + 30);
+        ctx.fillStyle = isDark ? '#F4F7FA' : '#121824';
+        ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(item.text || '', item.x + 22, item.y + 68);
+        ctx.restore();
+      } else if (item.type === 'text') {
+        ctx.save();
+        ctx.fillStyle = item.color || theme.color;
+        const fontCss = resolveFontCss(item.fontFamily || 'sans');
+        const fs = item.fontSize || 36;
+        const fw = item.fontWeight || 600;
+        ctx.font = `${fw} ${fs}px ${fontCss}`;
+        const lines = String(item.text || '').split('\n');
+        lines.forEach((ln, idx) => {
+          ctx.fillText(ln, item.x + 12, item.y + fs + 6 + idx * (fs * 1.35));
+        });
+        ctx.restore();
+      }
+    }
+
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BelajarBareng_${roomCode}_Halaman_${activeSlideIndex + 1}.png`;
+    a.click();
+  };
+
+  // Keyboard shortcuts for fast PC teaching without touchscreen
+  useEffect(() => {
+    const isTypingTarget = (e) => {
+      if (isEditingItemRef.current) return true;
+      const targetTag = e.target?.tagName;
+      const activeTag = document.activeElement?.tagName;
+      return (
+        targetTag === 'INPUT' ||
+        targetTag === 'TEXTAREA' ||
+        targetTag === 'SELECT' ||
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        activeTag === 'SELECT' ||
+        Boolean(e.target?.isContentEditable) ||
+        Boolean(document.activeElement?.isContentEditable)
+      );
+    };
+
+    const onKeyDown = (e) => {
+      if (isTypingTarget(e)) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSelectedIds([]);
+        setShapeMenuOpen(false);
+        setTool('select');
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === '\\' || e.code === 'Backslash')) {
+        e.preventDefault();
+        setInspectorCollapsed((v) => !v);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'a' || e.code === 'KeyA')) {
+        e.preventDefault();
+        setTool('select');
+        setSelectedIds(currentSlide.items.map((it) => it.id));
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'd' || e.code === 'KeyD')) {
+        if (selectedIds.length > 0) {
+          e.preventDefault();
+          const selectedSet = new Set(selectedIds);
+          const groupMap = new Map();
+          const clones = currentSlide.items
+            .filter((it) => selectedSet.has(it.id))
+            .map((it) => {
+              let nextGroupId;
+              if (it.groupId) {
+                if (!groupMap.has(it.groupId)) groupMap.set(it.groupId, makeItemId('grp'));
+                nextGroupId = groupMap.get(it.groupId);
+              }
+              const shifted = translateItem(it, 32, 32);
+              return {
+                ...shifted,
+                id: makeItemId(it.type),
+                ...(nextGroupId ? { groupId: nextGroupId } : {}),
+              };
+            });
+          handleCommitItems([...currentSlide.items, ...clones]);
+          setTool('select');
+          setSelectedIds(clones.map((c) => c.id));
+        }
+        return;
+      }
+
+      if (
+        selectedIds.length > 0 &&
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        const selectedSet = new Set(selectedIds);
+        handleCommitItems(
+          currentSlide.items.map((it) => (selectedSet.has(it.id) ? translateItem(it, dx, dy) : it))
+        );
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === '[' || e.code === 'BracketLeft')) {
+        e.preventDefault();
+        if (selectedIds.length > 0) {
+          reorderSelectedLayers(e.altKey ? 'backward' : 'back');
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === ']' || e.code === 'BracketRight')) {
+        e.preventDefault();
+        if (selectedIds.length > 0) {
+          reorderSelectedLayers(e.altKey ? 'forward' : 'front');
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'g' || e.code === 'KeyG')) {
+        e.preventDefault();
+        if (selectedIds.length === 0) return;
+        const selectedSet = new Set(selectedIds);
+        if (e.shiftKey) {
+          handleCommitItems(
+            currentSlide.items.map((it) => {
+              if (!selectedSet.has(it.id)) return it;
+              const { groupId: _removed, ...rest } = it;
+              return rest;
+            })
+          );
+          setSelectedIds([]);
+        } else if (selectedIds.length >= 2) {
+          const newGroupId = makeItemId('grp');
+          handleCommitItems(
+            currentSlide.items.map((it) =>
+              selectedSet.has(it.id) ? { ...it, groupId: newGroupId } : it
+            )
+          );
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        if (selectedIds.length > 0) {
+          e.preventDefault();
+          const selectedSet = new Set(selectedIds);
+          clipboardItemsRef.current = currentSlide.items
+            .filter((it) => selectedSet.has(it.id))
+            .map((it) => structuredClone(it));
+          pasteCountRef.current = 0;
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        if (e.shiftKey) {
+          e.preventDefault();
+          if (clipboardItemsRef.current.length > 0) {
+            renderItemsToPngItem(clipboardItemsRef.current, boardTheme).then((pngItem) => {
+              if (!pngItem) return;
+              handleCommitItems([...currentSlide.items, pngItem]);
+              setTool('select');
+              setSelectedIds([pngItem.id]);
+            });
+          }
+          return;
+        }
+        if (clipboardItemsRef.current.length > 0) {
+          e.preventDefault();
+          pasteCountRef.current += 1;
+          const offset = 32 * pasteCountRef.current;
+          const groupMap = new Map();
+          const clones = clipboardItemsRef.current.map((it) => {
+            let nextGroupId;
+            if (it.groupId) {
+              if (!groupMap.has(it.groupId)) groupMap.set(it.groupId, makeItemId('grp'));
+              nextGroupId = groupMap.get(it.groupId);
+            }
+            const shifted = translateItem(it, offset, offset);
+            return {
+              ...shifted,
+              id: makeItemId(it.type),
+              ...(nextGroupId ? { groupId: nextGroupId } : { groupId: undefined }),
+            };
+          });
+          handleCommitItems([...currentSlide.items, ...clones]);
+          setTool('select');
+          setSelectedIds(clones.map((c) => c.id));
+          return;
+        }
+      }
+
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        prevToolBeforeSpaceRef.current = tool;
+        setTool('laser');
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
+        e.preventDefault();
+        const selectedSet = new Set(selectedIds);
+        handleCommitItems(
+          reconcileConnectedLines(currentSlide.items.filter((it) => !selectedSet.has(it.id)))
+        );
+        setSelectedIds([]);
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'l' && e.shiftKey) {
+        setLastShapeTool('line');
+        setTool('line');
+        return;
+      }
+      if (lower === 'r') {
+        setLastShapeTool('rect');
+        setTool('rect');
+        return;
+      }
+      if (lower === 'o') {
+        setLastShapeTool('ellipse');
+        setTool('ellipse');
+        return;
+      }
+      if (lower === 'a') {
+        setLastShapeTool('arrow');
+        setTool('arrow');
+        return;
+      }
+
+      const matchedTool = TOOLS.find((t) => t.key.toLowerCase() === lower);
+      if (matchedTool) {
+        setTool(matchedTool.id);
+        return;
+      }
+
+      const matchedRole = GRAMMAR_ROLES.find((r) => r.key === e.key);
+      if (matchedRole) {
+        handleRoleColorClick(matchedRole.id);
+      }
+    };
+
+    const onKeyUp = (e) => {
+      if (isTypingTarget(e)) return;
+      if (e.code === 'Space' && prevToolBeforeSpaceRef.current) {
+        setTool(prevToolBeforeSpaceRef.current);
+        prevToolBeforeSpaceRef.current = null;
+        handleLaserMove(null);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [tool, selectedIds, boardTheme, currentSlide.items, handleUndo, handleRedo, handleCommitItems, handleLaserMove, handleRoleColorClick]);
+
+  // Ctrl+V paste image directly onto the board
+  useEffect(() => {
+    const onPaste = async (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const itemsList = e.clipboardData?.items || [];
+      for (const clip of itemsList) {
+        if (clip.type.startsWith('image/')) {
+          e.preventDefault();
+          const file = clip.getAsFile();
+          if (!file) return;
+          const compressed = await compressImageFileToDataUrl(file);
+          const newImg = {
+            id: makeItemId('img'),
+            type: 'image',
+            x: 160,
+            y: 120,
+            width: compressed.width,
+            height: compressed.height,
+            src: compressed.src,
+          };
+          handleCommitItems([...currentSlide.items, newImg]);
+          setTool('select');
+          setSelectedIds([newImg.id]);
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [currentSlide.items, handleCommitItems]);
+
+  const handleTempEraserStart = useCallback(() => {
+    if (prevToolBeforeRightClickRef.current === null) {
+      prevToolBeforeRightClickRef.current = toolRef.current;
+      setTool('eraser');
+    }
+  }, []);
+
+  const handleTempEraserEnd = useCallback(() => {
+    if (prevToolBeforeRightClickRef.current !== null) {
+      setTool(prevToolBeforeRightClickRef.current);
+      prevToolBeforeRightClickRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const onGlobalRelease = () => handleTempEraserEnd();
+    window.addEventListener('pointerup', onGlobalRelease);
+    window.addEventListener('blur', onGlobalRelease);
+    return () => {
+      window.removeEventListener('pointerup', onGlobalRelease);
+      window.removeEventListener('blur', onGlobalRelease);
+    };
+  }, [handleTempEraserEnd]);
+
+  return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bb-bg-app)]"
+    >
+      {/* Top Bar */}
+      <header className="h-14 px-3 sm:px-5 bg-white border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0 z-20">
+        <div className="flex items-center gap-3 min-w-0">
+          <img src="/logomark.svg" alt="Belajar Bareng" className="w-9 h-9 object-contain shrink-0" />
+          <p className="hidden sm:block text-[15px] font-extrabold tracking-tight leading-none truncate">
+            Belajar <span className="text-[var(--bb-primary)]">Bareng</span>
+          </p>
+
+          <span className="w-px h-5 bg-[var(--bb-border)] shrink-0" />
+
+          {/* Room Code & Copy Link (no container, no green dot) */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleCopyInviteLink('code')}
+              title="Salin Kode Kelas"
+              className="font-mono text-[13px] font-bold tracking-wider text-[var(--bb-text-primary)] cursor-pointer hover:text-[var(--bb-primary)] transition"
+            >
+              {roomCode}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopyInviteLink('link')}
+              className="text-[12px] font-semibold text-[var(--bb-primary)] hover:opacity-80 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition"
+            >
+              {copiedMode === 'link' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+              <span>{copiedMode === 'link' ? 'Link Disalin' : 'Salin Link Siswa'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Center/Right Telemetry & Audio Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="hidden md:flex items-center gap-2 px-1.5 text-[12px]">
+            <span className="font-mono font-semibold text-[var(--bb-text-primary)] tabular-nums">
+              {formatDuration(startedAt, now)}
+            </span>
+            {latencyMs !== null && (
+              <span className="font-mono text-[11.5px] text-[var(--bb-text-muted)] tabular-nums">
+                {latencyMs}ms
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowStudentsPanel((v) => !v)}
+            title="Daftar & Kontrol Siswa"
+            className={`h-9 px-2 rounded-lg inline-flex items-center gap-1.5 text-[13px] font-semibold transition cursor-pointer whitespace-nowrap tabular-nums ${
+              showStudentsPanel
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <UsersIcon size={18} active={showStudentsPanel} />
+            <span>{studentPeers.length}</span>
+          </button>
+
+          {/* Mic Toggle (icon-only, no label, no container) */}
+          <button
+            type="button"
+            onClick={onToggleMic}
+            title={micNotice || (micMuted ? 'Nyalakan Mikrofon' : 'Matikan Mikrofon')}
+            aria-label={micMuted ? 'Nyalakan Mikrofon' : 'Matikan Mikrofon'}
+            className="w-9 h-9 rounded-lg inline-flex items-center justify-center hover:bg-black/5 transition cursor-pointer"
+          >
+            {!micMuted && micAvailable ? (
+              <MicIcon size={18} active className="text-[var(--bb-live)]" />
+            ) : (
+              <MicOffIcon size={18} className="text-[var(--bb-text-muted)]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleGrid}
+            title="Tampilkan/Sembunyikan Grid"
+            className={`w-9 h-9 rounded-lg inline-flex items-center justify-center cursor-pointer transition ${
+              showGrid
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <GridIcon size={17} active={showGrid} />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleBoardTheme}
+            title="Mode Papan Gelap / Putih"
+            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5 cursor-pointer transition"
+          >
+            {boardTheme === 'dark' ? <SunIcon size={17} /> : <MoonIcon size={17} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoCheckBlanks((v) => !v)}
+            title={
+              autoCheckBlanks
+                ? 'Auto-Cek Grammar AI Aktif (nilai otomatis saat siswa selesai)'
+                : 'Mode Copilot AI (saran tampil untuk guru konfirmasi)'
+            }
+            className={`hidden sm:inline-flex items-center gap-1 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap ${
+              autoCheckBlanks
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <CheckIcon size={15} />
+            <span>Auto-Cek</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              pushBoardSync({
+                ...snapshotRef.current,
+                hideErrorsForStudent: !hideErrorsForStudent,
+              })
+            }
+            title={
+              hideErrorsForStudent
+                ? 'Mode Ujian Aktif (garis merah error disembunyikan di siswa)'
+                : 'Mode Normal (garis merah error terlihat di siswa)'
+            }
+            className={`hidden sm:inline-flex items-center gap-1 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap ${
+              hideErrorsForStudent
+                ? 'bg-[#DC2626]/12 text-[#B91C1C]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <span>Ujian</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportPng}
+            title="Simpan Halaman PNG"
+            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5 cursor-pointer transition whitespace-nowrap"
+          >
+            <DownloadIcon size={16} />
+            <span>PNG</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowEndConfirm(true)}
+            className="h-9 px-3 rounded-lg bg-red-500/10 hover:bg-red-500/18 text-[var(--bb-danger)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+          >
+            <LogOutIcon size={16} />
+            <span className="hidden sm:inline">Akhiri</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Board Stage */}
+      <main className="flex-1 min-h-0 relative p-3 sm:p-5 flex items-center justify-center">
+        <BoardStage
+          slide={currentSlide}
+          boardTheme={boardTheme}
+          showGrid={showGrid}
+          readOnly={false}
+          tool={tool}
+          activeRole={activeRole}
+          selectedIds={selectedIds}
+          onSelectIds={setSelectedIds}
+          snapEnabled={snapEnabled}
+          onCommitItems={handleCommitItems}
+          onLiveItemsChange={handleLiveItemsChange}
+          laserPoint={laserPoint}
+          onLaserMove={handleLaserMove}
+          studentPointers={studentPointers}
+          onTempEraserStart={handleTempEraserStart}
+          onTempEraserEnd={handleTempEraserEnd}
+          onEditingChange={setIsEditingItem}
+          onRequestTool={setTool}
+          textStyleDefaults={textStyle}
+          shapeStyleDefaults={shapeStyle}
+          blankStates={blankStates}
+          selfPeerId={selfPeerId}
+          onBlankFeedback={onBlankFeedback}
+          hideErrorsForStudent={hideErrorsForStudent}
+          onInteractingChange={setIsCanvasInteracting}
+          externalDomMapRef={boardDomMapRef}
+        />
+
+        {/* Slide Switcher (Top Left Floating) */}
+        <div className="absolute top-5 left-5 bb-elevated rounded-2xl px-2 py-1.5 flex items-center gap-1 z-10">
+          <button
+            type="button"
+            disabled={activeSlideIndex === 0}
+            onClick={() => handleSwitchSlide(activeSlideIndex - 1)}
+            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+          >
+            <ChevronLeftIcon size={16} />
+          </button>
+          <span className="font-mono text-[12px] font-semibold px-2 tabular-nums whitespace-nowrap">
+            Hal {activeSlideIndex + 1} / {slides.length}
+          </span>
+          <button
+            type="button"
+            disabled={activeSlideIndex >= slides.length - 1}
+            onClick={() => handleSwitchSlide(activeSlideIndex + 1)}
+            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+          >
+            <ChevronRightIcon size={16} />
+          </button>
+          <div className="w-px h-5 bg-[var(--bb-border-strong)] mx-0.5" />
+          <button
+            type="button"
+            onClick={handleAddSlide}
+            title="Tambah Halaman Baru"
+            className="h-8 px-2.5 rounded-xl bg-[var(--bb-primary)] text-white text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <PlusIcon size={16} />
+            <span>Halaman</span>
+          </button>
+        </div>
+
+        {/* Unified Figma-Style Properties Inspector (Contextual + Auto-Ghost + Flip + Collapse) */}
+        {showShapeInspector ? (
+          <div
+            className={`absolute z-20 transition-opacity duration-150 ${
+              inspectorSide === 'right' ? 'top-5 right-5' : 'top-[72px] left-5'
+            } ${isCanvasInteracting ? 'opacity-15 pointer-events-none' : 'opacity-100'}`}
+          >
+            {inspectorCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setInspectorCollapsed(false)}
+                title="Buka Panel Properties (Ctrl+\)"
+                className="w-10 h-10 rounded-xl bg-white shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center text-[#121824] hover:bg-black/5 cursor-pointer transition"
+              >
+                <SlidersIcon size={17} />
+              </button>
+            ) : (
+              <ShapePropertiesPanel
+                mode={inspectorMode}
+                activeType={inspectorType}
+                selectedCount={selectedItems.length}
+                values={activeShapeValues}
+                hasSelection={selectedItems.length > 0}
+                side={inspectorSide}
+                onToggleSide={() =>
+                  setInspectorSide((s) => (s === 'right' ? 'left' : 'right'))
+                }
+                onCollapse={() => setInspectorCollapsed(true)}
+                onChange={applyShapeStyle}
+                onTextChange={applyTextStyle}
+                onReorderLayer={reorderSelectedLayers}
+                onAlign={(mode) =>
+                  handleCommitItems(
+                    alignItems(currentSlide.items, selectedIds, mode, boardDomMapRef.current)
+                  )
+                }
+                onDistribute={(axis) =>
+                  handleCommitItems(
+                    distributeItems(currentSlide.items, selectedIds, axis, boardDomMapRef.current)
+                  )
+                }
+              />
+            )}
+          </div>
+        ) : (
+          <div className="hidden xl:flex absolute top-5 right-5 bb-elevated rounded-xl px-3 py-1.5 text-[11px] text-[var(--bb-text-secondary)] items-center gap-2 z-10">
+            <span>Double-klik papan = Ketik</span>
+            <span>•</span>
+            <span>Tahan Spasi = Laser</span>
+            <span>•</span>
+            <span>Ctrl+V = Tempel Gambar</span>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Floating Teaching Dock + Floating Contextual Typography Toolbar */}
+      <footer className="relative px-3 pb-3 pt-1 flex justify-center shrink-0 z-20">
+        {(tool === 'text' || selectedItem?.type === 'text') && (
+          <div
+            onMouseDown={(e) => e.preventDefault()}
+            className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 z-30 bg-white shadow-[0_8px_28px_rgba(18,24,36,0.12)] rounded-2xl px-2.5 py-1.5 flex items-center justify-center gap-1.5 max-w-[calc(100vw-24px)] overflow-x-auto no-scrollbar"
+          >
+            {/* H1 / H2 / H3 / P Presets */}
+            <div className="flex items-center gap-1">
+              {TEXT_PRESETS.map((p) => {
+                const isActive = activeTextStyle.preset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() =>
+                      applyTextStyle({
+                        preset: p.id,
+                        fontSize: p.fontSize,
+                        fontWeight: p.fontWeight,
+                      })
+                    }
+                    className={`h-8 px-2.5 rounded-lg text-[12px] font-bold transition cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--bb-primary)] text-white'
+                        : 'text-[var(--bb-text-secondary)] hover:bg-black/5'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="w-px h-5 bg-[var(--bb-border)]" />
+
+            {/* Sans / Serif / Mono */}
+            <div className="flex items-center gap-1">
+              {FONT_FAMILIES.map((f) => {
+                const isActive = activeTextStyle.fontFamily === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => applyTextStyle({ fontFamily: f.id })}
+                    style={{ fontFamily: f.css }}
+                    className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold transition cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--bb-bg-well)] text-[var(--bb-text-primary)]'
+                        : 'text-[var(--bb-text-secondary)] hover:bg-black/5'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="w-px h-5 bg-[var(--bb-border)]" />
+
+            {/* Font Weight */}
+            <div className="flex items-center gap-1">
+              {FONT_WEIGHTS.map((w) => {
+                const isActive = activeTextStyle.fontWeight === w.value;
+                return (
+                  <button
+                    key={w.value}
+                    type="button"
+                    title={w.title}
+                    onClick={() => applyTextStyle({ fontWeight: w.value, preset: '' })}
+                    style={{ fontWeight: w.value }}
+                    className={`h-8 px-2 rounded-lg text-[12px] transition cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--bb-bg-well)] text-[var(--bb-text-primary)]'
+                        : 'text-[var(--bb-text-secondary)] hover:bg-black/5'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="w-px h-5 bg-[var(--bb-border)]" />
+
+            {/* Size Stepper */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  applyTextStyle({
+                    fontSize: Math.max(16, (activeTextStyle.fontSize || 36) - 4),
+                    preset: '',
+                  })
+                }
+                title="Perkecil Teks"
+                className="w-7 h-8 rounded-lg flex items-center justify-center text-[14px] font-bold text-[var(--bb-text-secondary)] hover:bg-black/5 cursor-pointer"
+              >
+                -
+              </button>
+              <span className="font-mono text-[12px] font-semibold text-[var(--bb-text-primary)] w-8 text-center tabular-nums">
+                {activeTextStyle.fontSize}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  applyTextStyle({
+                    fontSize: Math.min(144, (activeTextStyle.fontSize || 36) + 4),
+                    preset: '',
+                  })
+                }
+                title="Perbesar Teks"
+                className="w-7 h-8 rounded-lg flex items-center justify-center text-[14px] font-bold text-[var(--bb-text-secondary)] hover:bg-black/5 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+
+            <div className="w-px h-5 bg-[var(--bb-border)]" />
+
+            {/* Figma Layout Mode: Auto Width | Auto Height | Fixed Size */}
+            <div className="flex items-center gap-0.5 bg-[var(--bb-bg-well)] p-0.5 rounded-xl">
+              {[
+                { id: 'auto-width', title: 'Auto Width', Icon: TextAutoWidthIcon },
+                { id: 'auto-height', title: 'Auto Height', Icon: TextAutoHeightIcon },
+                { id: 'fixed', title: 'Fixed Size', Icon: TextFixedSizeIcon },
+              ].map(({ id, title, Icon }) => {
+                const isActive = activeTextStyle.resizeMode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    title={title}
+                    aria-label={title}
+                    onClick={() => applyTextStyle({ resizeMode: id })}
+                    className={`w-8 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                      isActive
+                        ? 'bg-white text-[var(--bb-text-primary)] shadow-sm'
+                        : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)]'
+                    }`}
+                  >
+                    <Icon size={15} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <div className="bg-white shadow-[0_8px_28px_rgba(18,24,36,0.10)] rounded-2xl p-2 flex flex-wrap items-center justify-center gap-1.5 max-w-full overflow-x-auto no-scrollbar">
+          {/* Tools */}
+          {TOOLS.map(({ id, label, key, Icon }) => {
+            const active = tool === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setShapeMenuOpen(false);
+                  setTool(id);
+                }}
+                title={`${label} (${key})`}
+                className={`h-10 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-[12px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[var(--bb-primary)] text-white shadow-sm'
+                    : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+                }`}
+              >
+                <Icon size={16} active={active} />
+                <span className="hidden lg:inline">{label}</span>
+                <kbd className="hidden lg:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-[5px] bg-[#334155] text-white font-sans font-bold text-[10px] leading-none">
+                  {key}
+                </kbd>
+              </button>
+            );
+          })}
+
+          {/* Figma-style Shape Group (Rectangle / Ellipse / Line / Arrow / Polygon / Star) */}
+          {(() => {
+            const activeShapeObj =
+              SHAPE_TOOLS.find((s) => s.id === (SHAPE_TOOLS.some((x) => x.id === tool) ? tool : lastShapeTool)) ||
+              SHAPE_TOOLS[0];
+            const isShapeActive = SHAPE_TOOLS.some((s) => s.id === tool);
+            const ActiveShapeIcon = activeShapeObj.Icon;
+            return (
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShapeMenuOpen(false);
+                    setTool(activeShapeObj.id);
+                  }}
+                  title={`${activeShapeObj.label}${activeShapeObj.key ? ` (${activeShapeObj.key})` : ''}`}
+                  className={`h-10 pl-2.5 pr-1.5 rounded-l-xl inline-flex items-center gap-1.5 text-[12px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                    isShapeActive
+                      ? 'bg-[var(--bb-primary)] text-white shadow-sm'
+                      : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+                  }`}
+                >
+                  <ActiveShapeIcon size={16} active={isShapeActive} />
+                  <span className="hidden lg:inline">{activeShapeObj.label}</span>
+                  {activeShapeObj.key && (
+                    <kbd className="hidden lg:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-[5px] bg-[#334155] text-white font-sans font-bold text-[10px] leading-none">
+                      {activeShapeObj.key}
+                    </kbd>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShapeMenuOpen((v) => !v)}
+                  title="Pilih Shape Lain"
+                  aria-label="Pilih Shape Lain"
+                  className={`h-10 px-1.5 rounded-r-xl inline-flex items-center justify-center transition cursor-pointer ${
+                    isShapeActive
+                      ? 'bg-[var(--bb-primary)] text-white'
+                      : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+                  }`}
+                >
+                  <ChevronDownIcon size={13} />
+                </button>
+
+                {shapeMenuOpen && (
+                  <div className="fixed bottom-[72px] left-1/2 -translate-x-1/2 z-40 bg-[#121824] text-white rounded-2xl p-1.5 shadow-2xl min-w-[210px] space-y-0.5">
+                    {SHAPE_TOOLS.map((s) => {
+                      const SIcon = s.Icon;
+                      const selected = tool === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setLastShapeTool(s.id);
+                            setTool(s.id);
+                            setShapeMenuOpen(false);
+                          }}
+                          className={`w-full h-9 px-3 rounded-xl flex items-center justify-between gap-3 text-[12.5px] font-semibold transition cursor-pointer ${
+                            selected ? 'bg-[#0052FF] text-white' : 'hover:bg-white/10 text-slate-200'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2.5">
+                            <SIcon size={15} active={selected} />
+                            <span>{s.label}</span>
+                          </span>
+                          {s.key && (
+                            <span className="text-[11px] font-mono opacity-75">{s.key}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <div className="w-px h-6 bg-[var(--bb-border)] mx-1" />
+
+          {/* 4 KAVIO Grammar Color Presets (1-4 + Neutral 0) */}
+          <div className="flex items-center gap-1 px-1">
+            {GRAMMAR_ROLES.map((r) => {
+              const theme = getRoleTheme(r.id, boardTheme);
+              const isSelected = activeRole === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => handleRoleColorClick(r.id)}
+                  title={`${r.label} (Tombol ${r.key})`}
+                  className={`h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? 'bg-[var(--bb-bg-well)] text-[var(--bb-text-primary)]'
+                      : 'text-[var(--bb-text-secondary)] hover:bg-black/5'
+                  }`}
+                >
+                  <span
+                    style={{ backgroundColor: theme.color }}
+                    className="w-3 h-3 rounded-full shrink-0"
+                  />
+                  <span className="hidden md:inline">{r.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="w-px h-6 bg-[var(--bb-border-strong)] mx-1" />
+
+          {/* Snap / Undo / Redo / Clear */}
+          <button
+            type="button"
+            onClick={() => setSnapEnabled((v) => !v)}
+            title={snapEnabled ? 'Snapping Aktif (Magnet)' : 'Snapping Mati'}
+            aria-label={snapEnabled ? 'Snapping Aktif' : 'Snapping Mati'}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer ${
+              snapEnabled
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:bg-black/5'
+            }`}
+          >
+            <MagnetIcon size={16} active={snapEnabled} />
+          </button>
+          <button
+            type="button"
+            disabled={undoStack.length === 0}
+            onClick={handleUndo}
+            title="Undo (Ctrl+Z)"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--bb-text-secondary)] hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+          >
+            <UndoIcon size={16} />
+          </button>
+          <button
+            type="button"
+            disabled={redoStack.length === 0}
+            onClick={handleRedo}
+            title="Redo (Ctrl+Shift+Z)"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--bb-text-secondary)] hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+          >
+            <RedoIcon size={16} />
+          </button>
+          <button
+            type="button"
+            disabled={currentSlide.items.length === 0}
+            onClick={handleClearSlide}
+            title="Bersihkan Halaman Ini"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--bb-danger)] hover:bg-red-500/10 disabled:opacity-30 cursor-pointer"
+          >
+            <TrashIcon size={16} />
+          </button>
+        </div>
+      </footer>
+
+      {/* Student Join / Leave / Hand-Raise Toast Notifications (clean, no outline stroke) */}
+      {notifications.length > 0 && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 pointer-events-none">
+          {notifications.map((n) => (
+            <div
+              key={n.id}
+              className="bg-white shadow-[0_8px_28px_rgba(18,24,36,0.12)] rounded-xl px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--bb-text-primary)]"
+            >
+              {n.kind === 'hand' ? (
+                <HandIcon size={16} active className="text-[var(--bb-warning)] shrink-0" />
+              ) : (
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    n.kind === 'join' ? 'bg-[var(--bb-live)]' : 'bg-[var(--bb-text-muted)]'
+                  }`}
+                />
+              )}
+              <span>{n.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Floating Student Management Panel */}
+      {showStudentsPanel && (
+        <div className="fixed top-16 right-4 z-30 w-[300px] bg-white border border-[var(--bb-border)] rounded-2xl p-3.5 shadow-xl space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--bb-border)]">
+            <p className="text-[13.5px] font-bold text-[var(--bb-text-primary)]">
+              Siswa ({studentPeers.length})
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowStudentsPanel(false)}
+              aria-label="Tutup Daftar Siswa"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--bb-text-secondary)] hover:bg-black/5 cursor-pointer"
+            >
+              <XIcon size={16} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={studentPeers.length === 0}
+            onClick={onToggleMuteAllStudents}
+            className={`w-full h-9 px-3 rounded-xl inline-flex items-center justify-center gap-2 text-[12px] font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
+              allStudentsMuted
+                ? 'bg-[var(--bb-primary)] text-white'
+                : 'bb-btn-secondary'
+            }`}
+          >
+            {allStudentsMuted ? <MicIcon size={15} active /> : <MicOffIcon size={15} />}
+            <span>{allStudentsMuted ? 'Unmute Semua Siswa' : 'Mute Semua Siswa'}</span>
+          </button>
+
+          {studentPeers.length === 0 ? (
+            <p className="text-[12px] text-[var(--bb-text-muted)] text-center py-4">
+              Belum ada siswa di kelas.
+            </p>
+          ) : (
+            <div className="max-h-[260px] overflow-y-auto no-scrollbar space-y-1.5">
+              {studentPeers.map((student) => (
+                <div
+                  key={student.peerId}
+                  className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[var(--bb-bg-app)] border border-[var(--bb-border)]"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[var(--bb-text-primary)] truncate">
+                      {student.name}
+                    </p>
+                    {student.handRaised && (
+                      <p className="text-[10.5px] font-medium text-[var(--bb-warning)] inline-flex items-center gap-1 mt-0.5">
+                        <HandIcon size={12} active />
+                        <span>Angkat Tangan</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onMuteStudent?.(student.peerId, !student.micMuted)}
+                      title={student.micMuted ? 'Izinkan Mic Siswa' : 'Mute Mic Siswa'}
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                        student.micMuted
+                          ? 'bg-red-500/10 text-[var(--bb-danger)] hover:bg-red-500/20'
+                          : 'bg-[var(--bb-live-soft)] text-[var(--bb-live)] hover:opacity-85'
+                      }`}
+                    >
+                      {student.micMuted ? <MicOffIcon size={15} /> : <MicIcon size={15} active />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onKickStudent?.(student.peerId)}
+                      title="Keluarkan Siswa"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--bb-danger)] hover:bg-red-500/15 transition cursor-pointer"
+                    >
+                      <LogOutIcon size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Confirm End Class Modal */}
+      {showEndConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-[var(--bb-border)] rounded-2xl w-full max-w-[360px] p-6 space-y-4 shadow-xl">
+            <div className="space-y-1.5">
+              <h2 className="text-[17px] font-bold text-[var(--bb-text-primary)]">
+                Akhiri Kelas?
+              </h2>
+              <p className="text-[13px] text-[var(--bb-text-secondary)] leading-relaxed">
+                Sesi untuk kode <span className="font-mono font-semibold text-[var(--bb-text-primary)]">{roomCode}</span> akan ditutup dan seluruh siswa akan keluar dari papan.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowEndConfirm(false)}
+                className="bb-btn-secondary h-10 px-4 text-[13px]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEndConfirm(false);
+                  onEndSession();
+                }}
+                className="h-10 px-4 rounded-xl bg-[var(--bb-danger)] text-white text-[13px] font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+              >
+                Ya, Akhiri Kelas
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,547 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { WebSocketServer } from 'ws';
+
+const PORT = Number(process.env.PORT || 4080);
+
+// Room registry: roomCode -> { code, hostPeerId, peers: Map<peerId, Peer>, snapshot: { slides, activeSlideIndex, boardTheme, showGrid } }
+const rooms = new Map();
+
+function generatePeerId() {
+  return crypto.randomBytes(6).toString('hex');
+}
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 3; i += 1) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  const code = `KAV-${suffix}`;
+  return rooms.has(code) ? generateRoomCode() : code;
+}
+
+function normalizeRoomCode(raw) {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '');
+}
+
+function sendJson(ws, payload) {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function broadcastRoom(room, payload, excludePeerId = null) {
+  const data = JSON.stringify(payload);
+  for (const [peerId, peer] of room.peers.entries()) {
+    if (peerId !== excludePeerId && peer.ws.readyState === 1) {
+      peer.ws.send(data);
+    }
+  }
+}
+
+function getRoomRoster(room) {
+  const list = [];
+  for (const [peerId, peer] of room.peers.entries()) {
+    list.push({
+      peerId,
+      name: peer.name,
+      role: peer.role,
+      handRaised: Boolean(peer.handRaised),
+      micMuted: Boolean(peer.micMuted),
+    });
+  }
+  return list;
+}
+
+function broadcastRoster(room) {
+  broadcastRoom(room, {
+    type: 'room:roster',
+    peers: getRoomRoster(room),
+    hostConnected: Boolean(room.hostPeerId && room.peers.has(room.hostPeerId)),
+    allStudentsMuted: Boolean(room.allStudentsMuted),
+  });
+}
+
+function leaveCurrentRoom(peer) {
+  if (!peer || !peer.roomCode) return;
+  const room = rooms.get(peer.roomCode);
+  if (!room) {
+    peer.roomCode = null;
+    return;
+  }
+
+  room.peers.delete(peer.peerId);
+  if (room.hostPeerId === peer.peerId) {
+    room.hostPeerId = null;
+  }
+
+  if (room.blankStates) {
+    for (const [blankId, st] of Object.entries(room.blankStates)) {
+      if (st && st.lockedByPeerId === peer.peerId) {
+        st.lockedByPeerId = null;
+        st.lockedByName = '';
+        broadcastRoom(room, { type: 'blank:state', blankId, state: st });
+      }
+    }
+  }
+
+  broadcastRoom(room, {
+    type: 'peer:left',
+    peerId: peer.peerId,
+    role: peer.role,
+    name: peer.name,
+  });
+
+  if (room.peers.size === 0) {
+    // Keep empty room snapshot for 15 minutes in case teacher refreshes briefly
+    room.emptyTimer = setTimeout(() => {
+      const current = rooms.get(room.code);
+      if (current && current.peers.size === 0) {
+        rooms.delete(room.code);
+      }
+    }, 15 * 60 * 1000);
+  } else {
+    broadcastRoster(room);
+  }
+
+  peer.roomCode = null;
+}
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        rooms: rooms.size,
+        uptimeSec: Math.round(process.uptime()),
+      })
+    );
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('Belajar Bareng by Kavio Academy Realtime Server');
+});
+
+const wss = new WebSocketServer({ server });
+
+wss.on('connection', (ws) => {
+  const peer = {
+    peerId: generatePeerId(),
+    ws,
+    roomCode: null,
+    role: 'client',
+    name: 'Peserta',
+    handRaised: false,
+    micMuted: true,
+  };
+
+  sendJson(ws, { type: 'welcome', peerId: peer.peerId });
+
+  ws.on('message', (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
+
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'ping') {
+      sendJson(ws, { type: 'pong', ts: msg.ts || Date.now() });
+      return;
+    }
+
+    if (msg.type === 'room:create') {
+      leaveCurrentRoom(peer);
+      const requestedCode = normalizeRoomCode(msg.roomCode);
+      const code = requestedCode || generateRoomCode();
+      let room = rooms.get(code);
+      if (!room) {
+        room = {
+          code,
+          hostPeerId: peer.peerId,
+          peers: new Map(),
+          snapshot: msg.initialSnapshot || null,
+          blankStates: {},
+          startedAt: Date.now(),
+          allStudentsMuted: false,
+          emptyTimer: null,
+        };
+        rooms.set(code, room);
+      } else {
+        if (room.emptyTimer) {
+          clearTimeout(room.emptyTimer);
+          room.emptyTimer = null;
+        }
+        room.hostPeerId = peer.peerId;
+        if (!room.startedAt) {
+          room.startedAt = Date.now();
+        }
+        if (msg.initialSnapshot && !room.snapshot) {
+          room.snapshot = msg.initialSnapshot;
+        }
+      }
+
+      peer.roomCode = code;
+      peer.role = 'server';
+      peer.name = String(msg.name || 'Guru KAVIO').trim().slice(0, 60);
+      peer.handRaised = false;
+      peer.micMuted = Boolean(msg.micMuted);
+      room.peers.set(peer.peerId, peer);
+
+      sendJson(ws, {
+        type: 'room:joined',
+        roomCode: code,
+        peerId: peer.peerId,
+        role: 'server',
+        startedAt: room.startedAt,
+        allStudentsMuted: Boolean(room.allStudentsMuted),
+        snapshot: room.snapshot,
+        blankStates: room.blankStates || {},
+        peers: getRoomRoster(room),
+      });
+      broadcastRoster(room);
+      return;
+    }
+
+    if (msg.type === 'room:join') {
+      const code = normalizeRoomCode(msg.roomCode);
+      const room = rooms.get(code);
+      if (!room) {
+        sendJson(ws, {
+          type: 'room:error',
+          code: 'ROOM_NOT_FOUND',
+          roomCode: code,
+          message: `Kelas dengan kode "${code || '-'}" tidak ditemukan atau belum dimulai Guru.`,
+        });
+        return;
+      }
+
+      if (room.emptyTimer) {
+        clearTimeout(room.emptyTimer);
+        room.emptyTimer = null;
+      }
+
+      leaveCurrentRoom(peer);
+      peer.roomCode = code;
+      peer.role = 'client';
+      peer.name = String(msg.name || 'Siswa').trim().slice(0, 60);
+      peer.handRaised = false;
+      peer.micMuted = true;
+      room.peers.set(peer.peerId, peer);
+
+      sendJson(ws, {
+        type: 'room:joined',
+        roomCode: code,
+        peerId: peer.peerId,
+        role: 'client',
+        hostPeerId: room.hostPeerId,
+        startedAt: room.startedAt,
+        allStudentsMuted: Boolean(room.allStudentsMuted),
+        snapshot: room.snapshot,
+        blankStates: room.blankStates || {},
+        peers: getRoomRoster(room),
+      });
+
+      broadcastRoom(
+        room,
+        {
+          type: 'peer:joined',
+          peerId: peer.peerId,
+          role: 'client',
+          name: peer.name,
+        },
+        peer.peerId
+      );
+      broadcastRoster(room);
+      return;
+    }
+
+    if (!peer.roomCode) return;
+    const room = rooms.get(peer.roomCode);
+    if (!room) return;
+
+    if (msg.type === 'room:end') {
+      if (peer.role !== 'server') return;
+      if (room.emptyTimer) {
+        clearTimeout(room.emptyTimer);
+        room.emptyTimer = null;
+      }
+      broadcastRoom(
+        room,
+        {
+          type: 'room:ended',
+          roomCode: room.code,
+          endedBy: peer.name,
+          message: 'Sesi belajar telah diakhiri oleh pengajar.',
+        },
+        peer.peerId
+      );
+      for (const p of room.peers.values()) {
+        p.roomCode = null;
+      }
+      room.peers.clear();
+      rooms.delete(room.code);
+      return;
+    }
+
+    if (msg.type === 'host:kick') {
+      if (peer.role !== 'server') return;
+      const target = room.peers.get(msg.targetPeerId);
+      if (!target || target.role !== 'client') return;
+      sendJson(target.ws, {
+        type: 'room:kicked',
+        message: 'Kamu telah dikeluarkan dari kelas oleh pengajar.',
+      });
+      room.peers.delete(target.peerId);
+      target.roomCode = null;
+      broadcastRoom(room, {
+        type: 'peer:left',
+        peerId: target.peerId,
+        role: 'client',
+        name: target.name,
+        kicked: true,
+      });
+      broadcastRoster(room);
+      return;
+    }
+
+    if (msg.type === 'host:mute-peer') {
+      if (peer.role !== 'server') return;
+      const target = room.peers.get(msg.targetPeerId);
+      if (!target || target.role !== 'client') return;
+      target.micMuted = Boolean(msg.muted);
+      sendJson(target.ws, {
+        type: 'mic:force',
+        muted: target.micMuted,
+        by: peer.name,
+      });
+      broadcastRoster(room);
+      return;
+    }
+
+    if (msg.type === 'host:mute-all') {
+      if (peer.role !== 'server') return;
+      room.allStudentsMuted = Boolean(msg.muted);
+      for (const p of room.peers.values()) {
+        if (p.role === 'client') {
+          p.micMuted = room.allStudentsMuted;
+          sendJson(p.ws, {
+            type: 'mic:force',
+            muted: room.allStudentsMuted,
+            by: peer.name,
+            all: true,
+          });
+        }
+      }
+      broadcastRoster(room);
+      return;
+    }
+
+    // Board state sync (Server -> Clients)
+    if (msg.type === 'board:sync') {
+      if (peer.role !== 'server') return;
+      room.snapshot = msg.snapshot;
+      broadcastRoom(room, { type: 'board:sync', snapshot: msg.snapshot }, peer.peerId);
+      return;
+    }
+
+    if (msg.type === 'board:patch') {
+      if (peer.role !== 'server') return;
+      if (msg.snapshot) {
+        room.snapshot = msg.snapshot;
+      }
+      broadcastRoom(room, { type: 'board:patch', patch: msg.patch }, peer.peerId);
+      return;
+    }
+
+    if (msg.type === 'laser:move') {
+      if (peer.role !== 'server') return;
+      broadcastRoom(room, { type: 'laser:move', point: msg.point || null }, peer.peerId);
+      return;
+    }
+
+    if (msg.type === 'slide:change') {
+      if (peer.role !== 'server') return;
+      if (room.snapshot && typeof msg.activeSlideIndex === 'number') {
+        room.snapshot.activeSlideIndex = msg.activeSlideIndex;
+      }
+      broadcastRoom(room, { type: 'slide:change', activeSlideIndex: msg.activeSlideIndex }, peer.peerId);
+      return;
+    }
+
+    if (msg.type === 'theme:sync') {
+      if (peer.role !== 'server') return;
+      if (room.snapshot) {
+        if (msg.boardTheme) room.snapshot.boardTheme = msg.boardTheme;
+        if (typeof msg.showGrid === 'boolean') room.snapshot.showGrid = msg.showGrid;
+      }
+      broadcastRoom(
+        room,
+        { type: 'theme:sync', boardTheme: msg.boardTheme, showGrid: msg.showGrid },
+        peer.peerId
+      );
+      return;
+    }
+
+    if (msg.type === 'student:hand') {
+      peer.handRaised = Boolean(msg.raised);
+      broadcastRoster(room);
+      broadcastRoom(
+        room,
+        {
+          type: 'student:hand',
+          peerId: peer.peerId,
+          name: peer.name,
+          raised: peer.handRaised,
+        },
+        peer.peerId
+      );
+      return;
+    }
+
+    if (msg.type === 'student:point') {
+      if (peer.role !== 'client') return;
+      broadcastRoom(
+        room,
+        {
+          type: 'student:point',
+          peerId: peer.peerId,
+          name: peer.name,
+          point: msg.point || null,
+        },
+        peer.peerId
+      );
+      return;
+    }
+
+    if (msg.type === 'mic:status') {
+      peer.micMuted = Boolean(msg.muted);
+      broadcastRoster(room);
+      return;
+    }
+
+    if (msg.type === 'blank:lock') {
+      const blankId = String(msg.blankId || '').trim();
+      if (!blankId) return;
+      if (!room.blankStates) room.blankStates = {};
+      if (!room.blankStates[blankId]) {
+        room.blankStates[blankId] = {
+          value: '',
+          status: 'idle',
+          updatedByPeerId: null,
+          updatedByName: '',
+          lockedByPeerId: null,
+          lockedByName: '',
+        };
+      }
+      const st = room.blankStates[blankId];
+      if (msg.locked) {
+        if (!st.lockedByPeerId || st.lockedByPeerId === peer.peerId) {
+          st.lockedByPeerId = peer.peerId;
+          st.lockedByName = peer.name;
+        }
+      } else if (st.lockedByPeerId === peer.peerId) {
+        st.lockedByPeerId = null;
+        st.lockedByName = '';
+      }
+      broadcastRoom(room, { type: 'blank:state', blankId, state: st });
+      return;
+    }
+
+    if (msg.type === 'blank:update') {
+      const blankId = String(msg.blankId || '').trim();
+      if (!blankId) return;
+      if (!room.blankStates) room.blankStates = {};
+      if (!room.blankStates[blankId]) {
+        room.blankStates[blankId] = {
+          value: '',
+          status: 'idle',
+          updatedByPeerId: null,
+          updatedByName: '',
+          lockedByPeerId: null,
+          lockedByName: '',
+        };
+      }
+      const st = room.blankStates[blankId];
+      if (st.lockedByPeerId && st.lockedByPeerId !== peer.peerId) return;
+      st.value = String(msg.value || '').slice(0, 160);
+      st.updatedByPeerId = peer.peerId;
+      st.updatedByName = peer.name;
+      st.status = 'idle';
+      st.reason = '';
+      broadcastRoom(room, { type: 'blank:state', blankId, state: st }, peer.peerId);
+      return;
+    }
+
+    if (msg.type === 'blank:feedback') {
+      if (peer.role !== 'server') return;
+      const blankId = String(msg.blankId || '').trim();
+      if (!blankId) return;
+      if (!room.blankStates) room.blankStates = {};
+      if (msg.status === 'clear') {
+        room.blankStates[blankId] = {
+          value: '',
+          status: 'idle',
+          reason: '',
+          updatedByPeerId: null,
+          updatedByName: '',
+          lockedByPeerId: null,
+          lockedByName: '',
+        };
+      } else {
+        if (!room.blankStates[blankId]) {
+          room.blankStates[blankId] = {
+            value: '',
+            status: 'idle',
+            reason: '',
+            updatedByPeerId: null,
+            updatedByName: '',
+            lockedByPeerId: null,
+            lockedByName: '',
+          };
+        }
+        room.blankStates[blankId].status = msg.status === 'correct' ? 'correct' : 'retry';
+        room.blankStates[blankId].reason = String(msg.reason || '').slice(0, 220);
+      }
+      broadcastRoom(room, {
+        type: 'blank:state',
+        blankId,
+        state: room.blankStates[blankId],
+        feedbackEvent: msg.status,
+      });
+      return;
+    }
+
+    // WebRTC P2P Audio Signaling Relay
+    if (msg.type === 'rtc:offer' || msg.type === 'rtc:answer' || msg.type === 'rtc:ice') {
+      const targetPeer = room.peers.get(msg.targetPeerId);
+      if (targetPeer) {
+        sendJson(targetPeer.ws, {
+          ...msg,
+          fromPeerId: peer.peerId,
+          fromRole: peer.role,
+          fromName: peer.name,
+        });
+      }
+    }
+  });
+
+  ws.on('close', () => {
+    leaveCurrentRoom(peer);
+  });
+
+  ws.on('error', () => {
+    leaveCurrentRoom(peer);
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Belajar Bareng Realtime Server running on http://0.0.0.0:${PORT}`);
+});

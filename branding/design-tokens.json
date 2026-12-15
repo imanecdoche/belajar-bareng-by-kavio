@@ -1,0 +1,36 @@
+{
+  "brand": {
+    "name": "Belajar Bareng",
+    "endorser": "by Kavio Academy",
+    "fullName": "Belajar Bareng by Kavio Academy",
+    "apps": {
+      "server": "Belajar Bareng Server",
+      "client": "Belajar Bareng Client"
+    }
+  },
+  "colors": {
+    "primaryBlue": "#0052FF",
+    "deepNavy": "#121824",
+    "electricCyan": "#00D2FF",
+    "backgroundTint": "#F4F7FA",
+    "liveEmerald": "#10B981",
+    "warningAmber": "#FBBF24",
+    "dangerCoral": "#F87171",
+    "gradient": "linear-gradient(135deg, #00D2FF 0%, #0052FF 100%)"
+  },
+  "typography": {
+    "primary": "Plus Jakarta Sans",
+    "mono": "JetBrains Mono",
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700,
+      "extrabold": 800
+    }
+  },
+  "assets": {
+    "guidelinesSheet": "branding/Brand_guidelines_logo_variations_de306c64.jpg",
+    "primaryLogo": "branding/logo.jpg"
+  }
+}

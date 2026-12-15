@@ -1,0 +1,98 @@
+/* ==========================================================================
+   Belajar Bareng by Kavio Academy — Official Brand Design Tokens
+   Source: Brand_guidelines_logo_variations_de306c64.jpg
+   Palette: Primary Blue (#0052FF) | Deep Navy (#121824) | Electric Cyan (#00D2FF) | Background Tint (#F4F7FA)
+   Typography: Plus Jakarta Sans (Primary) + JetBrains Mono (Room Code / Timer)
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  /* Typography */
+  --bb-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --bb-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Official Brand Palette */
+  --bb-primary-blue: #0052ff;
+  --bb-deep-navy: #121824;
+  --bb-electric-cyan: #00d2ff;
+  --bb-bg-tint: #f4f7fa;
+  --bb-brand-gradient: linear-gradient(135deg, #00d2ff 0%, #0052ff 100%);
+
+  /* Primary Interactive Accent (Dark Mode) */
+  --bb-primary: #0052ff;
+  --bb-primary-highlight: #00d2ff;
+  --bb-primary-hover: #1a66ff;
+  --bb-primary-fg: #ffffff;
+  --bb-primary-soft: rgba(0, 82, 255, 0.16);
+  --bb-cyan-soft: rgba(0, 210, 255, 0.14);
+  --bb-primary-ring: rgba(0, 210, 255, 0.38);
+
+  /* Semantic Status */
+  --bb-live: #10b981;
+  --bb-live-soft: rgba(16, 185, 129, 0.14);
+  --bb-warning: #fbbf24;
+  --bb-danger: #f87171;
+
+  /* Dark Mode Surfaces (Anchored on Official Deep Navy #121824) */
+  --bb-bg-app: #0c1018;
+  --bb-bg-board: #121824;
+  --bb-bg-surface: #161e2e;
+  --bb-bg-elevated: #1d273b;
+  --bb-bg-well: #0e131d;
+
+  /* Text */
+  --bb-text-primary: #f4f7fa;
+  --bb-text-secondary: #94a3b8;
+  --bb-text-muted: #64748b;
+
+  /* Hairline Borders */
+  --bb-border: rgba(244, 247, 250, 0.08);
+  --bb-border-strong: rgba(244, 247, 250, 0.14);
+
+  /* 4 KAVIO Logic Block Colors (Shortcut 1-4 on Virtual Board) */
+  --bb-block-subject: #00d2ff;   /* [1] Subject — Electric Cyan */
+  --bb-block-helper: #f87171;    /* [2] Helper / BE — Coral */
+  --bb-block-verb: #34d399;      /* [3] Verb — Emerald */
+  --bb-block-object: #fbbf24;    /* [4] Object / Time Signal — Amber */
+  --bb-laser: #00d2ff;           /* Teacher Laser Pointer */
+}
+
+[data-theme="light"] {
+  /* Primary Interactive Accent (Light Mode) */
+  --bb-primary: #0052ff;
+  --bb-primary-highlight: #00d2ff;
+  --bb-primary-hover: #0043d1;
+  --bb-primary-fg: #ffffff;
+  --bb-primary-soft: rgba(0, 82, 255, 0.09);
+  --bb-cyan-soft: rgba(0, 210, 255, 0.12);
+  --bb-primary-ring: rgba(0, 82, 255, 0.28);
+
+  /* Semantic Status */
+  --bb-live: #059669;
+  --bb-live-soft: rgba(5, 150, 105, 0.10);
+  --bb-warning: #d97706;
+  --bb-danger: #dc2626;
+
+  /* Light Mode Surfaces (Anchored on Official Background Tint #F4F7FA) */
+  --bb-bg-app: #f4f7fa;
+  --bb-bg-board: #ffffff;
+  --bb-bg-surface: #ffffff;
+  --bb-bg-elevated: #ffffff;
+  --bb-bg-well: #e8eef5;
+
+  /* Text (Anchored on Official Deep Navy #121824) */
+  --bb-text-primary: #121824;
+  --bb-text-secondary: #475569;
+  --bb-text-muted: #94a3b8;
+
+  /* Hairline Borders */
+  --bb-border: rgba(18, 24, 36, 0.08);
+  --bb-border-strong: rgba(18, 24, 36, 0.14);
+
+  /* 4 KAVIO Logic Block Colors (High Contrast on White Board) */
+  --bb-block-subject: #0052ff;   /* [1] Subject — Primary Blue */
+  --bb-block-helper: #dc2626;    /* [2] Helper / BE — Crimson */
+  --bb-block-verb: #059669;      /* [3] Verb — Emerald */
+  --bb-block-object: #d97706;    /* [4] Object / Time Signal — Amber */
+  --bb-laser: #0052ff;           /* Teacher Laser Pointer */
+}
