@@ -53,7 +53,7 @@ export async function exportBoardSlideToPng({
     if (item.type === 'stroke') {
       const path = new Path2D(pointsToSmoothSvgPath(item.points));
       ctx.save();
-      ctx.strokeStyle = theme.color;
+      ctx.strokeStyle = item.color || theme.color;
       ctx.lineWidth = item.width || 5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';

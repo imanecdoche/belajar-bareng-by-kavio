@@ -312,6 +312,11 @@ export default function ClientWorkspace({
     <div
       onClick={() => {
         if (panelOpen) setPanelOpen(false);
+        if (chatOpen) setChatOpen(false);
+      }}
+      onPointerDown={() => {
+        if (panelOpen) setPanelOpen(false);
+        if (chatOpen) setChatOpen(false);
       }}
       style={{ backgroundColor: boardTheme === 'dark' ? '#0c1018' : 'var(--bb-bg-app)' }}
       className={

@@ -169,7 +169,7 @@ export default function MagnifierLens({
                     key={item.id}
                     d={pointsToSmoothSvgPath(item.points)}
                     fill="none"
-                    stroke={theme.color}
+                    stroke={item.color || theme.color}
                     strokeWidth={item.width || 5}
                     strokeLinecap="round"
                     strokeLinejoin="round"

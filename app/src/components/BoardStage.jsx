@@ -59,6 +59,7 @@ export default function BoardStage({
   readOnly = false,
   tool = 'select',
   activeRole = 'subject',
+  customColor = '',
   selectedIds = [],
   onSelectIds,
   snapEnabled = true,
@@ -328,7 +329,7 @@ export default function BoardStage({
 
   const toLogicalCoords = useCallback(
     (clientX, clientY) => {
-      const effectiveScale = scale * (readOnly ? userZoomRef.current : 1);
+      const effectiveScale = scale * userZoomRef.current;
       const stageEl = stageRef.current;
       if (stageEl) {
         const rect = stageEl.getBoundingClientRect();
@@ -392,11 +393,21 @@ export default function BoardStage({
   );
 
   const handleTouchStart = (e) => {
-    if (!readOnly) return;
     if (e.touches.length >= 2) {
-      if (dragRef.current?.mode === 'student-point') {
+      // Cancel any accidental single-finger drag started just before the second finger touched
+      if (dragRef.current) {
+        if (dragRef.current.mode === 'student-point') {
+          onStudentPoint?.(null);
+        }
         dragRef.current = null;
-        onStudentPoint?.(null);
+        setDraftStroke(null);
+        setDraftShape(null);
+        setMarquee(null);
+        setSmartGuides([]);
+        if (interactingRef.current) {
+          interactingRef.current = false;
+          onInteractingChange?.(false);
+        }
       }
       const p1 = getLocalTouchPoint(e.touches[0]);
       const p2 = getLocalTouchPoint(e.touches[1]);
@@ -407,7 +418,7 @@ export default function BoardStage({
         startPan: { ...panRef.current },
         startMid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
       };
-    } else if (e.touches.length === 1 && userZoomRef.current > 1.02 && !studentPointMode) {
+    } else if (readOnly && e.touches.length === 1 && userZoomRef.current > 1.02 && !studentPointMode) {
       const p = getLocalTouchPoint(e.touches[0]);
       touchGestureRef.current = {
         mode: 'pan1',
@@ -419,7 +430,7 @@ export default function BoardStage({
   };
 
   const handleTouchMove = (e) => {
-    if (!readOnly || !touchGestureRef.current) return;
+    if (!touchGestureRef.current) return;
     const g = touchGestureRef.current;
     if (g.mode === 'pinch' && e.touches.length >= 2) {
       e.preventDefault();
@@ -435,7 +446,7 @@ export default function BoardStage({
       };
       setUserZoom(nextZoom);
       setPan(clampPan(rawPan, nextZoom));
-    } else if (g.mode === 'pan1' && e.touches.length === 1) {
+    } else if (readOnly && g.mode === 'pan1' && e.touches.length === 1) {
       const p = getLocalTouchPoint(e.touches[0]);
       const dx = p.x - g.startPt.x;
       const dy = p.y - g.startPt.y;
@@ -448,7 +459,6 @@ export default function BoardStage({
   };
 
   const handleTouchEnd = (e) => {
-    if (!readOnly) return;
     if (touchGestureRef.current?.mode === 'pinch' && e.touches.length < 2) {
       if (userZoomRef.current <= 1.03) {
         setUserZoom(1);
@@ -555,6 +565,7 @@ export default function BoardStage({
   );
 
   const handleStagePointerDown = (e) => {
+    if (touchGestureRef.current?.mode === 'pinch') return;
     if (activeTeacherBlank) setActiveTeacherBlank(null);
     if (readOnly) {
       if (studentPointMode) {
@@ -569,6 +580,14 @@ export default function BoardStage({
         onRequestTool?.('select');
       }
       return;
+    }
+
+    if (e.pointerId !== undefined) {
+      try {
+        containerRef.current?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
     }
 
     if (e.button === 2) {
@@ -592,6 +611,7 @@ export default function BoardStage({
         id: makeItemId('stroke'),
         type: 'stroke',
         role: activeRole,
+        color: customColor || '',
         highlighter: tool === 'highlighter',
         width: tool === 'highlighter' ? 28 : 5,
         points: [pt],
@@ -624,7 +644,7 @@ export default function BoardStage({
         opacity: shapeStyleDefaults?.opacity ?? 1,
         blendMode: shapeStyleDefaults?.blendMode || 'normal',
         strokeEnabled: shapeStyleDefaults?.strokeEnabled !== false,
-        color: shapeStyleDefaults?.strokeColor || '',
+        color: customColor || shapeStyleDefaults?.strokeColor || '',
         strokeOpacity: shapeStyleDefaults?.strokeOpacity ?? 1,
         strokeWidth: isLineLike
           ? shapeStyleDefaults?.lineStrokeWidth ?? 5
@@ -844,6 +864,14 @@ export default function BoardStage({
       return;
     }
     if (tool !== 'select') return;
+    if (touchGestureRef.current?.mode === 'pinch') return;
+    if (e.pointerId !== undefined) {
+      try {
+        containerRef.current?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
     const clickPt = toLogicalCoords(e.clientX, e.clientY);
     const clickedIdx = itemsRef.current.findIndex((it) => it.id === item.id);
     if (clickedIdx >= 0) {
@@ -911,6 +939,7 @@ export default function BoardStage({
   };
 
   const handlePointerMove = (e) => {
+    if (touchGestureRef.current?.mode === 'pinch') return;
     if (readOnly) {
       if (studentPointMode && dragRef.current?.mode === 'student-point') {
         onStudentPoint?.(toLogicalCoords(e.clientX, e.clientY));
@@ -1317,7 +1346,16 @@ export default function BoardStage({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e) => {
+    if (e?.pointerId !== undefined) {
+      try {
+        if (containerRef.current?.hasPointerCapture?.(e.pointerId)) {
+          containerRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
     if (readOnly) {
       dragRef.current = null;
       return;
@@ -1462,7 +1500,7 @@ export default function BoardStage({
           key={item.id}
           d={pointsToSmoothSvgPath(item.points)}
           fill="none"
-          stroke={theme.color}
+          stroke={item.color || theme.color}
           strokeWidth={item.width || 5}
           strokeOpacity={itemOpacity * (item.highlighter ? 0.34 : 0.96)}
           strokeLinecap="round"
@@ -1640,6 +1678,7 @@ export default function BoardStage({
       ref={containerRef}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerLeave}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -1649,7 +1688,7 @@ export default function BoardStage({
         if (!readOnly) e.preventDefault();
       }}
       className={`relative w-full h-full flex items-center justify-center overflow-hidden select-none ${
-        readOnly ? 'touch-none' : ''
+        editingId ? '' : 'touch-none'
       } ${cursorClass}`}
     >
       {/* Exact 16:9 Landscape Viewport Box */}
@@ -1658,9 +1697,10 @@ export default function BoardStage({
         style={{
           width: `${BOARD_WIDTH * scale}px`,
           height: `${BOARD_HEIGHT * scale}px`,
-          transform: readOnly
-            ? `translate(${pan.x}px, ${pan.y}px) scale(${userZoom})`
-            : undefined,
+          transform:
+            userZoom > 1.001 || pan.x !== 0 || pan.y !== 0
+              ? `translate(${pan.x}px, ${pan.y}px) scale(${userZoom})`
+              : undefined,
           transformOrigin: 'center center',
           boxShadow: edgeToEdge ? 'none' : '0 18px 48px rgba(18, 24, 36, 0.12)',
           border: isDark ? '1px solid rgba(255,255,255,0.10)' : '1px solid rgba(18,24,36,0.10)',
@@ -1755,19 +1795,19 @@ export default function BoardStage({
                   <>
                     <span
                       onPointerDown={(e) => startImgResize(e, 'nw')}
-                      className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+                      className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
                     />
                     <span
                       onPointerDown={(e) => startImgResize(e, 'ne')}
-                      className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+                      className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
                     />
                     <span
                       onPointerDown={(e) => startImgResize(e, 'sw')}
-                      className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+                      className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
                     />
                     <span
                       onPointerDown={(e) => startImgResize(e, 'se')}
-                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
                     />
                   </>
                 )}
@@ -2145,35 +2185,35 @@ export default function BoardStage({
                   <>
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 'w')}
-                      className="absolute top-2 bottom-2 -left-1.5 w-3 cursor-ew-resize z-10"
+                      className="absolute top-2 bottom-2 -left-3.5 w-7 cursor-ew-resize z-10 touch-none"
                     />
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 'e')}
-                      className="absolute top-2 bottom-2 -right-1.5 w-3 cursor-ew-resize z-10"
+                      className="absolute top-2 bottom-2 -right-3.5 w-7 cursor-ew-resize z-10 touch-none"
                     />
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 'n')}
-                      className="absolute left-2 right-2 -top-1.5 h-3 cursor-ns-resize z-10"
+                      className="absolute left-2 right-2 -top-3.5 h-7 cursor-ns-resize z-10 touch-none"
                     />
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 's')}
-                      className="absolute left-2 right-2 -bottom-1.5 h-3 cursor-ns-resize z-10"
+                      className="absolute left-2 right-2 -bottom-3.5 h-7 cursor-ns-resize z-10 touch-none"
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'nw')}
-                      className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+                      className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'ne')}
-                      className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+                      className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'sw')}
-                      className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+                      className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'se')}
-                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
                     />
                   </>
                 )}
@@ -2444,19 +2484,19 @@ export default function BoardStage({
                 />
                 <span
                   onPointerDown={(e) => startShapeResize(e, 'nw')}
-                  className="pointer-events-auto absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize"
+                  className="pointer-events-auto absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize"
                 />
                 <span
                   onPointerDown={(e) => startShapeResize(e, 'ne')}
-                  className="pointer-events-auto absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize"
+                  className="pointer-events-auto absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize"
                 />
                 <span
                   onPointerDown={(e) => startShapeResize(e, 'sw')}
-                  className="pointer-events-auto absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize"
+                  className="pointer-events-auto absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize"
                 />
                 <span
                   onPointerDown={(e) => startShapeResize(e, 'se')}
-                  className="pointer-events-auto absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize"
+                  className="pointer-events-auto absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize"
                 />
               </div>
             );
@@ -2620,36 +2660,36 @@ export default function BoardStage({
               {/* Edge Resize Strips */}
               <span
                 onPointerDown={(e) => startMultiResize(e, 'w')}
-                className="pointer-events-auto absolute top-2 bottom-2 -left-1.5 w-3 cursor-ew-resize z-10"
+                className="pointer-events-auto absolute top-2 bottom-2 -left-3.5 w-7 cursor-ew-resize z-10 touch-none"
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'e')}
-                className="pointer-events-auto absolute top-2 bottom-2 -right-1.5 w-3 cursor-ew-resize z-10"
+                className="pointer-events-auto absolute top-2 bottom-2 -right-3.5 w-7 cursor-ew-resize z-10 touch-none"
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'n')}
-                className="pointer-events-auto absolute left-2 right-2 -top-1.5 h-3 cursor-ns-resize z-10"
+                className="pointer-events-auto absolute left-2 right-2 -top-3.5 h-7 cursor-ns-resize z-10 touch-none"
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 's')}
-                className="pointer-events-auto absolute left-2 right-2 -bottom-1.5 h-3 cursor-ns-resize z-10"
+                className="pointer-events-auto absolute left-2 right-2 -bottom-3.5 h-7 cursor-ns-resize z-10 touch-none"
               />
               {/* Corner Resize Handles */}
               <span
                 onPointerDown={(e) => startMultiResize(e, 'nw')}
-                className="pointer-events-auto absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+                className="pointer-events-auto absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'ne')}
-                className="pointer-events-auto absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+                className="pointer-events-auto absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'sw')}
-                className="pointer-events-auto absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nesw-resize z-20"
+                className="pointer-events-auto absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'se')}
-                className="pointer-events-auto absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] cursor-nwse-resize z-20"
+                className="pointer-events-auto absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
               />
               {allGrouped && (
                 <span
@@ -3134,8 +3174,8 @@ export default function BoardStage({
         </div>
       </div>
 
-      {/* Student Zoom Reset Pill (appears only when zoomed in) */}
-      {readOnly && userZoom > 1.05 && (
+      {/* Zoom Reset Pill (appears when zoomed in on Student or Teacher Mobile) */}
+      {userZoom > 1.05 && (
         <button
           type="button"
           onClick={(e) => {
@@ -3143,7 +3183,7 @@ export default function BoardStage({
             setUserZoom(1);
             setPan({ x: 0, y: 0 });
           }}
-          className="absolute bottom-4 left-4 z-40 h-8 px-3 rounded-full bg-white/95 shadow-[0_6px_20px_rgba(18,24,36,0.16)] text-[12px] font-bold text-[#121824] flex items-center gap-1.5 cursor-pointer"
+          className="absolute bottom-16 left-3 z-40 h-8 px-3 rounded-full bg-white/95 shadow-[0_6px_20px_rgba(18,24,36,0.16)] text-[12px] font-bold text-[#121824] flex items-center gap-1.5 cursor-pointer"
         >
           <span className="font-mono text-[#0052FF]">{userZoom.toFixed(1)}x</span>
           <span>• Reset</span>

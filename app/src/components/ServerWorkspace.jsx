@@ -50,6 +50,7 @@ import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
 import ChatPanel from './ChatPanel';
 import RoomSettingsForm from './RoomSettingsForm';
+import ColorWheelPopover from './ColorWheelPopover';
 import {
   isMobileViewport,
   isPortraitMobileViewport,
@@ -145,7 +146,9 @@ export default function ServerWorkspace({
   const [tool, setTool] = useState('select');
   const [lastShapeTool, setLastShapeTool] = useState('rect');
   const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
+  const [colorWheelOpen, setColorWheelOpen] = useState(false);
   const [activeRole, setActiveRole] = useState('subject');
+  const [customColor, setCustomColor] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [laserPoint, setLaserPoint] = useState(null);
@@ -664,14 +667,35 @@ export default function ServerWorkspace({
 
   const handleRoleColorClick = useCallback((roleId) => {
     setActiveRole(roleId);
+    setCustomColor('');
     if (selectedIds.length > 0) {
       const selectedSet = new Set(selectedIds);
       const nextItems = currentSlide.items.map((it) =>
-        selectedSet.has(it.id) ? { ...it, role: roleId } : it
+        selectedSet.has(it.id) ? { ...it, role: roleId, color: '' } : it
       );
       handleCommitItems(nextItems);
     }
   }, [selectedIds, currentSlide.items, handleCommitItems]);
+
+  const handleCustomColorSelect = useCallback((hex) => {
+    setCustomColor(hex);
+    if (selectedIds.length > 0) {
+      const selectedSet = new Set(selectedIds);
+      const nextItems = currentSlide.items.map((it) =>
+        selectedSet.has(it.id) ? { ...it, color: hex } : it
+      );
+      handleCommitItems(nextItems);
+    }
+  }, [selectedIds, currentSlide.items, handleCommitItems]);
+
+  const closeAllOverlays = useCallback(() => {
+    setShapeMenuOpen(false);
+    setColorWheelOpen(false);
+    setChatOpen(false);
+    setSettingsOpen(false);
+    setShowStudentsPanel(false);
+    setMobileMenuOpen(false);
+  }, []);
 
   const handleCopyInviteLink = async (mode = 'link') => {
     const joinUrl = `${window.location.origin}/bbclient?room=${encodeURIComponent(roomCode)}`;
@@ -1073,6 +1097,7 @@ export default function ServerWorkspace({
 
   return (
     <div
+      onPointerDown={closeAllOverlays}
       onContextMenu={(e) => e.preventDefault()}
       className={`h-screen w-screen flex flex-col overflow-hidden bg-[var(--bb-bg-app)] ${
         isMobile ? 'relative' : ''
@@ -1080,7 +1105,10 @@ export default function ServerWorkspace({
     >
       {/* Desktop Top Bar (hidden on Mobile Landscape Teacher Mode) */}
       {!isMobile && (
-      <header className="h-14 px-3 sm:px-5 bg-white border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0 z-20">
+      <header
+        onPointerDown={(e) => e.stopPropagation()}
+        className="h-14 px-3 sm:px-5 bg-white border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0 z-20"
+      >
         <div className="flex items-center gap-3 min-w-0">
           <img src="/logomark.svg" alt="Belajar Bareng" className="w-9 h-9 object-contain shrink-0" />
           <p className="hidden sm:block text-[15px] font-extrabold tracking-tight leading-none truncate">
@@ -1303,6 +1331,7 @@ export default function ServerWorkspace({
       {isMobile && (
         <>
           <div
+            onPointerDown={(e) => e.stopPropagation()}
             className={`fixed top-2.5 left-2.5 z-30 flex items-center gap-1.5 bg-white/95 backdrop-blur-md rounded-2xl px-2.5 h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
               isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
             }`}
@@ -1345,7 +1374,8 @@ export default function ServerWorkspace({
           </div>
 
           <div
-            className={`fixed top-2.5 right-2.5 z-30 flex items-center gap-1 bg-white/95 backdrop-blur-md rounded-2xl px-1.5 h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`fixed top-2.5 right-2.5 z-30 flex flex-col items-center gap-1 bg-white/95 backdrop-blur-md rounded-2xl py-1.5 w-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
               isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
             }`}
           >
@@ -1429,7 +1459,8 @@ export default function ServerWorkspace({
           {mobileMenuOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="fixed top-14 right-2.5 z-40 w-[220px] bg-white rounded-2xl p-2 shadow-[0_14px_40px_rgba(18,24,36,0.20)] space-y-1"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="fixed top-2.5 right-14 z-40 w-[220px] bg-white rounded-2xl p-2 shadow-[0_14px_40px_rgba(18,24,36,0.20)] space-y-1"
             >
               <button
                 type="button"
@@ -1518,6 +1549,7 @@ export default function ServerWorkspace({
           rotated90={isPortraitMobile}
           tool={tool}
           activeRole={activeRole}
+          customColor={customColor}
           selectedIds={selectedIds}
           onSelectIds={setSelectedIds}
           snapEnabled={snapEnabled}
@@ -1557,8 +1589,8 @@ export default function ServerWorkspace({
           >
             <ChevronLeftIcon size={16} />
           </button>
-          <span className="font-mono text-[12px] font-semibold px-2 tabular-nums whitespace-nowrap">
-            Hal {activeSlideIndex + 1} / {slides.length}
+          <span className="font-mono text-[12px] font-semibold px-1.5 tabular-nums whitespace-nowrap">
+            {activeSlideIndex + 1}/{slides.length}
           </span>
           <button
             type="button"
@@ -1573,10 +1605,10 @@ export default function ServerWorkspace({
             type="button"
             onClick={handleAddSlide}
             title="Tambah Halaman Baru"
-            className="h-8 px-2.5 rounded-xl bg-[var(--bb-primary)] text-white text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            aria-label="Tambah Halaman Baru"
+            className="w-8 h-8 rounded-xl bg-[var(--bb-primary)] text-white inline-flex items-center justify-center cursor-pointer"
           >
             <PlusIcon size={16} />
-            <span>Halaman</span>
           </button>
         </div>
 
@@ -1840,6 +1872,7 @@ export default function ServerWorkspace({
           </div>
         )}
         <div
+          onPointerDown={(e) => e.stopPropagation()}
           className={`pointer-events-auto bg-white shadow-[0_8px_28px_rgba(18,24,36,0.12)] rounded-2xl flex items-center gap-1 max-w-full overflow-x-auto no-scrollbar ${
             isMobile ? 'flex-nowrap p-1.5' : 'flex-wrap justify-center p-2 gap-1.5'
           }`}
@@ -1951,31 +1984,57 @@ export default function ServerWorkspace({
 
           <div className="w-px h-6 bg-[var(--bb-border)] mx-1" />
 
-          {/* 4 KAVIO Grammar Color Presets (1-4 + Neutral 0) */}
+          {/* Color Circles Only + Custom Color Wheel Picker */}
           <div className="flex items-center gap-1 px-1">
             {GRAMMAR_ROLES.map((r) => {
               const theme = getRoleTheme(r.id, boardTheme);
-              const isSelected = activeRole === r.id;
+              const isSelected = !customColor && activeRole === r.id;
               return (
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => handleRoleColorClick(r.id)}
-                  title={`${r.label} (Tombol ${r.key})`}
-                  className={`h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
-                    isSelected
-                      ? 'bg-[var(--bb-bg-well)] text-[var(--bb-text-primary)]'
-                      : 'text-[var(--bb-text-secondary)] hover:bg-black/5'
+                  onClick={() => {
+                    setColorWheelOpen(false);
+                    handleRoleColorClick(r.id);
+                  }}
+                  title={`Warna ${r.key}`}
+                  aria-label={`Warna ${r.key}`}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    isSelected ? 'ring-2 ring-[#0052FF] ring-offset-1' : 'hover:scale-110'
                   }`}
                 >
                   <span
                     style={{ backgroundColor: theme.color }}
-                    className="w-3 h-3 rounded-full shrink-0"
+                    className="w-5 h-5 rounded-full block"
                   />
-                  <span className="hidden md:inline">{r.label}</span>
                 </button>
               );
             })}
+
+            {/* Custom Color Wheel Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setShapeMenuOpen(false);
+                setColorWheelOpen((v) => !v);
+              }}
+              title="Pilih Warna Kustom"
+              aria-label="Pilih Warna Kustom"
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+                customColor || colorWheelOpen
+                  ? 'ring-2 ring-[#0052FF] ring-offset-1'
+                  : 'hover:scale-110'
+              }`}
+            >
+              <span
+                style={{
+                  background: customColor
+                    ? customColor
+                    : 'conic-gradient(from 0deg, #EF4444, #F59E0B, #22C55E, #06B6D4, #3B82F6, #A855F7, #EF4444)',
+                }}
+                className="w-5 h-5 rounded-full block shadow-inner"
+              />
+            </button>
           </div>
 
           <div className="w-px h-6 bg-[var(--bb-border-strong)] mx-1" />
@@ -2022,6 +2081,16 @@ export default function ServerWorkspace({
             <TrashIcon size={16} />
           </button>
         </div>
+        {/* Floating Custom Color Wheel Popover */}
+        {colorWheelOpen && (
+          <div className="pointer-events-auto absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 z-40">
+            <ColorWheelPopover
+              value={customColor || getRoleTheme(activeRole, boardTheme).color}
+              onChange={handleCustomColorSelect}
+              onClose={() => setColorWheelOpen(false)}
+            />
+          </div>
+        )}
       </footer>
 
       {/* Student Join / Leave / Hand-Raise Toast Notifications (clean, no outline stroke) */}
@@ -2125,7 +2194,10 @@ export default function ServerWorkspace({
 
       {/* Floating Student Management Panel */}
       {showStudentsPanel && (
-        <div className="fixed top-16 right-4 z-30 w-[300px] bg-white border border-[var(--bb-border)] rounded-2xl p-3.5 shadow-xl space-y-3">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed top-16 right-4 z-30 w-[300px] bg-white border border-[var(--bb-border)] rounded-2xl p-3.5 shadow-xl space-y-3"
+        >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--bb-border)]">
             <p className="text-[13.5px] font-bold text-[var(--bb-text-primary)]">
               Siswa ({studentPeers.length})
