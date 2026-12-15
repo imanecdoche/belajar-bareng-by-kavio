@@ -445,3 +445,20 @@ export function TextAlignJustifyIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function MessageSquareIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M13.5 10.2a1.8 1.8 0 0 1-1.8 1.8H5.2L2.5 14V3.8A1.8 1.8 0 0 1 4.3 2h7.4a1.8 1.8 0 0 1 1.8 1.8v6.4Z" />
+    </svg>
+  );
+}
+
+export function SendIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M14 2L7.2 8.8" />
+      <path d="M14 2L9.6 14L7.2 8.8L2 6.4L14 2Z" />
+    </svg>
+  );
+}

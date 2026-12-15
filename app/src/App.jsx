@@ -11,6 +11,7 @@ import {
   playHandRaiseSound,
   playCorrectSound,
   playRetrySound,
+  playChatSound,
 } from './lib/soundEffects';
 import { requestMobileLandscape, releaseMobileLandscape } from './lib/mobileOrientation';
 
@@ -56,6 +57,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState(() => createInitialSnapshot());
   const [laserPoint, setLaserPoint] = useState(null);
   const [magnifierState, setMagnifierState] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
 
   const [micMuted, setMicMuted] = useState(true);
   const [micAvailable, setMicAvailable] = useState(false);
@@ -225,6 +227,7 @@ export default function App() {
         setAllStudentsMuted(Boolean(msg.allStudentsMuted));
         setSelfPeerId(msg.peerId || null);
         setBlankStates(msg.blankStates || {});
+        setChatMessages(Array.isArray(msg.messages) ? msg.messages : []);
         if (msg.snapshot) {
           setSnapshot(msg.snapshot);
         }
@@ -373,6 +376,14 @@ export default function App() {
         if (sessionRef.current?.role === 'client') {
           setMagnifierState(msg.state || null);
         }
+      } else if (msg.type === 'chat:message' && msg.message) {
+        setChatMessages((prev) => {
+          if (prev.some((m) => m.id === msg.message.id)) return prev;
+          return [...prev.slice(-199), msg.message];
+        });
+        if (msg.message.peerId !== rt.peerId) {
+          playChatSound();
+        }
       } else if (msg.type === 'blank:state' && msg.blankId) {
         setBlankStates((prev) => ({ ...prev, [msg.blankId]: msg.state }));
         if (msg.feedbackEvent === 'correct') playCorrectSound();
@@ -516,7 +527,12 @@ export default function App() {
     setAllStudentsMuted(false);
     setStudentPointers({});
     setBlankStates({});
+    setChatMessages([]);
     setSelfPeerId(null);
+  }, []);
+
+  const handleSendChat = useCallback((text) => {
+    realtimeRef.current?.send({ type: 'chat:send', text });
   }, []);
 
   if (!session) {
@@ -564,6 +580,8 @@ export default function App() {
         blankStates={blankStates}
         selfPeerId={selfPeerId}
         onBlankFeedback={handleBlankFeedback}
+        chatMessages={chatMessages}
+        onSendChat={handleSendChat}
       />
     );
   }
@@ -597,6 +615,8 @@ export default function App() {
       selfPeerId={selfPeerId}
       onBlankLock={handleBlankLock}
       onBlankUpdate={handleBlankUpdate}
+      chatMessages={chatMessages}
+      onSendChat={handleSendChat}
     />
   );
 }

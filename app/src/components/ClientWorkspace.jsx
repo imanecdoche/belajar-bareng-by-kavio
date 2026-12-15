@@ -12,8 +12,10 @@ import {
   MenuIcon,
   XIcon,
   DownloadIcon,
+  MessageSquareIcon,
 } from './icons';
 import BoardStage from './BoardStage';
+import ChatPanel from './ChatPanel';
 import { createEmptySlide } from '../lib/boardModel';
 import { formatDuration } from '../lib/soundEffects';
 import { exportBoardSlideToPng } from '../lib/boardExport';
@@ -53,12 +55,16 @@ export default function ClientWorkspace({
   selfPeerId = null,
   onBlankLock,
   onBlankUpdate,
+  chatMessages = [],
+  onSendChat,
 }) {
   const [zoomMode, setZoomMode] = useState('fit');
   const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
   const [isPortraitMobile, setIsPortraitMobile] = useState(() => isPortraitMobileViewport());
   const [now, setNow] = useState(() => Date.now());
   const [panelOpen, setPanelOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [pointMode, setPointMode] = useState(false);
   const [localPoint, setLocalPoint] = useState(null);
   const [activeBlank, setActiveBlank] = useState(null);
@@ -80,6 +86,18 @@ export default function ClientWorkspace({
   const currentSlide = slides[activeSlideIndex] || createEmptySlide(1);
   const boardTheme = snapshot.boardTheme || 'light';
   const showGrid = snapshot.showGrid !== false;
+  const unreadChatCount = chatOpen
+    ? 0
+    : Math.max(
+        0,
+        chatMessages.filter((m, idx) => idx >= lastReadChatCount && m.peerId !== selfPeerId).length
+      );
+
+  useEffect(() => {
+    if (chatOpen) {
+      setLastReadChatCount(chatMessages.length);
+    }
+  }, [chatOpen, chatMessages.length]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -545,7 +563,35 @@ export default function ClientWorkspace({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            setPanelOpen((v) => !v);
+            setChatOpen((v) => {
+              const next = !v;
+              if (next) setPanelOpen(false);
+              return next;
+            });
+          }}
+          title="Chat Kelas"
+          aria-label="Chat Kelas"
+          className={`relative w-11 h-11 rounded-full shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center transition cursor-pointer ${
+            chatOpen
+              ? 'bg-[var(--bb-primary)] text-white'
+              : 'bg-white text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)]'
+          }`}
+        >
+          <MessageSquareIcon size={18} />
+          {unreadChatCount > 0 && (
+            <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#FF2D2D] ring-2 ring-white" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPanelOpen((v) => {
+              const next = !v;
+              if (next) setChatOpen(false);
+              return next;
+            });
           }}
           aria-label={panelOpen ? 'Tutup Panel' : 'Buka Panel'}
           className="w-11 h-11 rounded-full bg-white shadow-[0_8px_24px_rgba(18,24,36,0.16)] flex items-center justify-center text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)] cursor-pointer transition"
@@ -553,6 +599,18 @@ export default function ClientWorkspace({
           {panelOpen ? <XIcon size={18} /> : <MenuIcon size={18} />}
         </button>
       </div>
+
+      {/* Floating Chat Panel */}
+      {chatOpen && (
+        <ChatPanel
+          messages={chatMessages}
+          selfPeerId={selfPeerId}
+          isTeacher={false}
+          onSendMessage={onSendChat}
+          onClose={() => setChatOpen(false)}
+          className="absolute bottom-4 right-[68px] z-30"
+        />
+      )}
 
       {/* Floating Panel (opened via Hamburger button) */}
       {panelOpen && (

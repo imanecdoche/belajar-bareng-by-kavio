@@ -169,6 +169,7 @@ wss.on('connection', (ws) => {
           peers: new Map(),
           snapshot: msg.initialSnapshot || null,
           blankStates: {},
+          messages: [],
           startedAt: Date.now(),
           allStudentsMuted: false,
           emptyTimer: null,
@@ -204,6 +205,7 @@ wss.on('connection', (ws) => {
         allStudentsMuted: Boolean(room.allStudentsMuted),
         snapshot: room.snapshot,
         blankStates: room.blankStates || {},
+        messages: room.messages || [],
         peers: getRoomRoster(room),
       });
       broadcastRoster(room);
@@ -246,6 +248,7 @@ wss.on('connection', (ws) => {
         allStudentsMuted: Boolean(room.allStudentsMuted),
         snapshot: room.snapshot,
         blankStates: room.blankStates || {},
+        messages: room.messages || [],
         peers: getRoomRoster(room),
       });
 
@@ -370,6 +373,26 @@ wss.on('connection', (ws) => {
     if (msg.type === 'magnifier:move') {
       if (peer.role !== 'server') return;
       broadcastRoom(room, { type: 'magnifier:move', state: msg.state || null }, peer.peerId);
+      return;
+    }
+
+    if (msg.type === 'chat:send') {
+      const text = String(msg.text || '').trim().slice(0, 1000);
+      if (!text) return;
+      if (!Array.isArray(room.messages)) room.messages = [];
+      const message = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        peerId: peer.peerId,
+        name: peer.name || (peer.role === 'server' ? 'Guru' : 'Siswa'),
+        role: peer.role,
+        text,
+        ts: Date.now(),
+      };
+      room.messages.push(message);
+      if (room.messages.length > 200) {
+        room.messages = room.messages.slice(-200);
+      }
+      broadcastRoom(room, { type: 'chat:message', message });
       return;
     }
 

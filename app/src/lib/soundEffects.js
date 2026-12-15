@@ -75,6 +75,13 @@ export function playRetrySound() {
   ]);
 }
 
+export function playChatSound() {
+  playToneSequence([
+    { freq: 698.46, start: 0, duration: 0.08, volume: 0.08 }, // F5 soft pop
+    { freq: 880.0, start: 0.06, duration: 0.1, volume: 0.06 }, // A5
+  ]);
+}
+
 export function formatDuration(startedAt, now = Date.now()) {
   if (!startedAt) return '00:00';
   const totalSec = Math.max(0, Math.floor((now - startedAt) / 1000));

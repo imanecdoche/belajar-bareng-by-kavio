@@ -41,9 +41,11 @@ import {
   LineIcon,
   ChevronDownIcon,
   SlidersIcon,
+  MessageSquareIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
+import ChatPanel from './ChatPanel';
 import {
   GRAMMAR_ROLES,
   BOARD_WIDTH,
@@ -121,6 +123,8 @@ export default function ServerWorkspace({
   blankStates = {},
   selfPeerId = null,
   onBlankFeedback,
+  chatMessages = [],
+  onSendChat,
 }) {
   const [tool, setTool] = useState('select');
   const [lastShapeTool, setLastShapeTool] = useState('rect');
@@ -133,6 +137,8 @@ export default function ServerWorkspace({
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [showStudentsPanel, setShowStudentsPanel] = useState(false);
   const [isEditingItem, setIsEditingItem] = useState(false);
   const [textStyle, setTextStyle] = useState({
@@ -511,6 +517,45 @@ export default function ServerWorkspace({
       }
     },
     [activeSlideIndex, setSnapshot, realtime]
+  );
+
+  const unreadChatCount = chatOpen
+    ? 0
+    : Math.max(
+        0,
+        chatMessages.filter((m, idx) => idx >= lastReadChatCount && m.peerId !== selfPeerId).length
+      );
+
+  useEffect(() => {
+    if (chatOpen) {
+      setLastReadChatCount(chatMessages.length);
+    }
+  }, [chatOpen, chatMessages.length]);
+
+  const handlePinChatToBoard = useCallback(
+    (text) => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      const newText = {
+        id: makeItemId('text'),
+        type: 'text',
+        role: 'neutral',
+        x: 240,
+        y: 220 + ((currentSlide.items.length % 5) * 48),
+        fontSize: textStyle.fontSize || 36,
+        fontFamily: textStyle.fontFamily || 'sans',
+        fontWeight: textStyle.fontWeight || 600,
+        textAlign: textStyle.textAlign || 'left',
+        resizeMode: 'auto-height',
+        boxWidth: 680,
+        color: '',
+        text: clean,
+        html: '',
+      };
+      handleCommitItems([...currentSlide.items, newText]);
+      setSelectedIds([newText.id]);
+    },
+    [currentSlide.items, textStyle, handleCommitItems]
   );
 
   const handleLaserMove = useCallback(
@@ -1015,6 +1060,30 @@ export default function ServerWorkspace({
           >
             <UsersIcon size={18} active={showStudentsPanel} />
             <span>{studentPeers.length}</span>
+          </button>
+
+          {/* Chat Toggle (icon-only, clean header) */}
+          <button
+            type="button"
+            onClick={() => {
+              setChatOpen((v) => {
+                const next = !v;
+                if (next) setShowStudentsPanel(false);
+                return next;
+              });
+            }}
+            title="Chat Kelas"
+            aria-label="Chat Kelas"
+            className={`relative w-9 h-9 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+              chatOpen
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <MessageSquareIcon size={18} />
+            {unreadChatCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+            )}
           </button>
 
           {/* Mic Toggle (icon-only, no label, no container) */}
@@ -1615,6 +1684,19 @@ export default function ServerWorkspace({
             </div>
           ))}
         </div>
+      )}
+
+      {/* Floating Chat Panel */}
+      {chatOpen && (
+        <ChatPanel
+          messages={chatMessages}
+          selfPeerId={selfPeerId}
+          isTeacher={true}
+          onSendMessage={onSendChat}
+          onPinToBoard={handlePinChatToBoard}
+          onClose={() => setChatOpen(false)}
+          className="fixed top-16 right-4 z-40"
+        />
       )}
 
       {/* Floating Student Management Panel */}
