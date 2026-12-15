@@ -1903,8 +1903,14 @@ export default function ServerWorkspace({
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
-              className="fixed top-2.5 right-14 z-40 w-[220px] bg-white rounded-2xl p-2 shadow-[0_14px_40px_rgba(18,24,36,0.20)] space-y-1"
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+              className="fixed top-2.5 right-14 z-40 w-[224px] max-h-[calc(100dvh-20px)] bg-white rounded-2xl p-2 shadow-[0_14px_40px_rgba(18,24,36,0.20)] flex flex-col overflow-hidden"
             >
+              <div
+                className="overflow-y-auto overscroll-contain space-y-1 flex-1 min-h-0"
+                style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+              >
               <button
                 type="button"
                 onClick={() => {
@@ -2039,18 +2045,20 @@ export default function ServerWorkspace({
                 {isFullscreen ? <MinimizeIcon size={15} /> : <MaximizeIcon size={15} />}
                 <span>{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}</span>
               </button>
-              <div className="h-px bg-black/5 my-1" />
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setShowEndConfirm(true);
-                }}
-                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#EF4444] hover:bg-red-50 cursor-pointer"
-              >
-                <LogOutIcon size={15} />
-                <span>Akhiri Kelas</span>
-              </button>
+              </div>
+              <div className="shrink-0 pt-1.5 mt-1 border-t border-black/5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowEndConfirm(true);
+                  }}
+                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#EF4444] hover:bg-red-50 cursor-pointer"
+                >
+                  <LogOutIcon size={15} />
+                  <span>Akhiri Kelas</span>
+                </button>
+              </div>
             </div>
           )}
         </>
