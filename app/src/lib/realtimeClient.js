@@ -77,6 +77,20 @@ async function resolveWsUrlAsync() {
   return resolveWsUrl();
 }
 
+export async function resolveApiBaseUrl() {
+  if (typeof window !== 'undefined') {
+    const isLocalDev =
+      window.location.hostname === 'localhost' &&
+      window.location.protocol === 'http:' &&
+      window.location.port !== '';
+    if (isLocalDev) return '';
+  }
+  const wsUrl = await resolveWsUrlAsync();
+  if (wsUrl.startsWith('wss://')) return `https://${wsUrl.slice(6)}`.replace(/\/$/, '');
+  if (wsUrl.startsWith('ws://')) return `http://${wsUrl.slice(5)}`.replace(/\/$/, '');
+  return '';
+}
+
 export class RealtimeClient {
   constructor() {
     this.ws = null;

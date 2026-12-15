@@ -2,6 +2,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import LandingScreen from './components/LandingScreen';
 import ServerWorkspace from './components/ServerWorkspace';
 import ClientWorkspace from './components/ClientWorkspace';
+import AdminDashboard from './components/AdminDashboard';
+import {
+  getStoredToken,
+  getStoredUser,
+  clearAuthSession,
+  fetchCurrentUser,
+} from './lib/authClient';
 import { createInitialSnapshot } from './lib/boardModel';
 import { RealtimeClient } from './lib/realtimeClient';
 import { VoiceAudioManager } from './lib/voiceAudio';
@@ -27,6 +34,9 @@ function parseAppRoute() {
   if (rawPath === '/bbclient' || rawPath.startsWith('/bbclient/')) {
     return { mode: 'client', room };
   }
+  if (rawPath === '/admin' || rawPath.startsWith('/admin/')) {
+    return { mode: 'admin', room: '' };
+  }
   if (rawPath === '/' && room) {
     window.history.replaceState({}, '', `/bbclient?room=${encodeURIComponent(room)}`);
     return { mode: 'client', room };
@@ -37,6 +47,7 @@ function parseAppRoute() {
 export default function App() {
   const [route, setRoute] = useState(() => parseAppRoute());
   const [uiTheme] = useState('light');
+  const [authUser, setAuthUser] = useState(() => getStoredUser());
   const [session, setSession] = useState(null); // { role: 'server' | 'client', roomCode, name, startedAt }
   const [connecting, setConnecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -94,6 +105,27 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', uiTheme);
   }, [uiTheme]);
+
+  useEffect(() => {
+    fetchCurrentUser().then((u) => {
+      if (u) setAuthUser(u);
+      else if (getStoredUser()) setAuthUser(null);
+    });
+  }, []);
+
+  const handleAuthChange = useCallback((user, errMsg) => {
+    if (errMsg) {
+      setErrorMessage(errMsg);
+      return;
+    }
+    setErrorMessage('');
+    setAuthUser(user || null);
+  }, []);
+
+  const handleLogoutAuth = useCallback(() => {
+    clearAuthSession();
+    setAuthUser(null);
+  }, []);
 
   useEffect(() => {
     if (!session) {
@@ -506,6 +538,7 @@ export default function App() {
       type: 'room:create',
       name,
       roomCode: roomCode || '',
+      authToken: getStoredToken(),
       settings: settings || {},
       allStudentsMuted: Boolean(initMuted),
       initialSnapshot: initialSnap,
@@ -710,6 +743,17 @@ export default function App() {
     realtimeRef.current?.send({ type: 'recording:state', recording: Boolean(recording) });
   }, []);
 
+  if (!session && route.mode === 'admin') {
+    return (
+      <AdminDashboard
+        authUser={authUser}
+        onAuthChange={handleAuthChange}
+        onLogout={handleLogoutAuth}
+        onNavigate={navigateTo}
+      />
+    );
+  }
+
   if (!session) {
     return (
       <LandingScreen
@@ -718,6 +762,9 @@ export default function App() {
         onNavigate={navigateTo}
         onStartServer={handleStartServer}
         onJoinClient={handleJoinClient}
+        authUser={authUser}
+        onAuthChange={handleAuthChange}
+        onLogout={handleLogoutAuth}
         errorMessage={errorMessage}
         roomNotFoundModal={roomNotFoundModal}
         onDismissRoomNotFound={() => setRoomNotFoundModal(null)}

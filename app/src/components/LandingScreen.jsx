@@ -9,6 +9,7 @@ import {
 } from './icons';
 import RoomSettingsForm from './RoomSettingsForm';
 import PinSixInput from './PinSixInput';
+import GoogleSignInButton from './GoogleSignInButton';
 
 const DEFAULT_PRECLASS_SETTINGS = {
   pinEnabled: false,
@@ -26,6 +27,9 @@ export default function LandingScreen({
   onNavigate,
   onStartServer,
   onJoinClient,
+  authUser = null,
+  onAuthChange,
+  onLogout,
   errorMessage = '',
   roomNotFoundModal = null,
   onDismissRoomNotFound,
@@ -89,9 +93,9 @@ export default function LandingScreen({
   };
 
   useEffect(() => {
-    setName(mode === 'server' ? 'Kak Fatih' : '');
+    setName(mode === 'server' ? (authUser?.name || 'Kak Fatih') : '');
     setRoomCode(initialRoomCode || '');
-  }, [mode, initialRoomCode]);
+  }, [mode, initialRoomCode, authUser?.name]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -188,8 +192,90 @@ export default function LandingScreen({
               />
             </button>
           </div>
+        ) : mode === 'server' && !authUser ? (
+          <div className="space-y-4">
+            {errorMessage && (
+              <div className="rounded-xl px-4 py-3 text-[12.5px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)]">
+                {errorMessage}
+              </div>
+            )}
+            <div className="bg-white rounded-3xl p-5 shadow-[0_10px_30px_rgba(18,24,36,0.06)] space-y-4 text-center">
+              <div className="space-y-1">
+                <h2 className="text-[16px] font-bold text-[#121824]">Masuk Akun Pengajar</h2>
+                <p className="text-[12.5px] text-[#64748B]">
+                  Login dengan Google untuk memvalidasi paket &amp; membuka kelas
+                </p>
+              </div>
+              <GoogleSignInButton
+                onSuccess={onAuthChange}
+                onError={(msg) => onAuthChange?.(null, msg)}
+              />
+            </div>
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/')}
+                className="text-[12.5px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer"
+              >
+                ← Kembali ke Beranda
+              </button>
+            </div>
+          </div>
         ) : (
           <>
+            {mode === 'server' && authUser && (
+              <div className="bg-white rounded-2xl p-3 shadow-[0_4px_16px_rgba(18,24,36,0.05)] flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {authUser.picture ? (
+                    <img
+                      src={authUser.picture}
+                      alt={authUser.name}
+                      className="w-9 h-9 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center font-bold text-[13px] shrink-0">
+                      {(authUser.name || authUser.email)[0]?.toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-[12.5px] font-bold text-[#121824] truncate">
+                        {authUser.name}
+                      </p>
+                      <span
+                        className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${
+                          authUser.plan === 'pro'
+                            ? 'bg-[#EEF4FF] text-[#0052FF]'
+                            : 'bg-[#F1F5F9] text-[#475569]'
+                        }`}
+                      >
+                        {authUser.plan === 'pro' ? 'PRO' : 'FREE'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#64748B] truncate">{authUser.email}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {authUser.role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate?.('/admin')}
+                      className="h-7 px-2 rounded-lg bg-[#EEF4FF] text-[#0052FF] text-[11px] font-bold cursor-pointer"
+                    >
+                      Admin
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="h-7 px-2 rounded-lg bg-[#F3F5F8] text-[#526075] hover:text-[#121824] text-[11px] font-semibold cursor-pointer"
+                  >
+                    Keluar
+                  </button>
+                </div>
+              </div>
+            )}
+
             {errorMessage && (
               <div className="rounded-xl px-4 py-3 text-[12.5px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)]">
                 {errorMessage}

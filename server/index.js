@@ -1,6 +1,16 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import {
+  verifyGoogleIdToken,
+  signSessionToken,
+  verifySessionToken,
+  upsertSignedInUser,
+  getUserByEmail,
+  getEffectivePlan,
+  listAllUsers,
+  adminUpdateUser,
+} from './authStore.js';
 
 const PORT = Number(process.env.PORT || 4080);
 
@@ -287,18 +297,172 @@ function leaveCurrentRoom(peer) {
   peer.roomCode = null;
 }
 
-const server = http.createServer((req, res) => {
-  if (req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        ok: true,
-        rooms: rooms.size,
-        uptimeSec: Math.round(process.uptime()),
-      })
-    );
+function readRequestJson(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 1024 * 1024) {
+        reject(new Error('Payload terlalu besar.'));
+      }
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('JSON tidak valid.'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendHttpJson(res, status, payload) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function getBearerUser(req) {
+  const authHeader = String(req.headers?.authorization || '');
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const claims = verifySessionToken(token);
+  if (!claims?.email) return null;
+  return getUserByEmail(claims.email);
+}
+
+const server = http.createServer(async (req, res) => {
+  const urlPath = (req.url || '/').split('?')[0];
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    });
+    res.end();
     return;
   }
+
+  if (urlPath === '/health') {
+    sendHttpJson(res, 200, {
+      ok: true,
+      rooms: rooms.size,
+      uptimeSec: Math.round(process.uptime()),
+    });
+    return;
+  }
+
+  if (urlPath === '/api/auth/google' && req.method === 'POST') {
+    try {
+      const body = await readRequestJson(req);
+      const profile = await verifyGoogleIdToken(body.credential);
+      const user = upsertSignedInUser(profile);
+      if (user.status === 'suspended') {
+        sendHttpJson(res, 403, { error: 'Akun Anda sedang dinonaktifkan oleh admin.' });
+        return;
+      }
+      const token = signSessionToken({ email: user.email, role: user.role });
+      sendHttpJson(res, 200, { token, user });
+    } catch (err) {
+      sendHttpJson(res, 401, { error: err?.message || 'Autentikasi Google gagal.' });
+    }
+    return;
+  }
+
+  if (urlPath === '/api/auth/dev' && req.method === 'POST') {
+    const hasGoogleClient = Boolean(process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID);
+    if (hasGoogleClient && process.env.ALLOW_DEV_LOGIN !== 'true') {
+      sendHttpJson(res, 403, { error: 'Mode login lokal dinonaktifkan.' });
+      return;
+    }
+    try {
+      const body = await readRequestJson(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        sendHttpJson(res, 400, { error: 'Masukkan email yang valid.' });
+        return;
+      }
+      const user = upsertSignedInUser({
+        email,
+        name: String(body.name || email.split('@')[0]).trim(),
+        picture: '',
+      });
+      if (user.status === 'suspended') {
+        sendHttpJson(res, 403, { error: 'Akun Anda sedang dinonaktifkan oleh admin.' });
+        return;
+      }
+      const token = signSessionToken({ email: user.email, role: user.role });
+      sendHttpJson(res, 200, { token, user });
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal masuk.' });
+    }
+    return;
+  }
+
+  if (urlPath === '/api/auth/me' && req.method === 'GET') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Sesi tidak valid atau sudah berakhir.' });
+      return;
+    }
+    sendHttpJson(res, 200, { user });
+    return;
+  }
+
+  if (urlPath === '/api/admin/overview' && req.method === 'GET') {
+    const admin = getBearerUser(req);
+    if (!admin || admin.role !== 'admin') {
+      sendHttpJson(res, 403, { error: 'Akses khusus admin.' });
+      return;
+    }
+    const users = listAllUsers();
+    let totalStudents = 0;
+    for (const r of rooms.values()) {
+      totalStudents += getStudentCount(r);
+    }
+    const stats = {
+      totalUsers: users.length,
+      proUsers: users.filter((u) => u.plan === 'pro' && u.status === 'active').length,
+      freeUsers: users.filter((u) => u.plan === 'free' && u.status === 'active').length,
+      suspendedUsers: users.filter((u) => u.status === 'suspended').length,
+      activeRooms: rooms.size,
+      totalStudents,
+    };
+    sendHttpJson(res, 200, { stats, users });
+    return;
+  }
+
+  if (urlPath === '/api/admin/user' && req.method === 'POST') {
+    const admin = getBearerUser(req);
+    if (!admin || admin.role !== 'admin') {
+      sendHttpJson(res, 403, { error: 'Akses khusus admin.' });
+      return;
+    }
+    try {
+      const body = await readRequestJson(req);
+      const updated = adminUpdateUser({
+        email: body.email,
+        name: body.name,
+        plan: body.plan,
+        status: body.status,
+        addDays: typeof body.addDays === 'number' ? body.addDays : undefined,
+        expiresAt: body.expiresAt,
+        role: body.role,
+        notes: body.notes,
+      });
+      sendHttpJson(res, 200, { user: updated });
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal memperbarui pengguna.' });
+    }
+    return;
+  }
+
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('Belajar Bareng by Kavio Academy Realtime Server');
 });
@@ -335,15 +499,46 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'room:create') {
       leaveCurrentRoom(peer);
+      let teacherUser = null;
+      if (msg.authToken) {
+        const claims = verifySessionToken(msg.authToken);
+        if (claims?.email) {
+          teacherUser = getUserByEmail(claims.email);
+        }
+      }
+      if (teacherUser?.status === 'suspended') {
+        sendJson(ws, {
+          type: 'room:error',
+          code: 'ACCOUNT_SUSPENDED',
+          message: 'Akun Anda sedang dinonaktifkan oleh admin.',
+        });
+        return;
+      }
+      const teacherPlan = teacherUser ? getEffectivePlan(teacherUser) : 'free';
+      const enforcePlanSettings = (s) => {
+        if (teacherPlan === 'pro') return s;
+        return {
+          ...s,
+          pinEnabled: false,
+          pin: '',
+          requireApproval: false,
+          chatDisabled: false,
+          maxParticipants:
+            s.maxParticipants > 0 ? Math.min(5, s.maxParticipants) : 5,
+        };
+      };
+
       const requestedCode = normalizeRoomCode(msg.roomCode);
       const code = requestedCode || generateRoomCode();
       let room = rooms.get(code);
-      const initialSettings = normalizeRoomSettings(msg.settings || {});
+      const initialSettings = enforcePlanSettings(normalizeRoomSettings(msg.settings || {}));
       const initialAllMuted = Boolean(msg.allStudentsMuted);
       if (!room) {
         room = {
           code,
           hostPeerId: peer.peerId,
+          hostEmail: teacherUser?.email || '',
+          hostPlan: teacherPlan,
           peers: new Map(),
           pendingRequests: new Map(),
           snapshot: msg.initialSnapshot || null,
@@ -378,9 +573,13 @@ wss.on('connection', (ws) => {
           room.noHostTimer = null;
         }
         room.hostPeerId = peer.peerId;
+        room.hostEmail = teacherUser?.email || room.hostEmail || '';
+        room.hostPlan = teacherPlan;
         if (!room.pendingRequests) room.pendingRequests = new Map();
         if (msg.settings) {
-          room.settings = normalizeRoomSettings(msg.settings, room.settings);
+          room.settings = enforcePlanSettings(normalizeRoomSettings(msg.settings, room.settings));
+        } else {
+          room.settings = enforcePlanSettings(room.settings || {});
         }
         if (typeof msg.allStudentsMuted === 'boolean') {
           room.allStudentsMuted = msg.allStudentsMuted;
@@ -407,6 +606,7 @@ wss.on('connection', (ws) => {
         role: 'server',
         startedAt: room.startedAt,
         allStudentsMuted: Boolean(room.allStudentsMuted),
+        hostPlan: room.hostPlan || 'free',
         settings: room.settings,
         pendingRequests: getPendingRequestsList(room),
         snapshot: room.snapshot,
@@ -638,7 +838,21 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'room:update_settings') {
       if (peer.role !== 'server') return;
-      room.settings = normalizeRoomSettings(msg.settings || {}, room.settings);
+      const nextSettings = normalizeRoomSettings(msg.settings || {}, room.settings);
+      room.settings =
+        room.hostPlan === 'pro'
+          ? nextSettings
+          : {
+              ...nextSettings,
+              pinEnabled: false,
+              pin: '',
+              requireApproval: false,
+              chatDisabled: false,
+              maxParticipants:
+                nextSettings.maxParticipants > 0
+                  ? Math.min(5, nextSettings.maxParticipants)
+                  : 5,
+            };
       if (typeof msg.allStudentsMuted === 'boolean') {
         room.allStudentsMuted = msg.allStudentsMuted;
         if (room.allStudentsMuted) {
