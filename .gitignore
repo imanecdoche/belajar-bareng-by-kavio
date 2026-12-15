@@ -10,3 +10,5 @@ dist/
 .env*
 
 server/data/
+server/bin/
+server/logs/
