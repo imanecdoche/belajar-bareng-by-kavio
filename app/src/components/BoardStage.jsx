@@ -152,14 +152,34 @@ export default function BoardStage({
     return () => ro.disconnect();
   }, [zoomMode]);
 
-  // Maintain short fading trail for laser pointer
+  // Maintain smooth time-decaying trail for laser pointer
   useEffect(() => {
-    if (!laserPoint) {
-      const t = setTimeout(() => setLaserTrail([]), 280);
-      return () => clearTimeout(t);
-    }
-    setLaserTrail((prev) => [...prev.slice(-10), { ...laserPoint, ts: Date.now() }]);
+    if (!laserPoint) return;
+    const now = Date.now();
+    setLaserTrail((prev) => {
+      const fresh = prev.filter((p) => now - p.ts < 420);
+      const last = fresh[fresh.length - 1];
+      if (last && Math.hypot(last.x - laserPoint.x, last.y - laserPoint.y) < 1.5) {
+        return fresh;
+      }
+      return [...fresh.slice(-36), { x: laserPoint.x, y: laserPoint.y, ts: now }];
+    });
   }, [laserPoint]);
+
+  useEffect(() => {
+    if (laserTrail.length === 0) return;
+    let rafId = 0;
+    const tick = () => {
+      const now = Date.now();
+      setLaserTrail((prev) => {
+        const next = prev.filter((p) => now - p.ts < 420);
+        return next.length === prev.length ? prev : next;
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [laserTrail.length > 0]);
 
   // Reset recolor popover when selection changes
   useEffect(() => {
@@ -2805,26 +2825,39 @@ export default function BoardStage({
             );
           })()}
 
-        {/* Layer 4: Live Teacher Laser Pointer + Trail */}
-        {laserTrail.map((pt, idx) => {
-          const opacity = ((idx + 1) / laserTrail.length) * 0.45;
-          const size = 10 + idx * 1.4;
-          return (
-            <div
-              key={`${pt.ts}-${idx}`}
-              style={{
-                left: `${pt.x}px`,
-                top: `${pt.y}px`,
-                width: `${size}px`,
-                height: `${size}px`,
-                opacity,
-                transform: 'translate(-50%, -50%)',
-                backgroundColor: '#00D2FF',
-              }}
-              className="pointer-events-none absolute rounded-full blur-[2px]"
-            />
-          );
-        })}
+        {/* Layer 4: Live Teacher Laser Pointer + Smooth Red Tapered Trail */}
+        {laserTrail.length >= 2 && (
+          <svg
+            viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`}
+            className="pointer-events-none absolute inset-0 w-full h-full z-30"
+            style={{ filter: 'drop-shadow(0 0 6px rgba(255, 45, 45, 0.65))' }}
+          >
+            {laserTrail.slice(1).map((pt, idx) => {
+              const prev = laserTrail[idx];
+              const next = laserTrail[idx + 2];
+              const startX = idx === 0 ? prev.x : (laserTrail[idx - 1].x + prev.x) / 2;
+              const startY = idx === 0 ? prev.y : (laserTrail[idx - 1].y + prev.y) / 2;
+              const endX = next ? (prev.x + pt.x) / 2 : pt.x;
+              const endY = next ? (prev.y + pt.y) / 2 : pt.y;
+              const progress = (idx + 1) / Math.max(1, laserTrail.length - 1);
+              const strokeWidth = 2 + progress * 9;
+              const opacity = 0.08 + progress * 0.78;
+              const d = `M ${startX} ${startY} Q ${prev.x} ${prev.y} ${endX} ${endY}`;
+              return (
+                <path
+                  key={`${pt.ts}-${idx}`}
+                  d={d}
+                  fill="none"
+                  stroke="#FF2D2D"
+                  strokeWidth={strokeWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeOpacity={opacity}
+                />
+              );
+            })}
+          </svg>
+        )}
 
         {laserPoint && (
           <div
@@ -2835,8 +2868,8 @@ export default function BoardStage({
             }}
             className="pointer-events-none absolute z-30"
           >
-            <div className="w-7 h-7 rounded-full bg-[#00D2FF]/30 flex items-center justify-center">
-              <div className="w-3.5 h-3.5 rounded-full bg-[#00D2FF] shadow-[0_0_20px_#00D2FF]" />
+            <div className="w-7 h-7 rounded-full bg-[#FF2D2D]/25 flex items-center justify-center">
+              <div className="w-3.5 h-3.5 rounded-full bg-[#FF2D2D] shadow-[0_0_18px_#FF2D2D]" />
             </div>
           </div>
         )}
