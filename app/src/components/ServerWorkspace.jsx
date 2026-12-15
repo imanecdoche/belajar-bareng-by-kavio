@@ -159,6 +159,8 @@ export default function ServerWorkspace({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileInfoExpanded, setMobileInfoExpanded] = useState(false);
+  const [zenLaserMode, setZenLaserMode] = useState(false);
+  const prevToolBeforeZenRef = useRef('select');
   const mobileInfoTimerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(() => isMobileViewport());
   const [isPortraitMobile, setIsPortraitMobile] = useState(() => isPortraitMobileViewport());
@@ -707,6 +709,35 @@ export default function ServerWorkspace({
     }, 5000);
   }, []);
 
+  const handleToggleZenLaserMode = useCallback(() => {
+    setZenLaserMode((prev) => {
+      if (!prev) {
+        prevToolBeforeZenRef.current = tool === 'laser' ? 'select' : tool;
+        closeAllOverlays();
+        setSelectedIds([]);
+        setTool('laser');
+        return true;
+      }
+      setTool(prevToolBeforeZenRef.current || 'select');
+      handleLaserMove(null);
+      return false;
+    });
+  }, [tool, closeAllOverlays, handleLaserMove]);
+
+  const hideChrome = isCanvasInteracting || zenLaserMode;
+
+  useEffect(() => {
+    const onEscZen = (e) => {
+      if (e.key === 'Escape' && zenLaserMode) {
+        setZenLaserMode(false);
+        setTool(prevToolBeforeZenRef.current || 'select');
+        handleLaserMove(null);
+      }
+    };
+    window.addEventListener('keydown', onEscZen);
+    return () => window.removeEventListener('keydown', onEscZen);
+  }, [zenLaserMode, handleLaserMove]);
+
   useEffect(() => {
     return () => {
       if (mobileInfoTimerRef.current) clearTimeout(mobileInfoTimerRef.current);
@@ -1119,11 +1150,13 @@ export default function ServerWorkspace({
         isMobile ? 'relative' : ''
       }`}
     >
-      {/* Desktop Top Bar (hidden on Mobile Landscape Teacher Mode) */}
+      {/* Desktop Top Bar (hidden on Mobile Landscape Teacher Mode, slides out in Zen Laser mode) */}
       {!isMobile && (
       <header
         onPointerDown={(e) => e.stopPropagation()}
-        className="h-14 px-3 sm:px-5 bg-white border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0 z-20"
+        className={`h-14 px-3 sm:px-5 bg-white border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0 z-20 transition-all duration-200 ease-out ${
+          zenLaserMode ? '-translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+        }`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <img src="/logomark.svg" alt="Belajar Bareng" className="w-9 h-9 object-contain shrink-0" />
@@ -1348,77 +1381,115 @@ export default function ServerWorkspace({
         <>
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className={`fixed top-2.5 left-2.5 z-30 flex items-center bg-white/95 backdrop-blur-md rounded-2xl h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-all ${
-              mobileInfoExpanded ? 'gap-1.5 px-2.5' : 'w-10 justify-center px-0'
-            } ${
-              isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
+            className={`fixed top-2.5 left-2.5 z-30 flex items-center gap-2 transition-all duration-200 ease-out ${
+              hideChrome ? '-translate-y-20 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
             }`}
           >
-            <button
-              type="button"
-              onClick={() => {
-                if (mobileInfoExpanded) {
-                  setMobileInfoExpanded(false);
-                } else {
-                  bumpMobileInfoExpand();
-                }
-              }}
-              aria-label="Info Kelas"
-              className="relative w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
+            {/* Auto-Collapsing Class Info Pill */}
+            <div
+              className={`flex items-center bg-white/95 backdrop-blur-md rounded-2xl h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-all ${
+                mobileInfoExpanded ? 'gap-1.5 px-2.5' : 'w-10 justify-center px-0'
+              }`}
             >
-              <img src="/logomark.svg" alt="Belajar Bareng" className="w-6 h-6 object-contain" />
-              {!mobileInfoExpanded && pendingRequests.length > 0 && (
-                <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+              <button
+                type="button"
+                onClick={() => {
+                  if (mobileInfoExpanded) {
+                    setMobileInfoExpanded(false);
+                  } else {
+                    bumpMobileInfoExpand();
+                  }
+                }}
+                aria-label="Info Kelas"
+                className="relative w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <img src="/logomark.svg" alt="Belajar Bareng" className="w-6 h-6 object-contain" />
+                {!mobileInfoExpanded && pendingRequests.length > 0 && (
+                  <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+                )}
+              </button>
+              {mobileInfoExpanded && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCopyInviteLink('code');
+                      bumpMobileInfoExpand();
+                    }}
+                    className="font-mono text-[12px] font-bold tracking-wider text-[#121824] px-1 cursor-pointer whitespace-nowrap"
+                    title="Salin Kode Kelas"
+                  >
+                    {copiedMode === 'code' ? 'Disalin' : roomCode}
+                  </button>
+                  <span className="w-px h-4 bg-black/10" />
+                  <span className="font-mono text-[11px] font-semibold text-[#526075] tabular-nums whitespace-nowrap">
+                    {formatDuration(startedAt, now)}
+                  </span>
+                  <span className="w-px h-4 bg-black/10" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      bumpMobileInfoExpand();
+                      setShowStudentsPanel((v) => {
+                        const next = !v;
+                        if (next) {
+                          setChatOpen(false);
+                          setSettingsOpen(false);
+                          setMobileMenuOpen(false);
+                        }
+                        return next;
+                      });
+                    }}
+                    className="relative h-8 px-1.5 rounded-lg inline-flex items-center gap-1 text-[12px] font-bold text-[#121824] cursor-pointer"
+                  >
+                    <UsersIcon size={15} active={showStudentsPanel} />
+                    <span>{studentPeers.length}</span>
+                    {pendingRequests.length > 0 && (
+                      <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+                    )}
+                  </button>
+                </>
               )}
-            </button>
-            {mobileInfoExpanded && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleCopyInviteLink('code');
-                    bumpMobileInfoExpand();
-                  }}
-                  className="font-mono text-[12px] font-bold tracking-wider text-[#121824] px-1 cursor-pointer whitespace-nowrap"
-                  title="Salin Kode Kelas"
-                >
-                  {copiedMode === 'code' ? 'Disalin' : roomCode}
-                </button>
-                <span className="w-px h-4 bg-black/10" />
-                <span className="font-mono text-[11px] font-semibold text-[#526075] tabular-nums whitespace-nowrap">
-                  {formatDuration(startedAt, now)}
-                </span>
-                <span className="w-px h-4 bg-black/10" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    bumpMobileInfoExpand();
-                    setShowStudentsPanel((v) => {
-                      const next = !v;
-                      if (next) {
-                        setChatOpen(false);
-                        setSettingsOpen(false);
-                        setMobileMenuOpen(false);
-                      }
-                      return next;
-                    });
-                  }}
-                  className="relative h-8 px-1.5 rounded-lg inline-flex items-center gap-1 text-[12px] font-bold text-[#121824] cursor-pointer"
-                >
-                  <UsersIcon size={15} active={showStudentsPanel} />
-                  <span>{studentPeers.length}</span>
-                  {pendingRequests.length > 0 && (
-                    <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
-                  )}
-                </button>
-              </>
-            )}
+            </div>
+
+            {/* Compact Slide Switcher right beside Class Info Pill */}
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl h-10 px-1.5 flex items-center gap-0.5 shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
+              <button
+                type="button"
+                disabled={activeSlideIndex === 0}
+                onClick={() => handleSwitchSlide(activeSlideIndex - 1)}
+                className="w-7 h-7 rounded-xl flex items-center justify-center hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronLeftIcon size={15} />
+              </button>
+              <span className="font-mono text-[12px] font-semibold px-1 tabular-nums whitespace-nowrap">
+                {activeSlideIndex + 1}/{slides.length}
+              </span>
+              <button
+                type="button"
+                disabled={activeSlideIndex >= slides.length - 1}
+                onClick={() => handleSwitchSlide(activeSlideIndex + 1)}
+                className="w-7 h-7 rounded-xl flex items-center justify-center hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronRightIcon size={15} />
+              </button>
+              <div className="w-px h-4 bg-black/10 mx-0.5" />
+              <button
+                type="button"
+                onClick={handleAddSlide}
+                title="Tambah Halaman Baru"
+                aria-label="Tambah Halaman Baru"
+                className="w-7 h-7 rounded-xl bg-[var(--bb-primary)] text-white inline-flex items-center justify-center cursor-pointer"
+              >
+                <PlusIcon size={15} />
+              </button>
+            </div>
           </div>
 
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className={`fixed top-2.5 right-2.5 z-30 flex flex-col items-center gap-1 bg-white/95 backdrop-blur-md rounded-2xl py-1.5 w-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
-              isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
+            className={`fixed top-2.5 right-2.5 z-30 flex flex-col items-center gap-1 bg-white/95 backdrop-blur-md rounded-2xl py-1.5 w-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-all duration-200 ease-out ${
+              hideChrome ? 'translate-x-20 opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
             }`}
           >
             <button
@@ -1613,14 +1684,14 @@ export default function ServerWorkspace({
           hideErrorsForStudent={hideErrorsForStudent}
           onInteractingChange={setIsCanvasInteracting}
           externalDomMapRef={boardDomMapRef}
+          onOutsideBoardDoubleTap={handleToggleZenLaserMode}
         />
 
-        {/* Slide Switcher (Top Left Floating — shifted below mobile top pill on HP) */}
+        {/* Slide Switcher (Desktop Top Left Floating; on mobile it sits beside Class Info Pill) */}
+        {!isMobile && (
         <div
-          className={`absolute bb-elevated rounded-2xl px-1.5 py-1 flex items-center gap-0.5 z-10 transition-opacity ${
-            isMobile
-              ? `top-14 left-2.5 ${isCanvasInteracting ? 'opacity-15 pointer-events-none' : 'opacity-100'}`
-              : 'top-5 left-5 px-2 py-1.5 gap-1'
+          className={`absolute top-5 left-5 bb-elevated rounded-2xl px-2 py-1.5 flex items-center gap-1 z-10 transition-all duration-200 ease-out ${
+            hideChrome ? '-translate-y-20 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
           }`}
         >
           <button
@@ -1653,13 +1724,20 @@ export default function ServerWorkspace({
             <PlusIcon size={16} />
           </button>
         </div>
+        )}
 
-        {/* Unified Figma-Style Properties Inspector (Contextual + Auto-Ghost + Flip + Collapse) */}
+        {/* Unified Figma-Style Properties Inspector (Contextual + Slide-Out Hide + Flip + Collapse) */}
         {showShapeInspector ? (
           <div
-            className={`absolute z-20 transition-opacity duration-150 ${
+            className={`absolute z-20 transition-all duration-200 ease-out ${
               inspectorSide === 'right' ? 'top-5 right-5' : 'top-[72px] left-5'
-            } ${isCanvasInteracting ? 'opacity-15 pointer-events-none' : 'opacity-100'}`}
+            } ${
+              hideChrome
+                ? inspectorSide === 'right'
+                  ? 'translate-x-[120%] opacity-0 pointer-events-none'
+                  : '-translate-x-[120%] opacity-0 pointer-events-none'
+                : 'translate-x-0 opacity-100'
+            }`}
           >
             {inspectorCollapsed ? (
               <button
@@ -1711,12 +1789,12 @@ export default function ServerWorkspace({
 
       {/* Bottom Floating Teaching Dock + Floating Contextual Typography Toolbar */}
       <footer
-        className={`flex justify-center shrink-0 z-20 transition-opacity ${
+        className={`flex justify-center shrink-0 z-20 transition-all duration-200 ease-out ${
           isMobile
-            ? `fixed bottom-2.5 left-0 right-0 px-2.5 pointer-events-none ${
-                isCanvasInteracting ? 'opacity-15' : 'opacity-100'
-              }`
+            ? 'fixed bottom-2.5 left-0 right-0 px-2.5 pointer-events-none'
             : 'relative px-3 pb-3 pt-1'
+        } ${
+          hideChrome ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
       >
         {(tool === 'text' || selectedItem?.type === 'text') && (

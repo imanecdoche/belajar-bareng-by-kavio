@@ -103,6 +103,7 @@ export default function BoardStage({
   hideErrorsForStudent = false,
   onInteractingChange,
   externalDomMapRef,
+  onOutsideBoardDoubleTap,
 }) {
   const containerRef = useRef(null);
   const stageRef = useRef(null);
@@ -394,10 +395,14 @@ export default function BoardStage({
 
   const handleTouchStart = (e) => {
     if (e.touches.length >= 2) {
-      // Cancel any accidental single-finger drag started just before the second finger touched
+      // Cancel any accidental single-finger drag or laser started just before the second finger touched
       if (dragRef.current) {
         if (dragRef.current.mode === 'student-point') {
           onStudentPoint?.(null);
+        }
+        if (dragRef.current.mode === 'laser') {
+          onLaserMove?.(null);
+          setLaserTrail([]);
         }
         dragRef.current = null;
         setDraftStroke(null);
@@ -408,6 +413,9 @@ export default function BoardStage({
           interactingRef.current = false;
           onInteractingChange?.(false);
         }
+      } else if (tool === 'laser') {
+        onLaserMove?.(null);
+        setLaserTrail([]);
       }
       const p1 = getLocalTouchPoint(e.touches[0]);
       const p2 = getLocalTouchPoint(e.touches[1]);
@@ -1673,9 +1681,25 @@ export default function BoardStage({
       ? 'cursor-default'
       : 'cursor-crosshair';
 
+  const lastOutsideTapRef = useRef(0);
+
+  const handleContainerPointerDown = (e) => {
+    if (readOnly || !onOutsideBoardDoubleTap) return;
+    if (e.target !== containerRef.current) return;
+    const now = Date.now();
+    if (now - lastOutsideTapRef.current < 340) {
+      lastOutsideTapRef.current = 0;
+      e.preventDefault();
+      onOutsideBoardDoubleTap();
+    } else {
+      lastOutsideTapRef.current = now;
+    }
+  };
+
   return (
     <div
       ref={containerRef}
+      onPointerDown={handleContainerPointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
