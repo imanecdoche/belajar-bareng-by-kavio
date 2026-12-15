@@ -13,6 +13,10 @@ import {
   DownloadIcon,
   UsersIcon,
   PenToolIcon,
+  XIcon,
+  MessageSquareIcon,
+  SendIcon,
+  ArrowUpRightIcon,
 } from './icons';
 
 const CAPABILITIES = [
@@ -55,6 +59,52 @@ const GRAMMAR_PHRASES = [
   { text: 'since 2027', role: 'Adverb of Time' },
 ];
 
+const MEET_ZOOM_PAIN = [
+  {
+    title: 'Teks buram & pecah saat sinyal turun',
+    desc: 'Share screen mengirim kompresi video sehingga tulisan kecil di papan sulit dibaca siswa di HP.',
+  },
+  {
+    title: 'Boros kuota & bikin HP cepat panas',
+    desc: 'Streaming kamera dan layar terus-menerus memakan ratusan MB per jam.',
+  },
+  {
+    title: 'Siswa hanya menonton pasif',
+    desc: 'Siswa tidak bisa langsung mengisi soal di papan atau menunjuk bagian kalimat secara presisi.',
+  },
+  {
+    title: 'Distraksi wajah & rasa canggung kamera',
+    desc: 'Perhatian terpecah antara kotak webcam dan materi, membuat siswa segan aktif.',
+  },
+  {
+    title: 'Tidak ada alat bantu mengajar khusus',
+    desc: 'Membutuhkan aplikasi pihak ketiga untuk bedah grammar, kaca pembesar tersinkronisasi, atau template materi.',
+  },
+];
+
+const BELAJAR_BARENG_ADVANTAGES = [
+  {
+    title: 'Tajam 100% di semua layar & sinyal',
+    desc: 'Papan 16:9 dikirim sebagai data vektor/objek real-time, tetap sejernih teks asli meski di-zoom di HP.',
+  },
+  {
+    title: 'Super hemat kuota & ringan di semua HP',
+    desc: 'Hanya mengirim data papan dan audio WebRTC jernih tanpa beban streaming video kamera.',
+  },
+  {
+    title: 'Interaksi langsung di atas papan',
+    desc: 'Siswa bisa menunjuk posisi persis di papan, mengisi soal ... langsung, dan menyimpan catatan PNG/PDF.',
+  },
+  {
+    title: 'Fokus penuh pada materi, tanpa kamera',
+    desc: 'Bebas distraksi visual dan bebas canggung; guru dan siswa fokus 100% ke papan dan suara.',
+  },
+  {
+    title: 'Alat ajar bawaan yang siap pakai',
+    desc: 'Dilengkapi bedah kalimat offline (Shift+U), Optical Magnifier (Hold Z), laser merah, quick poll, dan rekam sesi 16:9.',
+  },
+];
+
 export default function BrandLandingPage({ onNavigate }) {
   const [showGrammar, setShowGrammar] = useState(true);
   const [showAnswer, setShowAnswer] = useState(true);
@@ -79,7 +129,13 @@ export default function BrandLandingPage({ onNavigate }) {
             </span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-8 text-[14px] font-semibold text-[#526075]">
+          <nav className="hidden md:flex items-center gap-7 text-[14px] font-semibold text-[#526075]">
+            <a
+              href="#perbandingan"
+              className="hover:text-[#121824] transition whitespace-nowrap shrink-0"
+            >
+              Keunggulan
+            </a>
             <a
               href="#fitur"
               className="hover:text-[#121824] transition whitespace-nowrap shrink-0"
@@ -97,6 +153,12 @@ export default function BrandLandingPage({ onNavigate }) {
               className="hover:text-[#121824] transition whitespace-nowrap shrink-0"
             >
               Paket
+            </a>
+            <a
+              href="#kontak"
+              className="hover:text-[#121824] transition whitespace-nowrap shrink-0"
+            >
+              Hubungi Admin
             </a>
             <button
               type="button"
@@ -288,8 +350,81 @@ export default function BrandLandingPage({ onNavigate }) {
           </div>
         </section>
 
+        {/* Comparison Section: Belajar Bareng vs Google Meet & Zoom */}
+        <section id="perbandingan" className="bg-white py-20 sm:py-24">
+          <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
+            <div className="max-w-[680px] space-y-3">
+              <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
+                KENAPA BELAJAR BARENG
+              </p>
+              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                Bukan sekadar video call dengan share screen.
+              </h2>
+              <p className="text-[15.5px] leading-[1.6] text-[#526075]">
+                Google Meet dan Zoom Meeting dibuat untuk rapat kantor berbasis kamera. Belajar
+                Bareng dibangun khusus untuk mengajar secara real-time dengan papan tulis yang
+                tajam dan ringan.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-12">
+              {/* Conventional Video Call Card */}
+              <div className="bg-[#F4F7FA] rounded-[24px] p-8 sm:p-10 space-y-6">
+                <div>
+                  <h3 className="text-[20px] font-extrabold tracking-[-0.02em] text-[#121824]">
+                    Google Meet &amp; Zoom Meeting
+                  </h3>
+                  <p className="text-[13.5px] font-semibold text-[#526075] mt-1">
+                    Rapat video &amp; share screen konvensional
+                  </p>
+                </div>
+
+                <ul className="space-y-4">
+                  {MEET_ZOOM_PAIN.map((item) => (
+                    <li key={item.title} className="flex items-start gap-3">
+                      <span className="w-6 h-6 rounded-lg bg-white text-[#64748B] flex items-center justify-center shrink-0 mt-0.5">
+                        <XIcon size={14} />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="text-[14.5px] font-bold text-[#121824]">{item.title}</p>
+                        <p className="text-[13.5px] leading-[1.55] text-[#526075]">{item.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Belajar Bareng Card */}
+              <div className="bg-[#121824] text-white rounded-[24px] p-8 sm:p-10 space-y-6">
+                <div>
+                  <h3 className="text-[20px] font-extrabold tracking-[-0.02em] text-white">
+                    Belajar Bareng by Kavio Academy
+                  </h3>
+                  <p className="text-[13.5px] font-semibold text-[#94A3B8] mt-1">
+                    Papan tulis interaktif real-time + audio fokus
+                  </p>
+                </div>
+
+                <ul className="space-y-4">
+                  {BELAJAR_BARENG_ADVANTAGES.map((item) => (
+                    <li key={item.title} className="flex items-start gap-3">
+                      <span className="w-6 h-6 rounded-lg bg-[#1E293B] text-[#00D2FF] flex items-center justify-center shrink-0 mt-0.5">
+                        <CheckIcon size={14} />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="text-[14.5px] font-bold text-white">{item.title}</p>
+                        <p className="text-[13.5px] leading-[1.55] text-[#CBD5E1]">{item.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Core Capabilities Section */}
-        <section id="fitur" className="bg-white py-20 sm:py-24">
+        <section id="fitur" className="bg-[#F4F7FA] py-20 sm:py-24">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
             <div className="max-w-[640px] space-y-3">
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
@@ -306,9 +441,9 @@ export default function BrandLandingPage({ onNavigate }) {
                 return (
                   <div
                     key={item.title}
-                    className="bg-[#F4F7FA] rounded-[20px] p-7 space-y-4"
+                    className="bg-white rounded-[20px] p-7 space-y-4"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center shrink-0">
                       <IconComponent size={20} />
                     </div>
                     <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#121824]">
@@ -325,7 +460,7 @@ export default function BrandLandingPage({ onNavigate }) {
         </section>
 
         {/* Dual-Mode Workflow Section */}
-        <section id="mode" className="bg-[#F4F7FA] py-20 sm:py-24">
+        <section id="mode" className="bg-white py-20 sm:py-24">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
             <div className="max-w-[640px] space-y-3">
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
@@ -338,10 +473,10 @@ export default function BrandLandingPage({ onNavigate }) {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-12">
               {/* Server Card */}
-              <div className="bg-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-8">
+              <div className="bg-[#F4F7FA] rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-8">
                 <div className="space-y-6">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-2xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
                       <MonitorIcon size={22} />
                     </div>
                     <div>
@@ -439,7 +574,7 @@ export default function BrandLandingPage({ onNavigate }) {
         </section>
 
         {/* Paket & Langganan Section */}
-        <section id="paket" className="bg-white py-20 sm:py-24">
+        <section id="paket" className="bg-[#F4F7FA] py-20 sm:py-24">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
             <div className="text-center max-w-[620px] mx-auto space-y-3">
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
@@ -452,7 +587,7 @@ export default function BrandLandingPage({ onNavigate }) {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12 max-w-[920px] mx-auto">
               {/* Free Plan */}
-              <div className="bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-8">
+              <div className="bg-white rounded-[24px] p-8 flex flex-col justify-between gap-8">
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-[18px] font-bold text-[#121824]">Free</h3>
@@ -492,7 +627,7 @@ export default function BrandLandingPage({ onNavigate }) {
                 <button
                   type="button"
                   onClick={() => onNavigate?.('/kelas/server')}
-                  className="w-full py-3.5 px-5 rounded-xl bg-white hover:bg-[#E2E8F0] text-[#121824] text-[14px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full py-3.5 px-5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[14px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Mulai Gratis
                 </button>
@@ -536,13 +671,105 @@ export default function BrandLandingPage({ onNavigate }) {
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('/kelas/server')}
-                  className="w-full py-3.5 px-5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Masuk Akun Pro
-                </button>
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('/kelas/server')}
+                    className="w-full py-3.5 px-5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Masuk Akun Pro
+                  </button>
+                  <a
+                    href="#kontak"
+                    className="block text-center text-[12.5px] font-semibold text-[#94A3B8] hover:text-white transition whitespace-nowrap"
+                  >
+                    Hubungi Admin untuk aktivasi Pro →
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Hubungi Admin Section */}
+        <section id="kontak" className="bg-white py-20 sm:py-24">
+          <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
+            <div className="max-w-[660px] space-y-3">
+              <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
+                HUBUNGI ADMIN
+              </p>
+              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                Butuh aktivasi Pro, akun @kavio.id, atau bantuan teknis?
+              </h2>
+              <p className="text-[15.5px] leading-[1.6] text-[#526075]">
+                Tim admin Kavio Academy siap membantu aktivasi paket Pro manual, pembuatan akun
+                pengajar resmi, dan kebutuhan kelas untuk sekolah atau bimbel.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12 max-w-[920px]">
+              {/* WhatsApp Admin Card */}
+              <div className="bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <div className="w-11 h-11 rounded-xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
+                    <MessageSquareIcon size={20} />
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-bold uppercase tracking-[0.06em] text-[#526075]">
+                      WhatsApp Admin
+                    </p>
+                    <p className="mt-1.5 font-mono text-[22px] font-bold text-[#121824] whitespace-nowrap">
+                      089506100075
+                    </p>
+                  </div>
+                  <p className="text-[14px] leading-[1.6] text-[#526075]">
+                    Respon cepat untuk aktivasi paket Pro, pembuatan akun @kavio.id, dan
+                    konsultasi lembaga.
+                  </p>
+                </div>
+
+                <div>
+                  <a
+                    href="https://wa.me/6289506100075?text=Halo%20Admin%20Kavio%20Academy%2C%20saya%20ingin%20bertanya%20tentang%20Belajar%20Bareng."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14px] font-bold transition whitespace-nowrap shrink-0"
+                  >
+                    <span>Chat via WhatsApp</span>
+                    <ArrowUpRightIcon size={16} />
+                  </a>
+                </div>
+              </div>
+
+              {/* Email Resmi Card */}
+              <div className="bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <div className="w-11 h-11 rounded-xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
+                    <SendIcon size={20} />
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-bold uppercase tracking-[0.06em] text-[#526075]">
+                      Email Resmi
+                    </p>
+                    <p className="mt-1.5 font-mono text-[16px] sm:text-[18px] font-bold text-[#121824] break-all">
+                      kaviocreativestudio@gmail.com
+                    </p>
+                  </div>
+                  <p className="text-[14px] leading-[1.6] text-[#526075]">
+                    Untuk kerja sama bimbel/sekolah, permintaan faktur, atau dukungan teknis
+                    tertulis.
+                  </p>
+                </div>
+
+                <div>
+                  <a
+                    href="mailto:kaviocreativestudio@gmail.com?subject=Pertanyaan%20Belajar%20Bareng%20by%20Kavio%20Academy"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#121824] hover:bg-[#1E293B] text-white text-[14px] font-bold transition whitespace-nowrap shrink-0"
+                  >
+                    <span>Kirim Email</span>
+                    <ArrowUpRightIcon size={16} />
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -647,6 +874,12 @@ export default function BrandLandingPage({ onNavigate }) {
             </p>
             <div className="flex flex-col items-start gap-2.5 text-[14px] font-medium text-[#E2E8F0]">
               <a
+                href="#perbandingan"
+                className="hover:text-white transition whitespace-nowrap shrink-0"
+              >
+                Keunggulan
+              </a>
+              <a
                 href="#fitur"
                 className="hover:text-white transition whitespace-nowrap shrink-0"
               >
@@ -663,6 +896,12 @@ export default function BrandLandingPage({ onNavigate }) {
                 className="hover:text-white transition whitespace-nowrap shrink-0"
               >
                 Paket &amp; Harga
+              </a>
+              <a
+                href="#kontak"
+                className="hover:text-white transition whitespace-nowrap shrink-0"
+              >
+                Hubungi Admin
               </a>
             </div>
           </div>
