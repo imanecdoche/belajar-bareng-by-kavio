@@ -2,6 +2,8 @@ const RTC_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
   ],
 };
 
@@ -181,20 +183,28 @@ export class VoiceAudioManager {
     }
   }
 
-  ensurePeerConnection(remotePeerId) {
+  hasPeer(remotePeerId) {
+    const pc = this.peers.get(remotePeerId);
+    if (!pc) return false;
+    return pc.connectionState !== 'failed' && pc.connectionState !== 'closed';
+  }
+
+  ensurePeerConnection(remotePeerId, { isAnswerer = false } = {}) {
     if (this.peers.has(remotePeerId)) {
       return this.peers.get(remotePeerId);
     }
 
     const pc = new RTCPeerConnection(RTC_CONFIG);
 
-    if (this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
+    if (!isAnswerer) {
+      if (this.localStream) {
+        for (const track of this.localStream.getAudioTracks()) {
+          pc.addTrack(track, this.localStream);
+        }
+      } else {
+        // Allow receiving remote audio even when local mic is not yet initialized
+        pc.addTransceiver('audio', { direction: 'recvonly' });
       }
-    } else {
-      // Allow receiving remote audio even when local mic is not yet initialized
-      pc.addTransceiver('audio', { direction: 'recvonly' });
     }
 
     pc.onicecandidate = (e) => {
@@ -216,6 +226,8 @@ export class VoiceAudioManager {
         audioEl = document.createElement('audio');
         audioEl.autoplay = true;
         audioEl.playsInline = true;
+        audioEl.setAttribute('autoplay', '');
+        audioEl.setAttribute('playsinline', '');
         audioEl.muted = false;
         audioEl.volume = 1;
         document.body.appendChild(audioEl);
@@ -250,6 +262,16 @@ export class VoiceAudioManager {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed' && typeof pc.restartIce === 'function') {
+        try {
+          pc.restartIce();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         this.removePeer(remotePeerId);
@@ -276,11 +298,34 @@ export class VoiceAudioManager {
     if (!fromId) return;
 
     if (msg.type === 'rtc:offer') {
-      const pc = this.ensurePeerConnection(fromId);
+      const pc = this.ensurePeerConnection(fromId, { isAnswerer: true });
       if (pc.signalingState !== 'stable') {
         await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
       }
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+
+      // Attach local audio track AFTER setRemoteDescription so Unified Plan matches the incoming audio transceiver cleanly
+      if (this.localStream) {
+        const audioTracks = this.localStream.getAudioTracks();
+        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+        const audioTransceiver = transceivers.find(
+          (t) => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio'
+        );
+        if (audioTransceiver && audioTracks[0]) {
+          if (audioTransceiver.direction === 'recvonly') {
+            audioTransceiver.direction = 'sendrecv';
+          }
+          if (audioTransceiver.sender.track !== audioTracks[0]) {
+            await audioTransceiver.sender.replaceTrack(audioTracks[0]).catch(() => {});
+          }
+        } else if (audioTracks[0]) {
+          const senders = pc.getSenders();
+          if (!senders.some((s) => s.track && s.track.id === audioTracks[0].id)) {
+            pc.addTrack(audioTracks[0], this.localStream);
+          }
+        }
+      }
+
       await this.flushPendingIce(fromId, pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);

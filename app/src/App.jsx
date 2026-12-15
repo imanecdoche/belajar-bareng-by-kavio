@@ -265,12 +265,23 @@ export default function App() {
           voice.initMicrophone({ startMuted: false }).catch(() => {});
         }
       } else if (msg.type === 'room:roster') {
-        setPeers(msg.peers || []);
+        const roster = msg.peers || [];
+        setPeers(roster);
         if (typeof msg.hostConnected === 'boolean') {
           setHostConnected(msg.hostConnected);
         }
         if (typeof msg.allStudentsMuted === 'boolean') {
           setAllStudentsMuted(msg.allStudentsMuted);
+        }
+        // Heal any missing peer-to-peer audio connections deterministically (zero glare)
+        const myId = rt.peerId;
+        if (myId) {
+          for (const p of roster) {
+            if (!p?.peerId || p.peerId === myId) continue;
+            if (!voice.hasPeer(p.peerId) && myId > p.peerId) {
+              voice.callPeer(p.peerId).catch(() => {});
+            }
+          }
         }
       } else if (msg.type === 'peer:joined') {
         // Teacher receives notification + chime; Student initiates WebRTC offer (zero glare)
