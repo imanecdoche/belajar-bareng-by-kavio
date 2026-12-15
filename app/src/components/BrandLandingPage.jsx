@@ -181,6 +181,13 @@ export default function BrandLandingPage({ onNavigate }) {
             </a>
             <button
               type="button"
+              onClick={() => onNavigate?.('/unduh')}
+              className="hover:text-[#121824] transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Unduh
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate?.('/kelas')}
               className="hover:text-[#121824] transition cursor-pointer whitespace-nowrap shrink-0"
             >
@@ -931,6 +938,13 @@ export default function BrandLandingPage({ onNavigate }) {
               Aplikasi
             </p>
             <div className="flex flex-col items-start gap-2.5 text-[14px] font-medium text-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/unduh')}
+                className="hover:text-white transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Unduh Aplikasi
+              </button>
               <button
                 type="button"
                 onClick={() => onNavigate?.('/kelas')}

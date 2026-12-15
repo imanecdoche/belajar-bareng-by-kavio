@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import LandingScreen from './components/LandingScreen';
 import BrandLandingPage from './components/BrandLandingPage';
+import DownloadPage from './components/DownloadPage';
 import ServerWorkspace from './components/ServerWorkspace';
 import ClientWorkspace from './components/ClientWorkspace';
 import AdminDashboard from './components/AdminDashboard';
@@ -47,6 +48,14 @@ function parseAppRoute() {
   }
   if (rawPath === '/kelas' || rawPath.startsWith('/kelas/')) {
     return { mode: 'portal', room };
+  }
+  if (
+    rawPath === '/unduh' ||
+    rawPath.startsWith('/unduh/') ||
+    rawPath === '/download' ||
+    rawPath.startsWith('/download/')
+  ) {
+    return { mode: 'download', room: '' };
   }
   if (rawPath === '/admin' || rawPath.startsWith('/admin/')) {
     return { mode: 'admin', room: '' };
@@ -154,6 +163,8 @@ export default function App() {
       document.title = 'Belajar Bareng Client — Siswa | Kavio Academy';
     } else if (route.mode === 'portal') {
       document.title = 'Portal Kelas — Belajar Bareng by Kavio Academy';
+    } else if (route.mode === 'download') {
+      document.title = 'Unduh Aplikasi — Belajar Bareng by Kavio Academy';
     } else if (route.mode === 'admin') {
       document.title = 'Admin Langganan — Belajar Bareng by Kavio Academy';
     } else {
@@ -776,6 +787,10 @@ export default function App() {
 
   if (!session && route.mode === 'home') {
     return <BrandLandingPage onNavigate={navigateTo} />;
+  }
+
+  if (!session && route.mode === 'download') {
+    return <DownloadPage onNavigate={navigateTo} />;
   }
 
   if (!session) {
