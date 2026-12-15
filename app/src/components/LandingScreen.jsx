@@ -148,7 +148,7 @@ export default function LandingScreen({
           <div className="space-y-3">
             <button
               type="button"
-              onClick={() => onNavigate?.('/bbserver')}
+              onClick={() => onNavigate?.('/kelas/server')}
               className="w-full p-4 rounded-2xl bg-white hover:border-[var(--bb-primary)] border border-[var(--bb-border)] transition flex items-center justify-between gap-3 text-left cursor-pointer group"
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -172,7 +172,7 @@ export default function LandingScreen({
 
             <button
               type="button"
-              onClick={() => onNavigate?.('/bbclient')}
+              onClick={() => onNavigate?.('/kelas/client')}
               className="w-full p-4 rounded-2xl bg-white hover:border-[var(--bb-primary)] border border-[var(--bb-border)] transition flex items-center justify-between gap-3 text-left cursor-pointer group"
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -193,6 +193,16 @@ export default function LandingScreen({
                 className="text-[var(--bb-text-muted)] group-hover:text-[var(--bb-primary)] transition shrink-0"
               />
             </button>
+
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/')}
+                className="text-[12.5px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer"
+              >
+                ← Kembali ke Beranda
+              </button>
+            </div>
           </div>
         ) : mode === 'server' && !authUser ? (
           <div className="space-y-4">
@@ -347,6 +357,16 @@ export default function LandingScreen({
                 </div>
               )}
             </form>
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/kelas')}
+                className="text-[12.5px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer"
+              >
+                ← Kembali ke Portal Kelas
+              </button>
+            </div>
           </>
         )}
 

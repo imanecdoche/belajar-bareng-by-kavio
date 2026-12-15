@@ -841,7 +841,7 @@ export default function ServerWorkspace({
   }, []);
 
   const handleCopyInviteLink = async (mode = 'link') => {
-    const joinUrl = `${window.location.origin}/bbclient?room=${encodeURIComponent(roomCode)}`;
+    const joinUrl = `${window.location.origin}/kelas/client?room=${encodeURIComponent(roomCode)}`;
     const hasPin = Boolean(roomSettings?.pinEnabled && roomSettings?.pin);
     const text =
       mode === 'code'

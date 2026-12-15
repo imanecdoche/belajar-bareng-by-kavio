@@ -147,7 +147,7 @@ export default function AdminDashboard({
           <div className="flex flex-col gap-2 pt-1">
             <button
               type="button"
-              onClick={() => onNavigate?.('/bbserver')}
+              onClick={() => onNavigate?.('/kelas/server')}
               className="bb-btn-primary h-10 text-[13px]"
             >
               <span>Buka Halaman Guru</span>
@@ -195,7 +195,7 @@ export default function AdminDashboard({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => onNavigate?.('/bbserver')}
+            onClick={() => onNavigate?.('/kelas/server')}
             className="h-9 px-3 rounded-xl bg-[#EEF4FF] text-[#0052FF] text-[12px] font-semibold cursor-pointer hover:bg-[#DCE8FF] transition"
           >
             Buka Kelas

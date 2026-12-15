@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import LandingScreen from './components/LandingScreen';
+import BrandLandingPage from './components/BrandLandingPage';
 import ServerWorkspace from './components/ServerWorkspace';
 import ClientWorkspace from './components/ClientWorkspace';
 import AdminDashboard from './components/AdminDashboard';
@@ -23,25 +24,38 @@ import {
 import { requestMobileLandscape, releaseMobileLandscape } from './lib/mobileOrientation';
 
 function parseAppRoute() {
-  if (typeof window === 'undefined') return { mode: 'portal', room: '' };
+  if (typeof window === 'undefined') return { mode: 'home', room: '' };
   const rawPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
   const room = (params.get('room') || '').trim().toUpperCase();
 
-  if (rawPath === '/bbserver' || rawPath.startsWith('/bbserver/')) {
+  if (
+    rawPath === '/kelas/server' ||
+    rawPath.startsWith('/kelas/server/') ||
+    rawPath === '/bbserver' ||
+    rawPath.startsWith('/bbserver/')
+  ) {
     return { mode: 'server', room };
   }
-  if (rawPath === '/bbclient' || rawPath.startsWith('/bbclient/')) {
+  if (
+    rawPath === '/kelas/client' ||
+    rawPath.startsWith('/kelas/client/') ||
+    rawPath === '/bbclient' ||
+    rawPath.startsWith('/bbclient/')
+  ) {
     return { mode: 'client', room };
+  }
+  if (rawPath === '/kelas' || rawPath.startsWith('/kelas/')) {
+    return { mode: 'portal', room };
   }
   if (rawPath === '/admin' || rawPath.startsWith('/admin/')) {
     return { mode: 'admin', room: '' };
   }
   if (rawPath === '/' && room) {
-    window.history.replaceState({}, '', `/bbclient?room=${encodeURIComponent(room)}`);
+    window.history.replaceState({}, '', `/kelas/client?room=${encodeURIComponent(room)}`);
     return { mode: 'client', room };
   }
-  return { mode: 'portal', room: '' };
+  return { mode: 'home', room: '' };
 }
 
 export default function App() {
@@ -138,6 +152,10 @@ export default function App() {
       document.title = 'Belajar Bareng Server — Guru | Kavio Academy';
     } else if (route.mode === 'client') {
       document.title = 'Belajar Bareng Client — Siswa | Kavio Academy';
+    } else if (route.mode === 'portal') {
+      document.title = 'Portal Kelas — Belajar Bareng by Kavio Academy';
+    } else if (route.mode === 'admin') {
+      document.title = 'Admin Langganan — Belajar Bareng by Kavio Academy';
     } else {
       document.title = 'Belajar Bareng by Kavio Academy';
     }
@@ -169,6 +187,7 @@ export default function App() {
     window.history.pushState({}, '', path);
     setErrorMessage('');
     setRoute(parseAppRoute());
+    window.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
@@ -753,6 +772,10 @@ export default function App() {
         onNavigate={navigateTo}
       />
     );
+  }
+
+  if (!session && route.mode === 'home') {
+    return <BrandLandingPage onNavigate={navigateTo} />;
   }
 
   if (!session) {

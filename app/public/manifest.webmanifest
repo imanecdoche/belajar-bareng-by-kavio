@@ -35,13 +35,13 @@
     {
       "name": "Buka Kelas (Guru)",
       "short_name": "Guru",
-      "url": "/bbserver",
+      "url": "/kelas/server",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Masuk Kelas (Siswa)",
       "short_name": "Siswa",
-      "url": "/bbclient",
+      "url": "/kelas/client",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
