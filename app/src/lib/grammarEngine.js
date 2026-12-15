@@ -1217,3 +1217,314 @@ export function detectSentenceErrors(sentence = '') {
 
   return errors.sort((a, b) => a.start - b.start);
 }
+
+// ---------------------------------------------------------------------------
+// Offline Sentence Role / Part-of-Speech Analyzer (Shift+U Grammar Breakdown)
+// ---------------------------------------------------------------------------
+const ROLE_SUBJECT_PRONOUNS = new Set(['i', 'you', 'he', 'she', 'it', 'we', 'they']);
+const ROLE_OBJECT_PRONOUNS = new Set(['me', 'him', 'her', 'us', 'them']);
+const ROLE_BE_HELPERS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'been', 'being']);
+const ROLE_OTHER_HELPERS = new Set([
+  'do', 'does', 'did',
+  'have', 'has', 'had',
+  'will', 'would', 'can', 'could', 'shall', 'should', 'may', 'might', 'must',
+]);
+const ROLE_CONJUNCTIONS = new Set([
+  'when', 'while', 'because', 'if', 'although', 'though', 'since',
+  'before', 'after', 'until', 'unless', 'and', 'but', 'or', 'so', 'that', 'than',
+]);
+const ROLE_ADVERBS = new Set([
+  'not', 'never', 'always', 'often', 'usually', 'sometimes', 'seldom', 'rarely',
+  'yesterday', 'today', 'tomorrow', 'now', 'then', 'soon', 'later', 'already',
+  'yet', 'just', 'still', 'ago', 'here', 'there', 'everywhere', 'anywhere',
+  'very', 'really', 'too', 'quite', 'rather', 'almost', 'nearly', 'enough',
+  'well', 'also', 'only', 'even', 'again', 'ever', 'together', 'away', 'back',
+  'fast', 'hard', 'late', 'early', 'daily', 'weekly', 'monthly', 'yearly',
+]);
+const ROLE_NUMBERS = new Set([
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+  'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
+  'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty', 'fifty',
+  'sixty', 'seventy', 'eighty', 'ninety', 'hundred', 'thousand', 'million',
+  'first', 'second', 'third', 'fourth', 'fifth',
+]);
+const ROLE_EXTRA_ADJECTIVES = new Set([
+  'big', 'small', 'tall', 'short', 'long', 'wide', 'high', 'low', 'new', 'old',
+  'young', 'good', 'bad', 'great', 'best', 'better', 'worse', 'worst', 'nice',
+  'kind', 'smart', 'clever', 'beautiful', 'handsome', 'pretty', 'ugly', 'cute',
+  'rich', 'poor', 'hot', 'cold', 'warm', 'cool', 'clean', 'dirty', 'full',
+  'empty', 'strong', 'weak', 'fast', 'slow', 'easy', 'difficult', 'hard',
+  'right', 'wrong', 'true', 'false', 'real', 'free', 'open', 'closed', 'quiet',
+  'loud', 'dark', 'bright', 'light', 'heavy', 'soft', 'sweet', 'sour', 'spicy',
+  'red', 'blue', 'green', 'yellow', 'black', 'white', 'brown', 'pink', 'purple',
+  'orange', 'gray', 'grey', 'favorite', 'favourite', 'important', 'famous',
+  'popular', 'different', 'same', 'next', 'last', 'other', 'own', 'whole',
+]);
+const ROLE_COMMON_VERBS = new Set([
+  'work', 'works', 'worked', 'working', 'play', 'plays', 'played', 'playing',
+  'study', 'studies', 'studied', 'studying', 'learn', 'learns', 'learned', 'learning',
+  'walk', 'walks', 'walked', 'walking', 'talk', 'talks', 'talked', 'talking',
+  'watch', 'watches', 'watched', 'watching', 'look', 'looks', 'looked', 'looking',
+  'listen', 'listens', 'listened', 'listening', 'live', 'lives', 'lived', 'living',
+  'love', 'loves', 'loved', 'loving', 'like', 'likes', 'liked', 'liking',
+  'want', 'wants', 'wanted', 'wanting', 'need', 'needs', 'needed', 'needing',
+  'help', 'helps', 'helped', 'helping', 'visit', 'visits', 'visited', 'visiting',
+  'cook', 'cooks', 'cooked', 'cooking', 'clean', 'cleans', 'cleaned', 'cleaning',
+  'wash', 'washes', 'washed', 'washing', 'open', 'opens', 'opened', 'opening',
+  'close', 'closes', 'closed', 'closing', 'start', 'starts', 'started', 'starting',
+  'finish', 'finishes', 'finished', 'finishing', 'try', 'tries', 'tried', 'trying',
+  'use', 'uses', 'used', 'using', 'ask', 'asks', 'asked', 'asking',
+  'answer', 'answers', 'answered', 'answering', 'call', 'calls', 'called', 'calling',
+  'wait', 'waits', 'waited', 'waiting', 'stay', 'stays', 'stayed', 'staying',
+  'arrive', 'arrives', 'arrived', 'arriving', 'travel', 'travels', 'traveled', 'traveling',
+  'move', 'moves', 'moved', 'moving', 'stop', 'stops', 'stopped', 'stopping',
+  'hope', 'hopes', 'hoped', 'hoping', 'believe', 'believes', 'believed', 'believing',
+  'remember', 'remembers', 'remembered', 'forget', 'forgets', 'forgot', 'forgotten',
+  'explain', 'explains', 'explained', 'explaining', 'practice', 'practices', 'practiced',
+]);
+
+function isLikelyAdjective(lower) {
+  if (ADJECTIVES_NOMINAL.has(lower) || ROLE_EXTRA_ADJECTIVES.has(lower) || ROLE_NUMBERS.has(lower)) {
+    return true;
+  }
+  if (/^\d+$/.test(lower)) return true;
+  if (
+    lower.length > 4 &&
+    /(ful|less|ous|ive|able|ible|ish|ic)$/.test(lower) &&
+    !['music', 'topic', 'public', 'finish', 'publish'].includes(lower)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isLikelyAdverb(lower) {
+  if (ROLE_ADVERBS.has(lower)) return true;
+  if (
+    lower.length > 4 &&
+    lower.endsWith('ly') &&
+    !['family', 'friendly', 'lovely', 'lonely', 'silly', 'ugly', 'early', 'daily', 'fly', 'reply', 'apply', 'supply'].includes(lower)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isLikelyVerbToken(lower) {
+  if (ROLE_COMMON_VERBS.has(lower)) return true;
+  if (V1_SET.has(lower) || V2_SET.has(lower) || V3_SET.has(lower)) return true;
+  if (lower.length > 4 && lower.endsWith('ing') && !NON_VERB_ING.has(lower)) return true;
+  if (lower.length > 4 && lower.endsWith('ed') && !NON_PAST_ED.has(lower)) return true;
+  const base = toV1(lower);
+  if (base !== lower && (V1_SET.has(base) || ROLE_COMMON_VERBS.has(base))) return true;
+  return false;
+}
+
+/**
+ * Analyzes an English text (multi-line supported) into phrase/word segments with
+ * grammatical roles for classroom breakdown (Subject, Helper, Main Verb, Noun, Adjective, Adverb, etc.).
+ * Returns: Array<Array<{ text: string, role: string | null }>> (lines of segments).
+ */
+export function analyzeSentenceRoles(text = '') {
+  const rawLines = String(text || '').split('\n');
+  return rawLines.map((line) => {
+    const tokens = [];
+    const re = /([A-Za-z0-9]+(?:'[A-Za-z]+)?)|([^\sA-Za-z0-9]+)/g;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      if (m[1]) {
+        tokens.push({ text: m[1], lower: m[1].toLowerCase(), isWord: true });
+      } else if (m[2]) {
+        tokens.push({ text: m[2], lower: m[2], isWord: false });
+      }
+    }
+
+    const segments = [];
+    let clauseHasVerb = false;
+    let prevRole = null;
+
+    let i = 0;
+    while (i < tokens.length) {
+      const tok = tokens[i];
+      if (!tok.isWord) {
+        segments.push({ text: tok.text, role: null });
+        if (/[.!?;,:]/.test(tok.text)) {
+          clauseHasVerb = false;
+          prevRole = null;
+        }
+        i += 1;
+        continue;
+      }
+
+      const lower = tok.lower;
+      const nextTok = tokens[i + 1]?.isWord ? tokens[i + 1] : null;
+      const next2Tok = tokens[i + 2]?.isWord ? tokens[i + 2] : null;
+
+      // 1. Conjunction resets clause state
+      if (ROLE_CONJUNCTIONS.has(lower)) {
+        segments.push({ text: tok.text, role: 'Conjunction' });
+        clauseHasVerb = false;
+        prevRole = 'Conjunction';
+        i += 1;
+        continue;
+      }
+
+      // 2. Preposition
+      if (PREPOSITIONS_NOMINAL.has(lower) || lower === 'to' || lower === 'of' || lower === 'from' || lower === 'by' || lower === 'about' || lower === 'into' || lower === 'for' || lower === 'with') {
+        // Infinitive "to + V1"
+        if (lower === 'to' && nextTok && isLikelyVerbToken(nextTok.lower) && !ARTICLES_DETERMINERS.has(nextTok.lower)) {
+          segments.push({ text: tok.text, role: 'Preposition' });
+          prevRole = 'Preposition';
+          i += 1;
+          continue;
+        }
+        segments.push({ text: tok.text, role: 'Preposition' });
+        prevRole = 'Preposition';
+        i += 1;
+        continue;
+      }
+
+      // 3. Helper (Be)
+      if (ROLE_BE_HELPERS.has(lower)) {
+        segments.push({ text: tok.text, role: 'Helper (Be)' });
+        clauseHasVerb = true;
+        prevRole = 'Helper';
+        i += 1;
+        continue;
+      }
+
+      // 4. Other Helpers (do/does/did/have/has/had/modals)
+      if (ROLE_OTHER_HELPERS.has(lower)) {
+        // "have/has/had" without a following verb/adverb+verb acts as Main Verb (e.g. "I have a book")
+        const isHave = lower === 'have' || lower === 'has' || lower === 'had';
+        const nextIsVerbOrNot =
+          nextTok &&
+          (ROLE_BE_HELPERS.has(nextTok.lower) ||
+            isLikelyVerbToken(nextTok.lower) ||
+            nextTok.lower === 'not' ||
+            (isLikelyAdverb(nextTok.lower) && next2Tok && isLikelyVerbToken(next2Tok.lower)));
+        if (isHave && !nextIsVerbOrNot) {
+          segments.push({ text: tok.text, role: 'Main Verb' });
+          clauseHasVerb = true;
+          prevRole = 'Main Verb';
+        } else {
+          segments.push({ text: tok.text, role: 'Helper' });
+          clauseHasVerb = true;
+          prevRole = 'Helper';
+        }
+        i += 1;
+        continue;
+      }
+
+      // 5. Contractions like don't, didn't, won't, can't, isn't, wasn't
+      if (/^(don't|doesn't|didn't|won't|wouldn't|can't|couldn't|shouldn't|mustn't|haven't|hasn't|hadn't|isn't|aren't|wasn't|weren't)$/.test(lower)) {
+        segments.push({
+          text: tok.text,
+          role: /^(isn't|aren't|wasn't|weren't)$/.test(lower) ? 'Helper (Be)' : 'Helper',
+        });
+        clauseHasVerb = true;
+        prevRole = 'Helper';
+        i += 1;
+        continue;
+      }
+
+      // 6. Subject pronouns
+      if (ROLE_SUBJECT_PRONOUNS.has(lower)) {
+        segments.push({ text: tok.text, role: clauseHasVerb && prevRole !== 'Conjunction' ? 'Object' : 'Subject' });
+        prevRole = 'Subject';
+        i += 1;
+        continue;
+      }
+
+      // 7. Object pronouns
+      if (ROLE_OBJECT_PRONOUNS.has(lower)) {
+        segments.push({ text: tok.text, role: 'Object' });
+        prevRole = 'Object';
+        i += 1;
+        continue;
+      }
+
+      // 8. Determiner + Noun phrase (e.g., "my father", "a teacher", "the market")
+      if (ARTICLES_DETERMINERS.has(lower)) {
+        const phraseTokens = [tok.text];
+        let j = i + 1;
+        // Include optional adjective(s) + head noun as long as next token is not a verb/helper/prep/conj
+        while (j < tokens.length && tokens[j].isWord) {
+          const w = tokens[j].lower;
+          if (
+            ROLE_BE_HELPERS.has(w) ||
+            ROLE_OTHER_HELPERS.has(w) ||
+            ROLE_CONJUNCTIONS.has(w) ||
+            PREPOSITIONS_NOMINAL.has(w) ||
+            w === 'to' ||
+            w === 'of' ||
+            w === 'from' ||
+            w === 'with' ||
+            w === 'for' ||
+            ROLE_ADVERBS.has(w)
+          ) {
+            break;
+          }
+          // Stop if we already have >= 2 words and this word looks like a main verb before clauseHasVerb
+          if (phraseTokens.length >= 2 && !clauseHasVerb && isLikelyVerbToken(w) && !isLikelyAdjective(w)) {
+            break;
+          }
+          phraseTokens.push(tokens[j].text);
+          j += 1;
+          // Normally determiner + (adj) + noun is at most 3 words; if this word isn't an adjective, stop after head noun
+          if (!isLikelyAdjective(w) || phraseTokens.length >= 3) {
+            break;
+          }
+        }
+        const role = !clauseHasVerb && prevRole !== 'Preposition' ? 'Subject' : 'Noun';
+        segments.push({ text: phraseTokens.join(' '), role });
+        prevRole = role;
+        i = j;
+        continue;
+      }
+
+      // 9. Adverbs
+      if (isLikelyAdverb(lower)) {
+        segments.push({ text: tok.text, role: 'Adverb' });
+        prevRole = 'Adverb';
+        i += 1;
+        continue;
+      }
+
+      // 10. Main Verb (after subject or helper, or infinitive after "to")
+      if (
+        isLikelyVerbToken(lower) &&
+        (prevRole === 'Subject' || prevRole === 'Helper' || prevRole === 'Adverb' || prevRole === 'Preposition' || !clauseHasVerb)
+      ) {
+        // Avoid tagging a standalone noun/adjective before verb if next token is a helper (e.g. "water is cold")
+        const nextIsHelper = nextTok && (ROLE_BE_HELPERS.has(nextTok.lower) || ROLE_OTHER_HELPERS.has(nextTok.lower));
+        if (!clauseHasVerb && nextIsHelper) {
+          segments.push({ text: tok.text, role: 'Subject' });
+          prevRole = 'Subject';
+        } else {
+          segments.push({ text: tok.text, role: 'Main Verb' });
+          clauseHasVerb = true;
+          prevRole = 'Main Verb';
+        }
+        i += 1;
+        continue;
+      }
+
+      // 11. Adjectives & Numbers
+      if (isLikelyAdjective(lower)) {
+        segments.push({ text: tok.text, role: 'Adjective' });
+        prevRole = 'Adjective';
+        i += 1;
+        continue;
+      }
+
+      // 12. Fallback: before verb = Subject, after verb = Noun
+      const fallbackRole = !clauseHasVerb && prevRole !== 'Preposition' ? 'Subject' : 'Noun';
+      segments.push({ text: tok.text, role: fallbackRole });
+      prevRole = fallbackRole;
+      i += 1;
+    }
+
+    return segments;
+  });
+}

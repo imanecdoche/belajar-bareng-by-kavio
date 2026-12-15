@@ -32,7 +32,8 @@ import {
   removeErrorMarkerFromHtml,
   handleRichTextKeyDown,
 } from '../lib/richTextEditor';
-import { analyzeBlankContext, evaluateBlankAnswer } from '../lib/grammarEngine';
+import { analyzeBlankContext, evaluateBlankAnswer, analyzeSentenceRoles } from '../lib/grammarEngine';
+import MagnifierLens from './MagnifierLens';
 import {
   getItemBounds,
   getCombinedBounds,
@@ -118,6 +119,12 @@ export default function BoardStage({
   const [laserTrail, setLaserTrail] = useState([]);
   const [activeTeacherBlank, setActiveTeacherBlank] = useState(null);
   const [hoverAnchor, setHoverAnchor] = useState(null);
+  const [magnifierActive, setMagnifierActive] = useState(false);
+  const [magnifierZoom, setMagnifierZoom] = useState(2.2);
+  const [cursorBoardPt, setCursorBoardPt] = useState(null);
+  const magnifierActiveRef = useRef(false);
+  magnifierActiveRef.current = magnifierActive;
+  const cursorBoardPtRef = useRef({ x: BOARD_WIDTH / 2, y: BOARD_HEIGHT / 2 });
 
   const dragRef = useRef(null); // { mode: 'draw' | 'shape' | 'move' | 'marquee' | 'resize-text' | 'laser' | 'erase', ... }
   const userZoomRef = useRef(1);
@@ -186,6 +193,46 @@ export default function BoardStage({
   useEffect(() => {
     setShowRecolorPalette(false);
   }, [selectedIds, editingId]);
+
+  // Magnifier: Hold Z to zoom around cursor, mouse wheel to adjust zoom level
+  useEffect(() => {
+    if (readOnly) return;
+    const isEditable = (target) => {
+      const tag = target?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable;
+    };
+    const onKeyDown = (e) => {
+      if (editingIdRef.current || isEditable(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() === 'z' && !e.repeat) {
+        e.preventDefault();
+        setCursorBoardPt(cursorBoardPtRef.current);
+        setMagnifierActive(true);
+      }
+    };
+    const onKeyUp = (e) => {
+      if (e.key.toLowerCase() === 'z') {
+        setMagnifierActive(false);
+      }
+    };
+    const onBlur = () => setMagnifierActive(false);
+    const onWheel = (e) => {
+      if (!magnifierActiveRef.current) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.25 : -0.25;
+      setMagnifierZoom((z) => Math.round(Math.min(5, Math.max(1.5, z + delta)) * 100) / 100);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, [readOnly]);
 
   // Track highlighted text selection inside active richEditor to position floating recolor bar
   useEffect(() => {
@@ -856,6 +903,10 @@ export default function BoardStage({
     }
 
     const pt = toLogicalCoords(e.clientX, e.clientY);
+    cursorBoardPtRef.current = pt;
+    if (magnifierActiveRef.current) {
+      setCursorBoardPt(pt);
+    }
 
     if (tool === 'laser' && (!dragRef.current || dragRef.current.mode === 'laser')) {
       onLaserMove?.(pt);
@@ -2142,6 +2193,51 @@ export default function BoardStage({
                     }}
                     className="bb-richtext outline-none min-w-[240px] leading-snug select-text cursor-text"
                   />
+                ) : item.showGrammarRoles ? (
+                  <div className="flex flex-col gap-2">
+                    {analyzeSentenceRoles(item.text || '').map((lineSegs, lIdx) => {
+                      const align = item.textAlign || 'left';
+                      const justifyClass =
+                        align === 'center'
+                          ? 'justify-center'
+                          : align === 'right'
+                          ? 'justify-end'
+                          : align === 'justify'
+                          ? 'justify-between'
+                          : 'justify-start';
+                      const roleFontSize = Math.max(10, Math.round(textSize * 0.34));
+                      const roleGap = Math.max(3, Math.round(textSize * 0.1));
+                      return (
+                        <div
+                          key={lIdx}
+                          className={`flex flex-wrap items-start gap-x-[0.3em] gap-y-2 ${justifyClass}`}
+                        >
+                          {lineSegs.map((seg, sIdx) =>
+                            seg.role ? (
+                              <span key={sIdx} className="inline-flex flex-col items-center">
+                                <span className="border-b-2 border-[#16A34A] pb-[0.06em] leading-snug">
+                                  {seg.text}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: `${roleFontSize}px`,
+                                    marginTop: `${roleGap}px`,
+                                  }}
+                                  className="font-sans font-bold text-[#15803D] leading-none whitespace-nowrap"
+                                >
+                                  {seg.role}
+                                </span>
+                              </span>
+                            ) : (
+                              <span key={sIdx} className="leading-snug">
+                                {seg.text}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div
                     className={`bb-richtext ${resizeMode === 'fixed' ? 'h-full overflow-hidden' : ''}`}
@@ -2973,6 +3069,20 @@ export default function BoardStage({
               <div className="w-3.5 h-3.5 rounded-full bg-[#FF2D2D] shadow-[0_0_18px_#FF2D2D]" />
             </div>
           </div>
+        )}
+
+        {/* Optical Magnifier Lens (Hold Z + Scroll) */}
+        {!readOnly && magnifierActive && cursorBoardPt && (
+          <MagnifierLens
+            point={cursorBoardPt}
+            zoom={magnifierZoom}
+            stageScale={scale}
+            items={items}
+            boardTheme={boardTheme}
+            showGrid={showGrid}
+            blankStates={blankStates}
+            selfPeerId={selfPeerId}
+          />
         )}
 
         {/* Student Pointing Indicators */}

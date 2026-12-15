@@ -817,6 +817,25 @@ export default function ServerWorkspace({
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
+      if (lower === 'u' && e.shiftKey) {
+        if (selectedIds.length > 0) {
+          const selectedSet = new Set(selectedIds);
+          const selectedTexts = currentSlide.items.filter(
+            (it) => selectedSet.has(it.id) && it.type === 'text'
+          );
+          if (selectedTexts.length > 0) {
+            e.preventDefault();
+            const enable = selectedTexts.some((it) => !it.showGrammarRoles);
+            const nextItems = currentSlide.items.map((it) =>
+              selectedSet.has(it.id) && it.type === 'text'
+                ? { ...it, showGrammarRoles: enable }
+                : it
+            );
+            handleCommitItems(nextItems);
+          }
+        }
+        return;
+      }
       if (lower === 'l' && e.shiftKey) {
         setLastShapeTool('line');
         setTool('line');
