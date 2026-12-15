@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import BoardStage from './BoardStage';
 import {
   MonitorIcon,
   SmartphoneIcon,
@@ -9,6 +10,7 @@ import {
   TypeIcon,
   PenToolIcon,
   HighlighterIcon,
+  EraserIcon,
   ZoomInIcon,
   MousePointerIcon,
   HandIcon,
@@ -17,155 +19,273 @@ import {
   UsersIcon,
   RecordCircleIcon,
   PlusIcon,
+  UndoIcon,
+  RedoIcon,
+  SlidersIcon,
+  MessageSquareIcon,
+  BarChartIcon,
+  SparklesIcon,
+  SquareIcon,
+  TextAlignLeftIcon,
+  TextAlignCenterIcon,
 } from './icons';
 
 const PREVIEW_TABS = [
   { id: 'grammar', label: 'Bedah Kalimat' },
-  { id: 'focus', label: 'Laser & Kaca Pembesar' },
-  { id: 'blank', label: 'Latihan Soal' },
+  { id: 'focus', label: 'Magnifier & Laser' },
+  { id: 'poll', label: 'Pilihan Ganda' },
+  { id: 'blank', label: 'Placeholder (...)' },
 ];
 
-const GRAMMAR_PHRASES = [
-  { text: 'My uncle', role: 'Subject' },
-  { text: 'is', role: 'Helper (Be)' },
-  { text: 'a doctor', role: 'Noun' },
-  { text: 'since 2027', role: 'Adverb of Time' },
+const DEMO_SLIDES = {
+  grammar: {
+    id: 'demo-grammar',
+    title: 'Halaman 1',
+    items: [
+      {
+        id: 't-grammar-title',
+        type: 'text',
+        x: 260,
+        y: 250,
+        width: 1400,
+        text: 'Bedah Struktur Kalimat Bahasa Inggris',
+        fontSize: 32,
+        fontWeight: 600,
+        fontFamily: 'sans',
+        color: '#94A3B8',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 't-grammar-main',
+        type: 'text',
+        x: 260,
+        y: 360,
+        width: 1420,
+        text: 'My uncle is a doctor since 2027',
+        fontSize: 68,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#F8FAFC',
+        role: 'neutral',
+        textAlign: 'left',
+        showGrammarRoles: true,
+      },
+      {
+        id: 't-grammar-note',
+        type: 'text',
+        x: 260,
+        y: 660,
+        width: 1300,
+        text: 'Fungsi kata tampil otomatis agar siswa langsung paham pola grammar.',
+        fontSize: 28,
+        fontWeight: 500,
+        fontFamily: 'sans',
+        color: '#CBD5E1',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+    ],
+  },
+  focus: {
+    id: 'demo-focus',
+    title: 'Halaman 2',
+    items: [
+      {
+        id: 't-focus-title',
+        type: 'text',
+        x: 260,
+        y: 260,
+        width: 1380,
+        text: 'Simple Present Tense',
+        fontSize: 56,
+        fontWeight: 800,
+        fontFamily: 'sans',
+        color: '#F8FAFC',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 't-focus-formula',
+        type: 'text',
+        x: 260,
+        y: 440,
+        width: 1420,
+        text: 'Subject + Verb 1 (s/es) + Object',
+        fontSize: 52,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#00D2FF',
+        role: 'subject',
+        textAlign: 'left',
+      },
+      {
+        id: 't-focus-ex',
+        type: 'text',
+        x: 260,
+        y: 620,
+        width: 1360,
+        text: 'Contoh: She teaches English every morning.',
+        fontSize: 34,
+        fontWeight: 500,
+        fontFamily: 'sans',
+        color: '#E2E8F0',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+    ],
+  },
+  poll: {
+    id: 'demo-poll',
+    title: 'Halaman 3',
+    items: [
+      {
+        id: 't-poll-title',
+        type: 'text',
+        x: 220,
+        y: 280,
+        width: 960,
+        text: 'Latihan Cepat: Present Simple',
+        fontSize: 48,
+        fontWeight: 800,
+        fontFamily: 'sans',
+        color: '#F8FAFC',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 't-poll-sub',
+        type: 'text',
+        x: 220,
+        y: 420,
+        width: 920,
+        text: 'Pilih kalimat dengan kata kerja yang tepat untuk subject tunggal.',
+        fontSize: 32,
+        fontWeight: 500,
+        fontFamily: 'sans',
+        color: '#CBD5E1',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+    ],
+  },
+  blank: {
+    id: 'demo-blank',
+    title: 'Halaman 4',
+    items: [
+      {
+        id: 't-blank-title',
+        type: 'text',
+        x: 260,
+        y: 270,
+        width: 1320,
+        text: 'Lengkapi Kalimat Berikut:',
+        fontSize: 36,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#94A3B8',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 't-blank-main',
+        type: 'text',
+        x: 260,
+        y: 410,
+        width: 1420,
+        text: 'She has lived in Jakarta ...',
+        fontSize: 64,
+        fontWeight: 700,
+        fontFamily: 'sans',
+        color: '#F8FAFC',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+      {
+        id: 't-blank-sub',
+        type: 'text',
+        x: 260,
+        y: 630,
+        width: 1300,
+        text: 'Siswa dapat mengetik langsung jawaban pada kolom isian di papan.',
+        fontSize: 28,
+        fontWeight: 500,
+        fontFamily: 'sans',
+        color: '#CBD5E1',
+        role: 'neutral',
+        textAlign: 'left',
+      },
+    ],
+  },
+};
+
+const DEMO_BLANK_STATES = {
+  't-blank-main:0': {
+    value: 'for 5 years',
+    status: 'correct',
+    updatedByName: 'Alesha',
+  },
+};
+
+const DEMO_STUDENT_POINTERS = [
+  {
+    peerId: 's1',
+    name: 'Alesha',
+    x: 1180,
+    y: 520,
+  },
 ];
 
-function BoardScene({ activeTab, compact = false }) {
-  if (activeTab === 'grammar') {
-    return (
-      <div className="my-auto space-y-3 sm:space-y-4">
-        <div
-          className={`flex flex-wrap items-start ${
-            compact ? 'gap-x-3 gap-y-2' : 'gap-x-5 gap-y-3'
-          }`}
-        >
-          {GRAMMAR_PHRASES.map((item) => (
-            <div key={item.text} className="inline-flex flex-col items-start">
-              <span
-                className={`font-bold tracking-[-0.02em] text-[#121824] leading-snug whitespace-nowrap ${
-                  compact ? 'text-[13px]' : 'text-[18px] sm:text-[23px]'
-                }`}
-              >
-                {item.text}
-              </span>
-              <div className="w-full mt-1 space-y-0.5">
-                <div className="h-[2px] w-full bg-[#10B981]" />
-                <span
-                  className={`block font-semibold text-[#059669] whitespace-nowrap ${
-                    compact ? 'text-[8.5px]' : 'text-[10px] sm:text-[11px]'
-                  }`}
-                >
-                  {item.role}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-        <p
-          className={`text-[#526075] font-medium ${
-            compact ? 'text-[10px]' : 'text-[12.5px] sm:text-[13.5px]'
-          }`}
-        >
-          Fungsi kata tampil otomatis tanpa menulis ulang materi.
-        </p>
-      </div>
-    );
-  }
-
-  if (activeTab === 'focus') {
-    return (
-      <div className="my-auto relative flex items-center justify-between gap-3">
-        <div className="space-y-2 relative">
-          <p
-            className={`font-bold text-[#121824] tracking-[-0.02em] ${
-              compact ? 'text-[11.5px]' : 'text-[16px] sm:text-[20px]'
-            }`}
-          >
-            Simple Present Tense
-          </p>
-          <div className="relative inline-block">
-            <p
-              className={`font-semibold text-[#526075] ${
-                compact ? 'text-[10.5px]' : 'text-[14px] sm:text-[16px]'
-              }`}
-            >
-              Subject +{' '}
-              <span className="text-[#0052FF] font-bold">Verb 1 (s/es)</span> + Object
-            </p>
-            {/* Red laser trail */}
-            <svg
-              viewBox="0 0 120 28"
-              className={`absolute -bottom-3 left-10 pointer-events-none ${
-                compact ? 'w-16 h-4' : 'w-28 h-6'
-              }`}
-              fill="none"
-            >
-              <path
-                d="M4 20 Q 42 4, 96 14"
-                stroke="#DC2626"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                opacity="0.65"
-              />
-              <circle cx="96" cy="14" r="4" fill="#DC2626" />
-            </svg>
-          </div>
-        </div>
-
-        {/* Optical Magnifier Lens */}
-        <div
-          className={`rounded-full bg-[#EEF4FF] flex flex-col items-center justify-center text-center shrink-0 shadow-[0_12px_30px_rgba(18,24,36,0.14)] ${
-            compact ? 'w-16 h-16 p-1.5' : 'w-24 h-24 sm:w-28 sm:h-28 p-3'
-          }`}
-        >
-          <span
-            className={`font-extrabold text-[#0052FF] leading-tight ${
-              compact ? 'text-[9.5px]' : 'text-[13px] sm:text-[15px]'
-            }`}
-          >
-            Verb 1 (s/es)
-          </span>
-          <span
-            className={`text-[#526075] font-semibold mt-0.5 ${
-              compact ? 'text-[7px]' : 'text-[9.5px]'
-            }`}
-          >
-            Perbesar 2.2x
-          </span>
-        </div>
-      </div>
-    );
-  }
-
+function QuickPollOverlay({ compact = false }) {
   return (
-    <div className="my-auto space-y-3 sm:space-y-4">
-      <div
-        className={`flex flex-wrap items-center gap-2 font-semibold text-[#121824] ${
-          compact ? 'text-[12px]' : 'text-[16px] sm:text-[21px]'
+    <div
+      className={`bg-white text-[#121824] rounded-2xl shadow-[0_14px_36px_rgba(18,24,36,0.28)] ${
+        compact ? 'w-[170px] p-2.5 space-y-1.5' : 'w-[220px] sm:w-[250px] p-3.5 space-y-2.5'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`font-bold uppercase tracking-[0.06em] text-[#0052FF] ${
+            compact ? 'text-[8px]' : 'text-[10px]'
+          }`}
+        >
+          Pilihan Ganda
+        </span>
+        <span
+          className={`font-mono font-semibold text-[#526075] ${
+            compact ? 'text-[8px]' : 'text-[10px]'
+          }`}
+        >
+          14 suara
+        </span>
+      </div>
+
+      <p
+        className={`font-bold text-[#121824] leading-snug ${
+          compact ? 'text-[9.5px]' : 'text-[12px]'
         }`}
       >
-        <span>She has lived in Jakarta</span>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-lg bg-[#EEF4FF] text-[#0052FF] font-bold whitespace-nowrap ${
-            compact ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-[14px] sm:text-[17px]'
-          }`}
-        >
-          <span>for 5 years</span>
-          <CheckIcon size={compact ? 11 : 15} className="text-[#059669]" />
-        </span>
-      </div>
+        Which sentence is correct?
+      </p>
 
-      <div className="flex items-center gap-2">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-lg bg-[#121824] text-white font-semibold whitespace-nowrap ${
-            compact ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[11px]'
-          }`}
-        >
-          <PointerFingerIcon size={compact ? 10 : 12} className="text-[#00D2FF]" />
-          <span>Alesha menunjuk jawaban</span>
-        </span>
+      <div className="space-y-1.5">
+        <div className="bg-[#F4F7FA] rounded-lg px-2 py-1 flex items-center justify-between gap-2">
+          <span className={`font-medium text-[#526075] truncate ${compact ? 'text-[8.5px]' : 'text-[11px]'}`}>
+            A. She go to school
+          </span>
+          <span className={`font-mono font-bold text-[#526075] shrink-0 ${compact ? 'text-[8px]' : 'text-[10px]'}`}>
+            14%
+          </span>
+        </div>
+
+        <div className="bg-[#EEF4FF] rounded-lg px-2 py-1 flex items-center justify-between gap-2">
+          <span className={`font-bold text-[#0052FF] truncate ${compact ? 'text-[8.5px]' : 'text-[11px]'}`}>
+            B. She goes to school
+          </span>
+          <span className={`font-mono font-bold text-[#0052FF] shrink-0 ${compact ? 'text-[8px]' : 'text-[10px]'}`}>
+            86%
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -173,6 +293,23 @@ function BoardScene({ activeTab, compact = false }) {
 
 export default function DownloadPage({ onNavigate }) {
   const [activeTab, setActiveTab] = useState('grammar');
+
+  const boardProps = useMemo(() => {
+    return {
+      slide: DEMO_SLIDES[activeTab] || DEMO_SLIDES.grammar,
+      boardTheme: 'dark',
+      showGrid: true,
+      readOnly: true,
+      edgeToEdge: true,
+      tool: 'select',
+      selectedIds: [],
+      laserPoint: activeTab === 'focus' ? { x: 640, y: 470 } : null,
+      magnifierState: activeTab === 'focus' ? { x: 860, y: 470, zoom: 2.2 } : null,
+      studentPointers: activeTab === 'blank' ? DEMO_STUDENT_POINTERS : [],
+      blankStates: activeTab === 'blank' ? DEMO_BLANK_STATES : {},
+      selfPeerId: 'demo-student',
+    };
+  }, [activeTab]);
 
   return (
     <div className="min-h-screen w-full bg-[#F4F7FA] text-[#121824] flex flex-col">
@@ -238,8 +375,8 @@ export default function DownloadPage({ onNavigate }) {
       </header>
 
       <main className="flex-1">
-        {/* Hero & Device Mockups Section */}
-        <section className="bg-[#F4F7FA] py-14 sm:py-20">
+        {/* Hero & Real Overlapping Device Mockups Section */}
+        <section className="bg-[#F4F7FA] py-12 sm:py-16 overflow-hidden">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
             <div className="max-w-[740px] mx-auto text-center space-y-4">
               <div className="flex items-center justify-center gap-3">
@@ -263,7 +400,7 @@ export default function DownloadPage({ onNavigate }) {
               </p>
 
               {/* Interactive Feature Preview Switcher */}
-              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
                 {PREVIEW_TABS.map((tab) => {
                   const isActive = activeTab === tab.id;
                   return (
@@ -284,167 +421,216 @@ export default function DownloadPage({ onNavigate }) {
               </div>
             </div>
 
-            {/* Dual-Device Mockup Stage */}
-            <div className="max-w-[1120px] mx-auto mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              {/* Real Desktop Monitor Mockup — Tampilan Guru */}
-              <div className="lg:col-span-7">
-                <div className="relative w-full select-none">
-                  <img
-                    src="/mockup-monitor.jpg"
-                    alt="Monitor Desktop Belajar Bareng"
-                    className="w-full h-auto block mix-blend-multiply"
-                  />
-                  <div
-                    className="absolute overflow-hidden flex flex-col justify-between p-2.5 sm:p-4"
-                    style={{
-                      top: '21%',
-                      bottom: '32.7%',
-                      left: '19%',
-                      right: '19%',
-                    }}
-                  >
-                    {/* Top Teacher Workspace Row */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <div className="bg-[#F4F7FA] rounded-lg px-2 py-1 inline-flex items-center gap-2">
-                          <img
-                            src="/logomark.svg"
-                            alt="Belajar Bareng"
-                            className="w-3.5 h-3.5 object-contain shrink-0"
-                          />
-                          <span className="font-mono text-[10px] font-bold text-[#121824] whitespace-nowrap">
-                            KAV-204
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#526075] whitespace-nowrap">
-                            <UsersIcon size={10} />
-                            <span>14</span>
-                          </span>
-                          <span className="font-mono text-[10px] font-medium text-[#526075] whitespace-nowrap">
-                            24:10
-                          </span>
-                        </div>
-
-                        <div className="bg-[#F4F7FA] rounded-lg px-1.5 py-1 inline-flex items-center gap-1">
-                          <span className="font-mono text-[10px] font-bold text-[#121824] whitespace-nowrap">
-                            1/4
-                          </span>
-                          <span className="w-4 h-4 rounded bg-white text-[#121824] flex items-center justify-center shrink-0">
-                            <PlusIcon size={9} />
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                          <MicIcon size={12} />
-                        </span>
-                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
-                          <UsersIcon size={12} />
-                        </span>
-                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F4F7FA] text-[#DC2626] flex items-center justify-center shrink-0">
-                          <RecordCircleIcon size={12} />
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Center Whiteboard Canvas */}
-                    <div className="px-1 sm:px-4 py-1">
-                      <BoardScene activeTab={activeTab} />
-                    </div>
-
-                    {/* Bottom Teacher Floating Toolbar */}
-                    <div className="flex justify-center">
-                      <div className="bg-[#F4F7FA] rounded-xl px-2 py-1 inline-flex items-center gap-1">
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <MousePointerIcon size={12} />
-                        </span>
-                        <span className="w-6 h-6 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                          <TypeIcon size={12} />
-                        </span>
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <PenToolIcon size={12} />
-                        </span>
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <HighlighterIcon size={12} />
-                        </span>
-                        <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
-                          <ZoomInIcon size={12} />
-                        </span>
-                        <div className="pl-1 flex items-center gap-1">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#121824] shrink-0" />
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#0052FF] shrink-0" />
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] shrink-0" />
-                        </div>
-                      </div>
-                    </div>
+            {/* Large Overlapping Monitor + Latest iPhone Stage (No Box Framing) */}
+            <div className="max-w-[1100px] mx-auto mt-10 relative sm:pb-12">
+              {/* Real Desktop Monitor — Tampilan Guru */}
+              <div className="w-full sm:w-[90%] relative select-none">
+                <img
+                  src="/mockup-monitor.png"
+                  alt="Monitor Desktop Belajar Bareng"
+                  className="w-full h-auto block mix-blend-multiply"
+                />
+                <div
+                  className="absolute overflow-hidden bg-[#121824] pointer-events-none"
+                  style={{
+                    top: '5.09%',
+                    bottom: '29.06%',
+                    left: '3.75%',
+                    right: '3.88%',
+                  }}
+                >
+                  {/* Real App BoardStage */}
+                  <div className="w-full h-full">
+                    <BoardStage {...boardProps} />
                   </div>
-                </div>
-                <p className="text-[12.5px] font-semibold text-[#526075] text-center -mt-4">
-                  Tampilan Papan Pengajar (Windows &amp; Browser)
-                </p>
-              </div>
 
-              {/* Real Latest iPhone Landscape Mockup — Tampilan Siswa */}
-              <div className="lg:col-span-5">
-                <div className="relative w-full select-none">
-                  <img
-                    src="/mockup-iphone.jpg"
-                    alt="iPhone Terbaru Belajar Bareng"
-                    className="w-full h-auto block mix-blend-multiply"
-                  />
-                  <div
-                    className="absolute overflow-hidden flex flex-col justify-between py-2.5 pr-3 pl-6 sm:pl-7 rounded-[18px]"
-                    style={{
-                      top: '23.2%',
-                      bottom: '23.3%',
-                      left: '18.1%',
-                      right: '18.2%',
-                    }}
-                  >
-                    {/* Top Student Info Bar */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="bg-[#F4F7FA] rounded-lg px-2 py-0.5 inline-flex items-center gap-2">
-                        <span className="font-mono text-[9.5px] font-bold text-[#121824] whitespace-nowrap">
-                          KAV-204
-                        </span>
-                        <span className="font-mono text-[9.5px] text-[#526075] whitespace-nowrap">
-                          Hal 1/4
-                        </span>
-                      </div>
-                      <span className="w-5 h-5 rounded-md bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
-                        <DownloadIcon size={11} />
+                  {/* Real Teacher Top-Left Info & Page Pill */}
+                  <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 flex items-center gap-1.5 z-20">
+                    <div className="bg-white rounded-xl px-2 py-1 shadow-[0_6px_18px_rgba(18,24,36,0.18)] inline-flex items-center gap-2">
+                      <img
+                        src="/logomark.svg"
+                        alt="Belajar Bareng"
+                        className="w-3.5 h-3.5 object-contain shrink-0"
+                      />
+                      <span className="font-mono text-[9.5px] sm:text-[10.5px] font-bold text-[#121824] whitespace-nowrap">
+                        KAV-204
+                      </span>
+                      <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold text-[#526075] whitespace-nowrap">
+                        <UsersIcon size={10} />
+                        <span>14</span>
+                      </span>
+                      <span className="hidden sm:inline font-mono text-[10px] text-[#526075] whitespace-nowrap">
+                        24:10
                       </span>
                     </div>
 
-                    {/* Synchronized Student Canvas */}
-                    <div className="px-1 py-0.5">
-                      <BoardScene activeTab={activeTab} compact />
+                    <div className="bg-white rounded-xl px-2 py-1 shadow-[0_6px_18px_rgba(18,24,36,0.18)] inline-flex items-center gap-1">
+                      <span className="font-mono text-[9.5px] sm:text-[10.5px] font-bold text-[#121824] whitespace-nowrap">
+                        1/4
+                      </span>
+                      <span className="w-4 h-4 rounded-md bg-[#F4F7FA] text-[#121824] flex items-center justify-center shrink-0">
+                        <PlusIcon size={9} />
+                      </span>
                     </div>
+                  </div>
 
-                    {/* Bottom Student Controls */}
-                    <div className="flex justify-center">
-                      <div className="bg-[#F4F7FA] rounded-lg px-1.5 py-1 inline-flex items-center gap-1">
-                        <span className="w-5 h-5 rounded text-[#526075] flex items-center justify-center shrink-0">
-                          <MicIcon size={11} />
-                        </span>
-                        <span className="w-5 h-5 rounded text-[#526075] flex items-center justify-center shrink-0">
-                          <HandIcon size={11} />
-                        </span>
-                        <span className="w-5 h-5 rounded bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                          <PointerFingerIcon size={11} />
-                        </span>
-                        <span className="w-5 h-5 rounded text-[#526075] flex items-center justify-center shrink-0">
-                          <DownloadIcon size={11} />
-                        </span>
-                      </div>
+                  {/* Real Teacher Panel Properties (visible on text/grammar/blank) */}
+                  {(activeTab === 'grammar' || activeTab === 'blank') && (
+                    <div className="hidden md:flex absolute top-3.5 left-1/2 -translate-x-1/2 z-20 bg-white rounded-xl px-2 py-1 shadow-[0_8px_22px_rgba(18,24,36,0.22)] items-center gap-1 text-[9.5px] font-bold text-[#121824]">
+                      <span className="px-1.5 py-0.5 rounded-md text-[#526075]">H1</span>
+                      <span className="px-1.5 py-0.5 rounded-md text-[#526075]">H2</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#0052FF] text-white">H3</span>
+                      <span className="px-1.5 py-0.5 rounded-md text-[#526075]">P</span>
+                      <span className="w-px h-3.5 bg-[#E2E8F0] mx-0.5" />
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#F4F7FA]">Sans</span>
+                      <span className="px-1.5 py-0.5 rounded-md text-[#526075]">Serif</span>
+                      <span className="px-1.5 py-0.5 rounded-md text-[#526075] font-mono">Mono</span>
+                      <span className="w-px h-3.5 bg-[#E2E8F0] mx-0.5" />
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#F4F7FA]">SB</span>
+                      <span className="px-1 font-mono">64</span>
+                      <span className="w-px h-3.5 bg-[#E2E8F0] mx-0.5" />
+                      <span className="w-5 h-5 rounded-md bg-[#F4F7FA] flex items-center justify-center">
+                        <TextAlignLeftIcon size={10} />
+                      </span>
+                      <span className="w-5 h-5 rounded-md text-[#526075] flex items-center justify-center">
+                        <TextAlignCenterIcon size={10} />
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Real Teacher Top-Right Action Pill */}
+                  <div className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 z-20 bg-white rounded-xl p-1 shadow-[0_6px_18px_rgba(18,24,36,0.18)] inline-flex items-center gap-1">
+                    <span className="w-6 h-6 rounded-lg bg-[#059669] text-white flex items-center justify-center shrink-0">
+                      <MicIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                      <UsersIcon size={11} />
+                    </span>
+                    <span className="hidden sm:flex w-6 h-6 rounded-lg text-[#526075] items-center justify-center shrink-0">
+                      <BarChartIcon size={11} />
+                    </span>
+                    <span className="hidden sm:flex w-6 h-6 rounded-lg text-[#526075] items-center justify-center shrink-0">
+                      <MessageSquareIcon size={11} />
+                    </span>
+                    <span className="hidden sm:flex w-6 h-6 rounded-lg text-[#526075] items-center justify-center shrink-0">
+                      <SlidersIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#DC2626] flex items-center justify-center shrink-0">
+                      <RecordCircleIcon size={11} />
+                    </span>
+                  </div>
+
+                  {/* Quick Poll Overlay on Monitor */}
+                  {activeTab === 'poll' && (
+                    <div className="absolute right-4 sm:right-8 top-14 sm:top-16 z-20">
+                      <QuickPollOverlay />
+                    </div>
+                  )}
+
+                  {/* Real Teacher Bottom Floating Toolbar */}
+                  <div className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 z-20 bg-white rounded-2xl px-2 py-1 shadow-[0_8px_24px_rgba(18,24,36,0.22)] inline-flex items-center gap-1">
+                    <span className="hidden sm:flex w-6 h-6 rounded-lg text-[#526075] items-center justify-center shrink-0">
+                      <UndoIcon size={11} />
+                    </span>
+                    <span className="hidden sm:flex w-6 h-6 rounded-lg text-[#526075] items-center justify-center shrink-0">
+                      <RedoIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                      <MousePointerIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
+                      <TypeIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                      <PenToolIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                      <HighlighterIcon size={11} />
+                    </span>
+                    <span className="hidden sm:flex w-6 h-6 rounded-lg text-[#526075] items-center justify-center shrink-0">
+                      <SquareIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                      <EraserIcon size={11} />
+                    </span>
+                    <span className="w-6 h-6 rounded-lg text-[#526075] flex items-center justify-center shrink-0">
+                      <SparklesIcon size={11} />
+                    </span>
+                    <div className="pl-1 flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#121824] shrink-0" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#00D2FF] shrink-0" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#F87171] shrink-0" />
                     </div>
                   </div>
                 </div>
-                <p className="text-[12.5px] font-semibold text-[#526075] text-center -mt-2">
-                  Tampilan Layar Penuh Siswa di HP (iPhone &amp; Android)
-                </p>
+              </div>
+
+              {/* Real Latest iPhone Landscape — Overlapping Bottom-Right of Monitor */}
+              <div className="relative mt-6 mx-auto w-[94%] sm:mt-0 sm:absolute sm:right-0 sm:bottom-0 sm:w-[46%] z-20 select-none">
+                <img
+                  src="/mockup-iphone.png"
+                  alt="iPhone Terbaru Belajar Bareng"
+                  className="w-full h-auto block drop-shadow-[0_26px_54px_rgba(18,24,36,0.28)]"
+                />
+                <div
+                  className="absolute overflow-hidden bg-[#121824] rounded-[18px] sm:rounded-[24px] pointer-events-none"
+                  style={{
+                    top: '6.05%',
+                    bottom: '6.48%',
+                    left: '3.17%',
+                    right: '3.28%',
+                  }}
+                >
+                  {/* Real App BoardStage on Student iPhone */}
+                  <div className="w-full h-full">
+                    <BoardStage {...boardProps} />
+                  </div>
+
+                  {/* Realistic Left-Side Dynamic Island Pill */}
+                  <div className="w-2 h-9 sm:w-2.5 sm:h-11 rounded-full bg-[#090B10] absolute left-2 top-1/2 -translate-y-1/2 z-30" />
+
+                  {/* Real Student Top-Left Pill */}
+                  <div className="absolute top-2 left-6 sm:left-7 z-20 bg-white rounded-lg px-2 py-0.5 shadow-[0_4px_12px_rgba(18,24,36,0.18)] inline-flex items-center gap-1.5">
+                    <span className="font-mono text-[8.5px] sm:text-[9.5px] font-bold text-[#121824] whitespace-nowrap">
+                      KAV-204
+                    </span>
+                    <span className="font-mono text-[8.5px] sm:text-[9.5px] text-[#526075] whitespace-nowrap">
+                      1/4
+                    </span>
+                  </div>
+
+                  {/* Synced Quick Poll Overlay on iPhone */}
+                  {activeTab === 'poll' && (
+                    <div className="absolute right-10 top-1/2 -translate-y-1/2 z-20">
+                      <QuickPollOverlay compact />
+                    </div>
+                  )}
+
+                  {/* Real Student Right-Side Vertical Floating Controls */}
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1">
+                    <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white text-[#121824] shadow-[0_4px_10px_rgba(18,24,36,0.18)] flex items-center justify-center shrink-0">
+                      <DownloadIcon size={10} />
+                    </span>
+                    <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#0052FF] text-white shadow-[0_4px_10px_rgba(18,24,36,0.18)] flex items-center justify-center shrink-0">
+                      <PointerFingerIcon size={10} />
+                    </span>
+                    <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white text-[#121824] shadow-[0_4px_10px_rgba(18,24,36,0.18)] flex items-center justify-center shrink-0">
+                      <HandIcon size={10} />
+                    </span>
+                    <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white text-[#121824] shadow-[0_4px_10px_rgba(18,24,36,0.18)] flex items-center justify-center shrink-0">
+                      <MicIcon size={10} />
+                    </span>
+                    <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white text-[#121824] shadow-[0_4px_10px_rgba(18,24,36,0.18)] flex items-center justify-center shrink-0">
+                      <MessageSquareIcon size={10} />
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
+
+            <p className="text-[13px] font-semibold text-[#526075] text-center mt-6">
+              Tampilan Papan Pengajar di Monitor Desktop &amp; Layar Penuh Siswa di iPhone / Android
+            </p>
           </div>
         </section>
 
