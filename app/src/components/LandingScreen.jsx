@@ -257,7 +257,7 @@ export default function LandingScreen({
 
       <div
         className={`w-full ${
-          isServerWizard ? 'max-w-[440px] mx-auto my-auto space-y-5' : 'max-w-[400px] space-y-6'
+          isServerWizard ? 'max-w-[440px] mx-auto' : 'max-w-[400px] space-y-6'
         }`}
       >
         {/* Official Brand Lockup (hidden in server wizard because logo moves to top-left) */}
@@ -366,8 +366,8 @@ export default function LandingScreen({
             </div>
           </div>
         ) : isServerWizard ? (
-          <div className="space-y-5 text-left">
-            <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-col text-left h-[calc(100dvh-120px)] min-h-[420px] max-h-[600px]">
+            <div className="flex items-baseline justify-between gap-2 shrink-0 mb-5">
               <h1 className="text-[22px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#121824]">
                 Buat Kelas
               </h1>
@@ -377,13 +377,13 @@ export default function LandingScreen({
             </div>
 
             {errorMessage && (
-              <div className="rounded-xl px-4 py-3 text-[12.5px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)]">
+              <div className="rounded-xl px-4 py-3 text-[12.5px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)] mb-3 shrink-0">
                 {errorMessage}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5 overflow-hidden">
-              <div className={`transition-all duration-150 ease-out ${stepAnimClass}`}>
+            <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+              <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden transition-all duration-150 ease-out ${stepAnimClass}`}>
                 {serverStep === 1 && (
                   <div className="space-y-4 text-left">
                     <div>
@@ -440,7 +440,7 @@ export default function LandingScreen({
                 )}
 
                 {serverStep === 2 && (
-                  <div className="bg-white rounded-2xl p-4 border border-[var(--bb-border)] text-left max-h-[60vh] overflow-y-auto">
+                  <div className="bg-white rounded-2xl p-4 border border-[var(--bb-border)] text-left">
                     <RoomSettingsForm
                       settings={createSettings}
                       allStudentsMuted={createAllMuted}
@@ -513,7 +513,7 @@ export default function LandingScreen({
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex items-center justify-between gap-3 pt-4 shrink-0">
                 <button
                   type="button"
                   disabled={serverStep === 1}
