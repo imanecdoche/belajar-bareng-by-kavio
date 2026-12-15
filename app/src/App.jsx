@@ -353,6 +353,7 @@ export default function App() {
           role: msg.role,
           roomCode: msg.roomCode,
           startedAt: msg.startedAt || Date.now(),
+          hostPlan: msg.hostPlan || 'free',
           name: sessionRef.current?.pendingName || (msg.role === 'server' ? 'Kak Fatih' : 'Siswa'),
         });
 
@@ -788,6 +789,7 @@ export default function App() {
         roomCode={session.roomCode}
         teacherName={session.name}
         startedAt={session.startedAt}
+        hostPlan={session.hostPlan || authUser?.plan || 'free'}
         notifications={notifications}
         studentPointers={Object.values(studentPointers)}
         allStudentsMuted={allStudentsMuted}

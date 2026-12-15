@@ -885,14 +885,14 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'recording:state') {
-      if (peer.role !== 'server') return;
+      if (peer.role !== 'server' || room.hostPlan !== 'pro') return;
       room.isRecording = Boolean(msg.recording);
       broadcastRoom(room, { type: 'recording:state', recording: room.isRecording });
       return;
     }
 
     if (msg.type === 'poll:start') {
-      if (peer.role !== 'server') return;
+      if (peer.role !== 'server' || room.hostPlan !== 'pro') return;
       const question = String(msg.question || '').trim().slice(0, 200);
       const rawOptions = Array.isArray(msg.options) ? msg.options : [];
       const options = rawOptions

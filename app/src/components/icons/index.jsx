@@ -516,3 +516,12 @@ export function StopSquareIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function LockIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3.2" y="7" width="9.6" height="6.8" rx="1.8" />
+      <path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" />
+    </svg>
+  );
+}

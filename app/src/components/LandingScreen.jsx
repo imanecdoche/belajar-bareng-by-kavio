@@ -10,6 +10,7 @@ import {
 import RoomSettingsForm from './RoomSettingsForm';
 import PinSixInput from './PinSixInput';
 import TeacherLoginForm from './TeacherLoginForm';
+import ProUpgradeModal from './ProUpgradeModal';
 
 const DEFAULT_PRECLASS_SETTINGS = {
   pinEnabled: false,
@@ -50,6 +51,7 @@ export default function LandingScreen({
   const [showCreateSettings, setShowCreateSettings] = useState(false);
   const [createSettings, setCreateSettings] = useState(DEFAULT_PRECLASS_SETTINGS);
   const [createAllMuted, setCreateAllMuted] = useState(false);
+  const [proModalFeature, setProModalFeature] = useState('');
   const [pinDraft, setPinDraft] = useState('');
 
   useEffect(() => {
@@ -393,6 +395,8 @@ export default function LandingScreen({
               <RoomSettingsForm
                 settings={createSettings}
                 allStudentsMuted={createAllMuted}
+                userPlan={authUser?.plan || 'free'}
+                onRequirePro={(feat) => setProModalFeature(feat)}
                 onChangeSettings={setCreateSettings}
                 onChangeAllStudentsMuted={setCreateAllMuted}
               />
@@ -523,6 +527,12 @@ export default function LandingScreen({
           </div>
         </div>
       )}
+
+      {/* Pro Feature Notice Modal */}
+      <ProUpgradeModal
+        featureName={proModalFeature}
+        onClose={() => setProModalFeature('')}
+      />
 
       {/* Room Not Found Dialog */}
       {roomNotFoundModal && (

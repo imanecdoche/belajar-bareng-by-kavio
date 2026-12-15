@@ -1,36 +1,58 @@
 import PinSixInput, { generateRandomPin6 } from './PinSixInput';
+import { LockIcon } from './icons';
 
-function CustomToggle({ checked, onChange, label }) {
+function CustomToggle({ checked, onChange, label, locked = false, onLockedClick }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        if (locked) {
+          onLockedClick?.();
+          return;
+        }
+        onChange(!checked);
+      }}
       className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
-        checked ? 'bg-[#0052FF]' : 'bg-[#D5DCE6]'
+        locked ? 'bg-[#E2E8F0] opacity-70' : checked ? 'bg-[#0052FF]' : 'bg-[#D5DCE6]'
       }`}
     >
       <span
-        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform flex items-center justify-center ${
+          checked && !locked ? 'translate-x-5' : 'translate-x-0'
         }`}
-      />
+      >
+        {locked && <LockIcon size={11} className="text-[#64748B]" />}
+      </span>
     </button>
   );
 }
 
-function SettingRow({ title, description, checked, onChange }) {
+function SettingRow({ title, description, checked, onChange, locked = false, onLockedClick }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <p className="text-[13px] font-semibold text-[#121824] leading-snug">{title}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-[13px] font-semibold text-[#121824] leading-snug">{title}</p>
+          {locked && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#0052FF] text-[9.5px] font-bold uppercase">
+              Pro
+            </span>
+          )}
+        </div>
         {description && (
           <p className="text-[11.5px] text-[#64748B] leading-snug mt-0.5">{description}</p>
         )}
       </div>
-      <CustomToggle checked={checked} onChange={onChange} label={title} />
+      <CustomToggle
+        checked={checked}
+        onChange={onChange}
+        label={title}
+        locked={locked}
+        onLockedClick={onLockedClick}
+      />
     </div>
   );
 }
@@ -49,9 +71,13 @@ export default function RoomSettingsForm({
   onChangeSettings,
   onChangeAllStudentsMuted,
   showLockOption = false,
+  userPlan = 'pro',
+  onRequirePro,
 }) {
+  const isPro = userPlan === 'pro';
   const s = settings || {};
-  const maxVal = Number(s.maxParticipants || 0);
+  const rawMax = Number(s.maxParticipants || 0);
+  const maxVal = isPro ? rawMax : rawMax > 0 ? Math.min(5, rawMax) : 5;
 
   const patch = (partial) => {
     onChangeSettings?.({ ...s, ...partial });
@@ -72,17 +98,26 @@ export default function RoomSettingsForm({
       <div className="bg-[#F7F9FC] rounded-2xl px-3.5 py-2.5 space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[13px] font-semibold text-[#121824]">PIN Kelas Private</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-[13px] font-semibold text-[#121824]">PIN Kelas Private</p>
+              {!isPro && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#0052FF] text-[9.5px] font-bold uppercase">
+                  Pro
+                </span>
+              )}
+            </div>
             <p className="text-[11.5px] text-[#64748B]">Wajibkan 6 digit PIN untuk masuk kelas</p>
           </div>
           <CustomToggle
-            checked={Boolean(s.pinEnabled)}
+            checked={isPro && Boolean(s.pinEnabled)}
             onChange={handleTogglePin}
             label="PIN Kelas Private"
+            locked={!isPro}
+            onLockedClick={() => onRequirePro?.('PIN Kelas Private 6 Digit')}
           />
         </div>
 
-        {s.pinEnabled && (
+        {isPro && s.pinEnabled && (
           <div className="pt-1 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11.5px] font-semibold text-[#526075]">Masukkan 6 Digit PIN</span>
@@ -108,13 +143,21 @@ export default function RoomSettingsForm({
           <div>
             <p className="text-[13px] font-semibold text-[#121824]">Maksimal Peserta</p>
             <p className="text-[11.5px] text-[#64748B]">
-              {maxVal > 0 ? `Batas ${maxVal} siswa di kelas` : 'Jumlah peserta tidak dibatasi'}
+              {!isPro
+                ? `Paket Free maks. ${maxVal} siswa`
+                : maxVal > 0
+                ? `Batas ${maxVal} siswa di kelas`
+                : 'Jumlah peserta tidak dibatasi'}
             </p>
           </div>
           <div className="flex items-center gap-1 bg-white rounded-xl p-1 shadow-[0_1px_3px_rgba(18,24,36,0.06)]">
             <button
               type="button"
-              onClick={() => patch({ maxParticipants: Math.max(0, maxVal - 1) })}
+              onClick={() =>
+                patch({
+                  maxParticipants: isPro ? Math.max(0, maxVal - 1) : Math.max(1, maxVal - 1),
+                })
+              }
               aria-label="Kurangi Maksimal Peserta"
               className="w-7 h-7 rounded-lg flex items-center justify-center text-[15px] font-bold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer transition"
             >
@@ -125,7 +168,13 @@ export default function RoomSettingsForm({
             </span>
             <button
               type="button"
-              onClick={() => patch({ maxParticipants: Math.min(500, maxVal + 1) })}
+              onClick={() => {
+                if (!isPro && maxVal >= 5) {
+                  onRequirePro?.('Lebih dari 5 Peserta');
+                  return;
+                }
+                patch({ maxParticipants: Math.min(500, maxVal + 1) });
+              }}
               aria-label="Tambah Maksimal Peserta"
               className="w-7 h-7 rounded-lg flex items-center justify-center text-[15px] font-bold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer transition"
             >
@@ -137,18 +186,28 @@ export default function RoomSettingsForm({
         <div className="grid grid-cols-5 gap-1.5">
           {MAX_PRESETS.map((p) => {
             const active = maxVal === p.value;
+            const presetLocked = !isPro && p.value !== 5;
             return (
               <button
                 key={p.value}
                 type="button"
-                onClick={() => patch({ maxParticipants: p.value })}
-                className={`h-8 rounded-xl text-[12px] font-semibold transition cursor-pointer ${
+                onClick={() => {
+                  if (presetLocked) {
+                    onRequirePro?.('Kapasitas Peserta Besar');
+                    return;
+                  }
+                  patch({ maxParticipants: p.value });
+                }}
+                className={`h-8 rounded-xl text-[12px] font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1 ${
                   active
                     ? 'bg-[#0052FF] text-white'
+                    : presetLocked
+                    ? 'bg-white/60 text-[#94A3B8]'
                     : 'bg-white text-[#526075] hover:text-[#121824]'
                 }`}
               >
-                {p.label}
+                {presetLocked && <LockIcon size={11} />}
+                <span>{p.label}</span>
               </button>
             );
           })}
@@ -160,14 +219,18 @@ export default function RoomSettingsForm({
         <SettingRow
           title="Persetujuan Guru"
           description="Siswa menunggu izin guru sebelum masuk"
-          checked={Boolean(s.requireApproval)}
+          checked={isPro && Boolean(s.requireApproval)}
           onChange={(v) => patch({ requireApproval: v })}
+          locked={!isPro}
+          onLockedClick={() => onRequirePro?.('Persetujuan Guru (Waiting Room)')}
         />
         <SettingRow
           title="Tutup Komentar"
           description="Nonaktifkan chat dari sisi siswa"
-          checked={Boolean(s.chatDisabled)}
+          checked={isPro && Boolean(s.chatDisabled)}
           onChange={(v) => patch({ chatDisabled: v })}
+          locked={!isPro}
+          onLockedClick={() => onRequirePro?.('Tutup Komentar Siswa')}
         />
         <SettingRow
           title="Tutup Mic Semua Peserta"

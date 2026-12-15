@@ -49,6 +49,7 @@ import {
   UploadIcon,
   RecordCircleIcon,
   StopSquareIcon,
+  LockIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
@@ -56,6 +57,7 @@ import ChatPanel from './ChatPanel';
 import RoomSettingsForm from './RoomSettingsForm';
 import ColorWheelPopover from './ColorWheelPopover';
 import { TeacherPollPanel } from './QuickPollPanel';
+import ProUpgradeModal from './ProUpgradeModal';
 import {
   isMobileViewport,
   isPortraitMobileViewport,
@@ -124,6 +126,7 @@ export default function ServerWorkspace({
   roomCode,
   teacherName,
   startedAt,
+  hostPlan = 'free',
   notifications = [],
   studentPointers = [],
   allStudentsMuted = false,
@@ -178,7 +181,9 @@ export default function ServerWorkspace({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [proModalFeature, setProModalFeature] = useState('');
   const [recordingStartedAt, setRecordingStartedAt] = useState(null);
+  const isPro = hostPlan === 'pro';
   const templateInputRef = useRef(null);
   const recorderRef = useRef(null);
   const latestRecordStateRef = useRef({});
@@ -865,6 +870,10 @@ export default function ServerWorkspace({
   };
 
   const handleExportPdf = () => {
+    if (!isPro) {
+      setProModalFeature('Export Semua Halaman ke PDF');
+      return;
+    }
     exportAllSlidesToPdf({
       slides,
       boardTheme,
@@ -873,6 +882,10 @@ export default function ServerWorkspace({
   };
 
   const handleToggleRecording = async () => {
+    if (!isPro) {
+      setProModalFeature('Rekam Kelas (Papan + Suara)');
+      return;
+    }
     if (recorderRef.current?.recording) {
       await recorderRef.current.stop();
       recorderRef.current = null;
@@ -906,6 +919,10 @@ export default function ServerWorkspace({
   }, []);
 
   const handleSaveTemplate = () => {
+    if (!isPro) {
+      setProModalFeature('Simpan Materi (.kavio)');
+      return;
+    }
     exportBoardTemplate({
       snapshot: snapshotRef.current,
       roomCode,
@@ -1417,6 +1434,10 @@ export default function ServerWorkspace({
           <button
             type="button"
             onClick={() => {
+              if (!isPro) {
+                setProModalFeature('Quick Poll / Kuis Cepat');
+                return;
+              }
               setPollOpen((v) => {
                 const next = !v;
                 if (next) {
@@ -1428,7 +1449,7 @@ export default function ServerWorkspace({
                 return next;
               });
             }}
-            title="Quick Poll / Kuis Cepat"
+            title={isPro ? 'Quick Poll / Kuis Cepat' : 'Quick Poll (Khusus Pro)'}
             aria-label="Quick Poll"
             className={`relative w-9 h-9 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
               pollOpen
@@ -1437,6 +1458,9 @@ export default function ServerWorkspace({
             }`}
           >
             <BarChartIcon size={18} />
+            {!isPro && (
+              <LockIcon size={10} className="absolute bottom-1 right-1 text-[#0052FF]" />
+            )}
             {activePoll && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0052FF]" />
             )}
@@ -1547,7 +1571,13 @@ export default function ServerWorkspace({
           <button
             type="button"
             onClick={handleToggleRecording}
-            title={isRecording ? 'Hentikan & Simpan Rekaman' : 'Rekam Kelas (Papan + Suara)'}
+            title={
+              !isPro
+                ? 'Rekam Kelas (Khusus Pro)'
+                : isRecording
+                ? 'Hentikan & Simpan Rekaman'
+                : 'Rekam Kelas (Papan + Suara)'
+            }
             className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap tabular-nums ${
               isRecording
                 ? 'bg-[#EF4444] text-white'
@@ -1563,6 +1593,7 @@ export default function ServerWorkspace({
               <>
                 <RecordCircleIcon size={16} className="text-[#EF4444]" />
                 <span className="hidden md:inline">Rekam</span>
+                {!isPro && <LockIcon size={11} className="text-[#0052FF]" />}
               </>
             )}
           </button>
@@ -1616,10 +1647,13 @@ export default function ServerWorkspace({
                     setExportMenuOpen(false);
                     handleExportPdf();
                   }}
-                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                  className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
                 >
-                  <DownloadIcon size={15} />
-                  <span>Semua Halaman (PDF)</span>
+                  <span className="inline-flex items-center gap-2.5">
+                    <DownloadIcon size={15} />
+                    <span>Semua Halaman (PDF)</span>
+                  </span>
+                  {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
                 </button>
                 <div className="h-px bg-black/5 my-1" />
                 <button
@@ -1628,21 +1662,31 @@ export default function ServerWorkspace({
                     setExportMenuOpen(false);
                     handleSaveTemplate();
                   }}
-                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                  className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
                 >
-                  <DownloadIcon size={15} />
-                  <span>Simpan Materi (.kavio)</span>
+                  <span className="inline-flex items-center gap-2.5">
+                    <DownloadIcon size={15} />
+                    <span>Simpan Materi (.kavio)</span>
+                  </span>
+                  {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setExportMenuOpen(false);
+                    if (!isPro) {
+                      setProModalFeature('Muat Materi (.kavio)');
+                      return;
+                    }
                     templateInputRef.current?.click();
                   }}
-                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
+                  className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
                 >
-                  <UploadIcon size={15} />
-                  <span>Muat Materi (.kavio)</span>
+                  <span className="inline-flex items-center gap-2.5">
+                    <UploadIcon size={15} />
+                    <span>Muat Materi (.kavio)</span>
+                  </span>
+                  {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
                 </button>
               </div>
             )}
@@ -1919,12 +1963,19 @@ export default function ServerWorkspace({
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
+                  if (!isPro) {
+                    setProModalFeature('Quick Poll / Kuis Cepat');
+                    return;
+                  }
                   setPollOpen(true);
                 }}
-                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
               >
-                <BarChartIcon size={15} />
-                <span>Quick Poll</span>
+                <span className="inline-flex items-center gap-2.5">
+                  <BarChartIcon size={15} />
+                  <span>Quick Poll</span>
+                </span>
+                {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
               </button>
               <button
                 type="button"
@@ -1963,12 +2014,19 @@ export default function ServerWorkspace({
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
+                  if (!isPro) {
+                    setProModalFeature('Muat Materi (.kavio)');
+                    return;
+                  }
                   templateInputRef.current?.click();
                 }}
-                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
+                className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
               >
-                <UploadIcon size={15} />
-                <span>Muat Materi (.kavio)</span>
+                <span className="inline-flex items-center gap-2.5">
+                  <UploadIcon size={15} />
+                  <span>Muat Materi (.kavio)</span>
+                </span>
+                {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
               </button>
               <button
                 type="button"
@@ -2667,6 +2725,8 @@ export default function ServerWorkspace({
               settings={roomSettings}
               allStudentsMuted={allStudentsMuted}
               showLockOption
+              userPlan={hostPlan}
+              onRequirePro={(feat) => setProModalFeature(feat)}
               onChangeSettings={(next) => onUpdateRoomSettings?.(next)}
               onChangeAllStudentsMuted={(muted) => onUpdateRoomSettings?.(roomSettings, muted)}
             />
@@ -2772,6 +2832,12 @@ export default function ServerWorkspace({
           )}
         </div>
       )}
+
+      {/* Pro Feature Notice Modal */}
+      <ProUpgradeModal
+        featureName={proModalFeature}
+        onClose={() => setProModalFeature('')}
+      />
 
       {/* Confirm End Class Modal */}
       {showEndConfirm && (
