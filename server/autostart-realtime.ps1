@@ -103,11 +103,15 @@ function Start-Tunnel {
   }
 
   if (Test-Path $cfLog) { Remove-Item $cfLog -Force -ErrorAction SilentlyContinue }
+  $cfOut = Join-Path $logDir 'cloudflared-out.log'
+  if (Test-Path $cfOut) { Remove-Item $cfOut -Force -ErrorAction SilentlyContinue }
   Write-Log 'Starting Cloudflare Tunnel -> http://localhost:4080'
   $proc = Start-Process -FilePath $cloudflaredExe `
-    -ArgumentList 'tunnel', '--url', 'http://localhost:4080', '--logfile', $cfLog `
+    -ArgumentList 'tunnel', '--url', 'http://localhost:4080' `
     -WorkingDirectory $serverDir `
     -WindowStyle Hidden `
+    -RedirectStandardOutput $cfOut `
+    -RedirectStandardError $cfLog `
     -PassThru
 
   $tunnelUrl = $null
