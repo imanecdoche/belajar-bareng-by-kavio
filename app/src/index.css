@@ -104,6 +104,26 @@
   .font-mono {
     font-family: var(--bb-font-mono);
   }
+
+  /* Disable native browser text selection & mobile long-press callout globally */
+  html,
+  body,
+  #root,
+  * {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Preserve text selection only inside active inputs & rich text editors */
+  input,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable="true"] * {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
 }
 
 .bb-surface {
