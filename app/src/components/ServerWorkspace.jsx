@@ -103,7 +103,6 @@ const SHAPE_TOOLS = [
 const TOOLS = [
   { id: 'select', label: 'Pilih', key: 'V', Icon: MousePointerIcon },
   { id: 'text', label: 'Teks', key: 'T', Icon: TypeIcon },
-  { id: 'block', label: 'Balok', key: 'B', Icon: BlocksIcon },
   { id: 'laser', label: 'Laser', key: 'L', Icon: SparklesIcon },
   { id: 'pen', label: 'Pena', key: 'P', Icon: PenToolIcon },
   { id: 'highlighter', label: 'Stabilo', key: 'H', Icon: HighlighterIcon },
@@ -159,6 +158,8 @@ export default function ServerWorkspace({
   const [chatOpen, setChatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileInfoExpanded, setMobileInfoExpanded] = useState(false);
+  const mobileInfoTimerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(() => isMobileViewport());
   const [isPortraitMobile, setIsPortraitMobile] = useState(() => isPortraitMobileViewport());
   const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
@@ -695,6 +696,21 @@ export default function ServerWorkspace({
     setSettingsOpen(false);
     setShowStudentsPanel(false);
     setMobileMenuOpen(false);
+    setMobileInfoExpanded(false);
+  }, []);
+
+  const bumpMobileInfoExpand = useCallback(() => {
+    setMobileInfoExpanded(true);
+    if (mobileInfoTimerRef.current) clearTimeout(mobileInfoTimerRef.current);
+    mobileInfoTimerRef.current = setTimeout(() => {
+      setMobileInfoExpanded(false);
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mobileInfoTimerRef.current) clearTimeout(mobileInfoTimerRef.current);
+    };
   }, []);
 
   const handleCopyInviteLink = async (mode = 'link') => {
@@ -1332,45 +1348,71 @@ export default function ServerWorkspace({
         <>
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className={`fixed top-2.5 left-2.5 z-30 flex items-center gap-1.5 bg-white/95 backdrop-blur-md rounded-2xl px-2.5 h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
+            className={`fixed top-2.5 left-2.5 z-30 flex items-center bg-white/95 backdrop-blur-md rounded-2xl h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-all ${
+              mobileInfoExpanded ? 'gap-1.5 px-2.5' : 'w-10 justify-center px-0'
+            } ${
               isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
             }`}
           >
-            <img src="/logomark.svg" alt="Belajar Bareng" className="w-6 h-6 object-contain shrink-0" />
-            <button
-              type="button"
-              onClick={() => handleCopyInviteLink('code')}
-              className="font-mono text-[12px] font-bold tracking-wider text-[#121824] px-1 cursor-pointer"
-              title="Salin Kode Kelas"
-            >
-              {copiedMode === 'code' ? 'Disalin' : roomCode}
-            </button>
-            <span className="w-px h-4 bg-black/10" />
-            <span className="font-mono text-[11px] font-semibold text-[#526075] tabular-nums">
-              {formatDuration(startedAt, now)}
-            </span>
-            <span className="w-px h-4 bg-black/10" />
             <button
               type="button"
               onClick={() => {
-                setShowStudentsPanel((v) => {
-                  const next = !v;
-                  if (next) {
-                    setChatOpen(false);
-                    setSettingsOpen(false);
-                    setMobileMenuOpen(false);
-                  }
-                  return next;
-                });
+                if (mobileInfoExpanded) {
+                  setMobileInfoExpanded(false);
+                } else {
+                  bumpMobileInfoExpand();
+                }
               }}
-              className="relative h-8 px-1.5 rounded-lg inline-flex items-center gap-1 text-[12px] font-bold text-[#121824] cursor-pointer"
+              aria-label="Info Kelas"
+              className="relative w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <UsersIcon size={15} active={showStudentsPanel} />
-              <span>{studentPeers.length}</span>
-              {pendingRequests.length > 0 && (
-                <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+              <img src="/logomark.svg" alt="Belajar Bareng" className="w-6 h-6 object-contain" />
+              {!mobileInfoExpanded && pendingRequests.length > 0 && (
+                <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
               )}
             </button>
+            {mobileInfoExpanded && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopyInviteLink('code');
+                    bumpMobileInfoExpand();
+                  }}
+                  className="font-mono text-[12px] font-bold tracking-wider text-[#121824] px-1 cursor-pointer whitespace-nowrap"
+                  title="Salin Kode Kelas"
+                >
+                  {copiedMode === 'code' ? 'Disalin' : roomCode}
+                </button>
+                <span className="w-px h-4 bg-black/10" />
+                <span className="font-mono text-[11px] font-semibold text-[#526075] tabular-nums whitespace-nowrap">
+                  {formatDuration(startedAt, now)}
+                </span>
+                <span className="w-px h-4 bg-black/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    bumpMobileInfoExpand();
+                    setShowStudentsPanel((v) => {
+                      const next = !v;
+                      if (next) {
+                        setChatOpen(false);
+                        setSettingsOpen(false);
+                        setMobileMenuOpen(false);
+                      }
+                      return next;
+                    });
+                  }}
+                  className="relative h-8 px-1.5 rounded-lg inline-flex items-center gap-1 text-[12px] font-bold text-[#121824] cursor-pointer"
+                >
+                  <UsersIcon size={15} active={showStudentsPanel} />
+                  <span>{studentPeers.length}</span>
+                  {pendingRequests.length > 0 && (
+                    <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+                  )}
+                </button>
+              </>
+            )}
           </div>
 
           <div
