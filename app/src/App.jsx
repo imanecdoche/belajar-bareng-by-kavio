@@ -222,9 +222,11 @@ export default function App() {
         rt.disconnect();
       } else if (msg.type === 'room:pin_required') {
         setConnecting(false);
+        releaseMobileLandscape();
         setPinPrompt({ roomCode: msg.roomCode || '', error: '', attempt: Date.now() });
       } else if (msg.type === 'room:pin_invalid') {
         setConnecting(false);
+        releaseMobileLandscape();
         setPinPrompt({
           roomCode: msg.roomCode || '',
           error: msg.message || 'PIN 6 digit salah. Silakan coba lagi.',
@@ -232,6 +234,7 @@ export default function App() {
         });
       } else if (msg.type === 'room:waiting_approval') {
         setConnecting(false);
+        releaseMobileLandscape();
         setPinPrompt(null);
         setWaitingApproval({ roomCode: msg.roomCode || '' });
       } else if (msg.type === 'room:join_rejected') {
@@ -477,6 +480,7 @@ export default function App() {
   }, []);
 
   const handleStartServer = useCallback(({ name, roomCode, settings, allStudentsMuted: initMuted }) => {
+    requestMobileLandscape();
     setConnecting(true);
     setErrorMessage('');
     const initialSnap = createInitialSnapshot();
@@ -493,6 +497,7 @@ export default function App() {
   }, []);
 
   const handleJoinClient = useCallback(({ name, roomCode, pin }) => {
+    requestMobileLandscape();
     setConnecting(true);
     setErrorMessage('');
     pendingJoinPayloadRef.current = { name, roomCode };
@@ -508,6 +513,7 @@ export default function App() {
   const handleSubmitPin = useCallback((pin) => {
     const base = pendingJoinPayloadRef.current;
     if (!base) return;
+    requestMobileLandscape();
     setConnecting(true);
     if (realtimeRef.current?.connected) {
       realtimeRef.current.send({
