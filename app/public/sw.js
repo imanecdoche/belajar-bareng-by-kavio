@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bbkavio-pwa-v1';
+const CACHE_NAME = 'bbkavio-pwa-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/ws')) return;
+  if (url.pathname.startsWith('/ws') || url.pathname.startsWith('/api')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

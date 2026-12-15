@@ -187,13 +187,6 @@ export default function ServerWorkspace({
   const templateInputRef = useRef(null);
   const recorderRef = useRef(null);
   const latestRecordStateRef = useRef({});
-  latestRecordStateRef.current = {
-    slide: currentSlide,
-    boardTheme,
-    showGrid,
-    laserPoint,
-    studentPointers,
-  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileInfoExpanded, setMobileInfoExpanded] = useState(false);
   const [zenLaserMode, setZenLaserMode] = useState(false);
@@ -288,6 +281,13 @@ export default function ServerWorkspace({
   const boardTheme = snapshot.boardTheme || 'light';
   const showGrid = snapshot.showGrid !== false;
   const hideErrorsForStudent = Boolean(snapshot.hideErrorsForStudent);
+  latestRecordStateRef.current = {
+    slide: currentSlide,
+    boardTheme,
+    showGrid,
+    laserPoint,
+    studentPointers,
+  };
 
   const studentPeers = peers.filter((p) => p.role === 'client');
   const selectedItem =
