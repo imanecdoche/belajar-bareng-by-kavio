@@ -55,6 +55,7 @@ export default function App() {
   const [peers, setPeers] = useState([]);
   const [snapshot, setSnapshot] = useState(() => createInitialSnapshot());
   const [laserPoint, setLaserPoint] = useState(null);
+  const [magnifierState, setMagnifierState] = useState(null);
 
   const [micMuted, setMicMuted] = useState(true);
   const [micAvailable, setMicAvailable] = useState(false);
@@ -98,6 +99,7 @@ export default function App() {
         setSession(null);
         setPeers([]);
         setLaserPoint(null);
+        setMagnifierState(null);
         setHandRaised(false);
         setHostConnected(false);
         setLatencyMs(null);
@@ -356,6 +358,10 @@ export default function App() {
         if (sessionRef.current?.role === 'client') {
           setLaserPoint(msg.point || null);
         }
+      } else if (msg.type === 'magnifier:move') {
+        if (sessionRef.current?.role === 'client') {
+          setMagnifierState(msg.state || null);
+        }
       } else if (msg.type === 'blank:state' && msg.blankId) {
         setBlankStates((prev) => ({ ...prev, [msg.blankId]: msg.state }));
         if (msg.feedbackEvent === 'correct') playCorrectSound();
@@ -489,6 +495,7 @@ export default function App() {
     setSession(null);
     setPeers([]);
     setLaserPoint(null);
+    setMagnifierState(null);
     setHandRaised(false);
     setHostConnected(false);
     setLatencyMs(null);
@@ -565,6 +572,7 @@ export default function App() {
       latencyMs={latencyMs}
       snapshot={snapshot}
       laserPoint={laserPoint}
+      magnifierState={magnifierState}
       micMuted={micMuted}
       micAvailable={micAvailable}
       micNotice={micNotice}

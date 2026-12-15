@@ -183,6 +183,7 @@ export default function ServerWorkspace({
   const pasteCountRef = useRef(0);
   const lastLiveBroadcastRef = useRef(0);
   const lastLaserBroadcastRef = useRef(0);
+  const lastMagnifierBroadcastRef = useRef(0);
   const prevToolBeforeSpaceRef = useRef(null);
 
   const slides = snapshot.slides || [];
@@ -519,6 +520,17 @@ export default function ServerWorkspace({
       if (!pt || now - lastLaserBroadcastRef.current >= 24) {
         lastLaserBroadcastRef.current = now;
         realtime.send({ type: 'laser:move', point: pt });
+      }
+    },
+    [realtime]
+  );
+
+  const handleMagnifierChange = useCallback(
+    (state) => {
+      const now = Date.now();
+      if (!state || now - lastMagnifierBroadcastRef.current >= 24) {
+        lastMagnifierBroadcastRef.current = now;
+        realtime.send({ type: 'magnifier:move', state: state || null });
       }
     },
     [realtime]
@@ -1119,6 +1131,7 @@ export default function ServerWorkspace({
           onLiveItemsChange={handleLiveItemsChange}
           laserPoint={laserPoint}
           onLaserMove={handleLaserMove}
+          onMagnifierChange={handleMagnifierChange}
           studentPointers={studentPointers}
           onTempEraserStart={handleTempEraserStart}
           onTempEraserEnd={handleTempEraserEnd}

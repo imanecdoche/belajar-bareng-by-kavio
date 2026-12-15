@@ -39,6 +39,7 @@ export default function ClientWorkspace({
   latencyMs,
   snapshot,
   laserPoint,
+  magnifierState = null,
   micMuted,
   micAvailable,
   micNotice,
@@ -308,6 +309,7 @@ export default function ClientWorkspace({
           showGrid={showGrid}
           readOnly={true}
           laserPoint={laserPoint}
+          magnifierState={magnifierState}
           zoomMode={zoomMode}
           edgeToEdge={true}
           rotated90={isPortraitMobile}

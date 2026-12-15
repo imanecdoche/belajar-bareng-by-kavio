@@ -1283,7 +1283,35 @@ const ROLE_COMMON_VERBS = new Set([
   'explain', 'explains', 'explained', 'explaining', 'practice', 'practices', 'practiced',
 ]);
 
+const ROLE_TIME_UNITS = new Set([
+  'second', 'seconds', 'minute', 'minutes', 'hour', 'hours',
+  'day', 'days', 'week', 'weeks', 'month', 'months', 'year', 'years',
+  'morning', 'afternoon', 'evening', 'night', 'midnight', 'noon', 'weekend',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'january', 'february', 'march', 'april', 'may', 'june', 'july',
+  'august', 'september', 'october', 'november', 'december',
+  'time', 'decade', 'century',
+]);
+const ROLE_TIME_ADVERBS = new Set([
+  'yesterday', 'today', 'tomorrow', 'tonight', 'now', 'then',
+  'soon', 'later', 'already', 'yet', 'lately', 'recently', 'ago',
+]);
+
+function isYearToken(lower) {
+  return /^(19|20)\d{2}$/.test(lower);
+}
+
+function isTimeExprToken(lower) {
+  return (
+    isYearToken(lower) ||
+    ROLE_TIME_UNITS.has(lower) ||
+    ROLE_TIME_ADVERBS.has(lower) ||
+    /^\d{1,2}(:\d{2})?(am|pm)?$/.test(lower)
+  );
+}
+
 function isLikelyAdjective(lower) {
+  if (isYearToken(lower)) return false;
   if (ADJECTIVES_NOMINAL.has(lower) || ROLE_EXTRA_ADJECTIVES.has(lower) || ROLE_NUMBERS.has(lower)) {
     return true;
   }
@@ -1359,6 +1387,94 @@ export function analyzeSentenceRoles(text = '') {
       const lower = tok.lower;
       const nextTok = tokens[i + 1]?.isWord ? tokens[i + 1] : null;
       const next2Tok = tokens[i + 2]?.isWord ? tokens[i + 2] : null;
+      const next3Tok = tokens[i + 3]?.isWord ? tokens[i + 3] : null;
+
+      // 0. Adverb of Time multi-word phrases
+      // e.g., "since 2027", "since yesterday", "since last year", "in 2020", "on Monday", "at 7 pm", "by tomorrow"
+      if (
+        (lower === 'since' || lower === 'in' || lower === 'on' || lower === 'at' || lower === 'by' || lower === 'until' || lower === 'before' || lower === 'after') &&
+        nextTok
+      ) {
+        if (isTimeExprToken(nextTok.lower)) {
+          const phrase = [tok.text, nextTok.text];
+          let step = 2;
+          if (next2Tok && (next2Tok.lower === 'am' || next2Tok.lower === 'pm' || isYearToken(next2Tok.lower))) {
+            phrase.push(next2Tok.text);
+            step = 3;
+          }
+          segments.push({ text: phrase.join(' '), role: 'Adverb of Time' });
+          prevRole = 'Adverb';
+          i += step;
+          continue;
+        }
+        if (
+          (nextTok.lower === 'last' || nextTok.lower === 'next' || nextTok.lower === 'this' || nextTok.lower === 'the') &&
+          next2Tok &&
+          isTimeExprToken(next2Tok.lower)
+        ) {
+          segments.push({
+            text: `${tok.text} ${nextTok.text} ${next2Tok.text}`,
+            role: 'Adverb of Time',
+          });
+          prevRole = 'Adverb';
+          i += 3;
+          continue;
+        }
+      }
+
+      // e.g., "for 3 years", "for two hours", "for a week"
+      if (
+        lower === 'for' &&
+        nextTok &&
+        next2Tok &&
+        (/^\d+$/.test(nextTok.lower) || ROLE_NUMBERS.has(nextTok.lower) || nextTok.lower === 'a' || nextTok.lower === 'an' || nextTok.lower === 'many' || nextTok.lower === 'several') &&
+        ROLE_TIME_UNITS.has(next2Tok.lower)
+      ) {
+        segments.push({
+          text: `${tok.text} ${nextTok.text} ${next2Tok.text}`,
+          role: 'Adverb of Time',
+        });
+        prevRole = 'Adverb';
+        i += 3;
+        continue;
+      }
+
+      // e.g., "last week", "next month", "every day", "this morning"
+      if (
+        (lower === 'last' || lower === 'next' || lower === 'this' || lower === 'every') &&
+        nextTok &&
+        ROLE_TIME_UNITS.has(nextTok.lower)
+      ) {
+        segments.push({ text: `${tok.text} ${nextTok.text}`, role: 'Adverb of Time' });
+        prevRole = 'Adverb';
+        i += 2;
+        continue;
+      }
+
+      // e.g., "two days ago", "3 years ago"
+      if (
+        (/^\d+$/.test(lower) || ROLE_NUMBERS.has(lower) || lower === 'a' || lower === 'an') &&
+        nextTok &&
+        ROLE_TIME_UNITS.has(nextTok.lower) &&
+        next2Tok &&
+        next2Tok.lower === 'ago'
+      ) {
+        segments.push({
+          text: `${tok.text} ${nextTok.text} ${next2Tok.text}`,
+          role: 'Adverb of Time',
+        });
+        prevRole = 'Adverb';
+        i += 3;
+        continue;
+      }
+
+      // Standalone time adverbs ("yesterday", "today", "tomorrow", "now") or standalone year ("2027")
+      if (ROLE_TIME_ADVERBS.has(lower) || isYearToken(lower)) {
+        segments.push({ text: tok.text, role: 'Adverb of Time' });
+        prevRole = 'Adverb';
+        i += 1;
+        continue;
+      }
 
       // 1. Conjunction resets clause state
       if (ROLE_CONJUNCTIONS.has(lower)) {

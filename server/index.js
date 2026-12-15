@@ -367,6 +367,12 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'magnifier:move') {
+      if (peer.role !== 'server') return;
+      broadcastRoom(room, { type: 'magnifier:move', state: msg.state || null }, peer.peerId);
+      return;
+    }
+
     if (msg.type === 'slide:change') {
       if (peer.role !== 'server') return;
       if (room.snapshot && typeof msg.activeSlideIndex === 'number') {

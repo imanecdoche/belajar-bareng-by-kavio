@@ -66,6 +66,8 @@ export default function BoardStage({
   onLiveItemsChange,
   laserPoint = null,
   onLaserMove,
+  magnifierState = null,
+  onMagnifierChange,
   zoomMode = 'fit',
   edgeToEdge = false,
   rotated90 = false,
@@ -233,6 +235,20 @@ export default function BoardStage({
       window.removeEventListener('wheel', onWheel);
     };
   }, [readOnly]);
+
+  // Broadcast teacher's magnifier state live to students
+  useEffect(() => {
+    if (readOnly || !onMagnifierChange) return;
+    if (magnifierActive && cursorBoardPt) {
+      onMagnifierChange({
+        x: Math.round(cursorBoardPt.x),
+        y: Math.round(cursorBoardPt.y),
+        zoom: magnifierZoom,
+      });
+    } else {
+      onMagnifierChange(null);
+    }
+  }, [readOnly, magnifierActive, cursorBoardPt, magnifierZoom, onMagnifierChange]);
 
   // Track highlighted text selection inside active richEditor to position floating recolor bar
   useEffect(() => {
@@ -3071,19 +3087,27 @@ export default function BoardStage({
           </div>
         )}
 
-        {/* Optical Magnifier Lens (Hold Z + Scroll) */}
-        {!readOnly && magnifierActive && cursorBoardPt && (
-          <MagnifierLens
-            point={cursorBoardPt}
-            zoom={magnifierZoom}
-            stageScale={scale}
-            items={items}
-            boardTheme={boardTheme}
-            showGrid={showGrid}
-            blankStates={blankStates}
-            selfPeerId={selfPeerId}
-          />
-        )}
+        {/* Optical Magnifier Lens (Teacher Hold Z + Scroll, synced live to Student) */}
+        {(() => {
+          const activeLens = !readOnly
+            ? magnifierActive && cursorBoardPt
+              ? { x: cursorBoardPt.x, y: cursorBoardPt.y, zoom: magnifierZoom }
+              : null
+            : magnifierState;
+          if (!activeLens) return null;
+          return (
+            <MagnifierLens
+              point={{ x: activeLens.x, y: activeLens.y }}
+              zoom={activeLens.zoom || 2.2}
+              stageScale={scale}
+              items={items}
+              boardTheme={boardTheme}
+              showGrid={showGrid}
+              blankStates={blankStates}
+              selfPeerId={selfPeerId}
+            />
+          );
+        })()}
 
         {/* Student Pointing Indicators */}
         {studentPointers.map((sp) => (
