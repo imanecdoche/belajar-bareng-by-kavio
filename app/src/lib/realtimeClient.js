@@ -1,6 +1,32 @@
-function resolveWsUrl() {
+function normalizeWsScheme(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.startsWith('https://')) return `wss://${s.slice(8)}`;
+  if (s.startsWith('http://')) return `ws://${s.slice(7)}`;
+  return s;
+}
+
+export function resolveWsUrl() {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const qp = normalizeWsScheme(params.get('ws') || '');
+    if (qp) {
+      try {
+        window.localStorage?.setItem('bb_ws_url', qp);
+      } catch {
+        // ignore storage errors
+      }
+      return qp;
+    }
+    try {
+      const saved = normalizeWsScheme(window.localStorage?.getItem('bb_ws_url') || '');
+      if (saved) return saved;
+    } catch {
+      // ignore
+    }
+  }
   if (import.meta.env.VITE_WS_URL) {
-    return import.meta.env.VITE_WS_URL;
+    return normalizeWsScheme(import.meta.env.VITE_WS_URL);
   }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
@@ -54,10 +80,25 @@ export class RealtimeClient {
     }
 
     const url = resolveWsUrl();
+    let opened = false;
+    const connectTimer = setTimeout(() => {
+      if (!opened && ws.readyState !== WebSocket.OPEN) {
+        this.manualClose = true;
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+        this.emit({ type: 'ws:timeout', url });
+      }
+    }, 6500);
+
     const ws = new WebSocket(url);
     this.ws = ws;
 
     ws.onopen = () => {
+      opened = true;
+      clearTimeout(connectTimer);
       this.connected = true;
       this.emit({ type: 'ws:status', connected: true });
       if (this.lastConnectPayload) {
@@ -89,6 +130,7 @@ export class RealtimeClient {
     };
 
     ws.onclose = () => {
+      clearTimeout(connectTimer);
       this.connected = false;
       this.stopPing();
       this.emit({ type: 'ws:status', connected: false });

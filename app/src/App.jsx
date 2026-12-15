@@ -165,6 +165,11 @@ export default function App() {
     wsHandlerRef.current = (msg) => {
       if (msg.type === 'ws:status') {
         setWsConnected(msg.connected);
+      } else if (msg.type === 'ws:timeout') {
+        setConnecting(false);
+        setErrorMessage(
+          'Server realtime belum terhubung. Pastikan server WebSocket aktif dan VITE_WS_URL sudah dikonfigurasi.'
+        );
       } else if (msg.type === 'latency') {
         setLatencyMs(msg.ms);
       } else if (msg.type === 'room:error') {
