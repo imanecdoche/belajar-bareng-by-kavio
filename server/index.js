@@ -165,6 +165,7 @@ function completeStudentJoin(room, peer, name) {
     snapshot: room.snapshot,
     blankStates: room.blankStates || {},
     messages: room.messages || [],
+    activePoll: room.activePoll || null,
     peers: getRoomRoster(room),
   });
 
@@ -305,6 +306,7 @@ wss.on('connection', (ws) => {
           snapshot: msg.initialSnapshot || null,
           blankStates: {},
           messages: [],
+          activePoll: null,
           settings: initialSettings,
           startedAt: Date.now(),
           allStudentsMuted: initialAllMuted,
@@ -351,6 +353,7 @@ wss.on('connection', (ws) => {
         snapshot: room.snapshot,
         blankStates: room.blankStates || {},
         messages: room.messages || [],
+        activePoll: room.activePoll || null,
         peers: getRoomRoster(room),
       });
       broadcastRoster(room);
@@ -602,6 +605,56 @@ wss.on('connection', (ws) => {
         message: 'Permintaan masuk kelas ditolak oleh guru.',
       });
       notifyHostPendingRequests(room);
+      return;
+    }
+
+    if (msg.type === 'poll:start') {
+      if (peer.role !== 'server') return;
+      const question = String(msg.question || '').trim().slice(0, 200);
+      const rawOptions = Array.isArray(msg.options) ? msg.options : [];
+      const options = rawOptions
+        .map((o, idx) => ({
+          id: String(o?.id || `opt-${idx}`),
+          label: String(o?.label || '').trim().slice(0, 80),
+        }))
+        .filter((o) => o.label)
+        .slice(0, 6);
+      if (options.length < 2) return;
+      room.activePoll = {
+        id: `poll-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        question,
+        options,
+        votes: {}, // peerId -> { optionId, name }
+        status: 'open',
+        createdAt: Date.now(),
+      };
+      broadcastRoom(room, { type: 'poll:state', poll: room.activePoll });
+      return;
+    }
+
+    if (msg.type === 'poll:vote') {
+      if (!room.activePoll || room.activePoll.status !== 'open') return;
+      const optId = String(msg.optionId || '');
+      if (!room.activePoll.options.some((o) => o.id === optId)) return;
+      room.activePoll.votes[peer.peerId] = {
+        optionId: optId,
+        name: peer.name || 'Siswa',
+      };
+      broadcastRoom(room, { type: 'poll:state', poll: room.activePoll });
+      return;
+    }
+
+    if (msg.type === 'poll:close') {
+      if (peer.role !== 'server' || !room.activePoll) return;
+      room.activePoll.status = 'closed';
+      broadcastRoom(room, { type: 'poll:state', poll: room.activePoll });
+      return;
+    }
+
+    if (msg.type === 'poll:clear') {
+      if (peer.role !== 'server') return;
+      room.activePoll = null;
+      broadcastRoom(room, { type: 'poll:state', poll: null });
       return;
     }
 

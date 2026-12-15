@@ -58,6 +58,7 @@ export default function App() {
   const [laserPoint, setLaserPoint] = useState(null);
   const [magnifierState, setMagnifierState] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
+  const [activePoll, setActivePoll] = useState(null);
   const [roomSettings, setRoomSettings] = useState({
     pinEnabled: false,
     pin: '',
@@ -302,6 +303,7 @@ export default function App() {
         setSelfPeerId(msg.peerId || null);
         setBlankStates(msg.blankStates || {});
         setChatMessages(Array.isArray(msg.messages) ? msg.messages : []);
+        setActivePoll(msg.activePoll || null);
         if (msg.snapshot) {
           setSnapshot(msg.snapshot);
         }
@@ -451,6 +453,8 @@ export default function App() {
         if (sessionRef.current?.role === 'client') {
           setMagnifierState(msg.state || null);
         }
+      } else if (msg.type === 'poll:state') {
+        setActivePoll(msg.poll || null);
       } else if (msg.type === 'chat:message' && msg.message) {
         setChatMessages((prev) => {
           if (prev.some((m) => m.id === msg.message.id)) return prev;
@@ -661,6 +665,7 @@ export default function App() {
     setStudentPointers({});
     setBlankStates({});
     setChatMessages([]);
+    setActivePoll(null);
     setPendingRequests([]);
     setPinPrompt(null);
     setWaitingApproval(null);
@@ -669,6 +674,22 @@ export default function App() {
 
   const handleSendChat = useCallback((text) => {
     realtimeRef.current?.send({ type: 'chat:send', text });
+  }, []);
+
+  const handleStartPoll = useCallback(({ question, options }) => {
+    realtimeRef.current?.send({ type: 'poll:start', question, options });
+  }, []);
+
+  const handleClosePoll = useCallback(() => {
+    realtimeRef.current?.send({ type: 'poll:close' });
+  }, []);
+
+  const handleClearPoll = useCallback(() => {
+    realtimeRef.current?.send({ type: 'poll:clear' });
+  }, []);
+
+  const handleVotePoll = useCallback((optionId) => {
+    realtimeRef.current?.send({ type: 'poll:vote', optionId });
   }, []);
 
   if (!session) {
@@ -725,6 +746,10 @@ export default function App() {
         onBlankFeedback={handleBlankFeedback}
         chatMessages={chatMessages}
         onSendChat={handleSendChat}
+        activePoll={activePoll}
+        onStartPoll={handleStartPoll}
+        onClosePoll={handleClosePoll}
+        onClearPoll={handleClearPoll}
         roomSettings={roomSettings}
         onUpdateRoomSettings={handleUpdateRoomSettings}
         pendingRequests={pendingRequests}
@@ -765,6 +790,8 @@ export default function App() {
       onBlankUpdate={handleBlankUpdate}
       chatMessages={chatMessages}
       onSendChat={handleSendChat}
+      activePoll={activePoll}
+      onVotePoll={handleVotePoll}
       roomSettings={roomSettings}
     />
   );

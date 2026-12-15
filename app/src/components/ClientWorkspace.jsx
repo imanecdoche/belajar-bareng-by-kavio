@@ -16,9 +16,10 @@ import {
 } from './icons';
 import BoardStage from './BoardStage';
 import ChatPanel from './ChatPanel';
+import { StudentPollCard } from './QuickPollPanel';
 import { createEmptySlide } from '../lib/boardModel';
 import { formatDuration } from '../lib/soundEffects';
-import { exportBoardSlideToPng } from '../lib/boardExport';
+import { exportBoardSlideToPng, exportAllSlidesToPdf } from '../lib/boardExport';
 import {
   isMobileViewport,
   isPortraitMobileViewport,
@@ -57,6 +58,8 @@ export default function ClientWorkspace({
   onBlankUpdate,
   chatMessages = [],
   onSendChat,
+  activePoll = null,
+  onVotePoll,
   roomSettings = {},
 }) {
   const [zoomMode, setZoomMode] = useState('fit');
@@ -65,6 +68,8 @@ export default function ClientWorkspace({
   const [now, setNow] = useState(() => Date.now());
   const [panelOpen, setPanelOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const [dismissedPollId, setDismissedPollId] = useState(null);
   const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [pointMode, setPointMode] = useState(false);
   const [localPoint, setLocalPoint] = useState(null);
@@ -313,10 +318,12 @@ export default function ClientWorkspace({
       onClick={() => {
         if (panelOpen) setPanelOpen(false);
         if (chatOpen) setChatOpen(false);
+        if (downloadMenuOpen) setDownloadMenuOpen(false);
       }}
       onPointerDown={() => {
         if (panelOpen) setPanelOpen(false);
         if (chatOpen) setChatOpen(false);
+        if (downloadMenuOpen) setDownloadMenuOpen(false);
       }}
       style={{ backgroundColor: boardTheme === 'dark' ? '#0c1018' : 'var(--bb-bg-app)' }}
       className={
@@ -500,23 +507,72 @@ export default function ClientWorkspace({
         className="absolute bottom-4 right-4 z-30 flex flex-col items-center gap-2"
       >
         {roomSettings.allowBoardDownload !== false && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              exportBoardSlideToPng({
-                slide: currentSlide,
-                boardTheme,
-                roomCode,
-                slideIndex: activeSlideIndex,
-              });
-            }}
-            title="Simpan Papan ke PNG"
-            aria-label="Simpan Papan ke PNG"
-            className="w-11 h-11 rounded-full bg-white text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)] shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center transition cursor-pointer"
-          >
-            <DownloadIcon size={18} />
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (slides.length > 1) {
+                  setDownloadMenuOpen((v) => !v);
+                  setPanelOpen(false);
+                  setChatOpen(false);
+                } else {
+                  exportBoardSlideToPng({
+                    slide: currentSlide,
+                    boardTheme,
+                    roomCode,
+                    slideIndex: activeSlideIndex,
+                  });
+                }
+              }}
+              title="Simpan Papan (PNG / PDF)"
+              aria-label="Simpan Papan"
+              className={`w-11 h-11 rounded-full shadow-[0_8px_24px_rgba(18,24,36,0.14)] flex items-center justify-center transition cursor-pointer ${
+                downloadMenuOpen
+                  ? 'bg-[var(--bb-primary)] text-white'
+                  : 'bg-white text-[var(--bb-text-primary)] hover:bg-[var(--bb-bg-well)]'
+              }`}
+            >
+              <DownloadIcon size={18} />
+            </button>
+            {downloadMenuOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute right-[54px] top-0 w-[184px] bg-white rounded-2xl p-1.5 shadow-[0_14px_36px_rgba(18,24,36,0.20)] space-y-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDownloadMenuOpen(false);
+                    exportBoardSlideToPng({
+                      slide: currentSlide,
+                      boardTheme,
+                      roomCode,
+                      slideIndex: activeSlideIndex,
+                    });
+                  }}
+                  className="w-full h-9 px-3 rounded-xl text-left text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                >
+                  Halaman Ini (PNG)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDownloadMenuOpen(false);
+                    exportAllSlidesToPdf({
+                      slides,
+                      boardTheme,
+                      roomCode,
+                    });
+                  }}
+                  className="w-full h-9 px-3 rounded-xl text-left text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
+                >
+                  Semua Halaman (PDF)
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         <button
@@ -607,6 +663,16 @@ export default function ClientWorkspace({
           {panelOpen ? <XIcon size={18} /> : <MenuIcon size={18} />}
         </button>
       </div>
+
+      {/* Student Live Quick Poll Card */}
+      {activePoll && activePoll.id !== dismissedPollId && (
+        <StudentPollCard
+          activePoll={activePoll}
+          selfPeerId={selfPeerId}
+          onVote={onVotePoll}
+          onDismiss={() => setDismissedPollId(activePoll.id)}
+        />
+      )}
 
       {/* Floating Chat Panel */}
       {chatOpen && (

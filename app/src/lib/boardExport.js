@@ -23,12 +23,16 @@ function loadImage(src) {
   });
 }
 
-export async function exportBoardSlideToPng({
-  slide,
-  boardTheme = 'light',
-  roomCode = 'KELAS',
-  slideIndex = 0,
-}) {
+function triggerFileDownload(href, filename) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+export async function renderSlideToCanvas({ slide, boardTheme = 'light' }) {
   const items = slide?.items || [];
   const canvas = document.createElement('canvas');
   canvas.width = BOARD_WIDTH;
@@ -242,30 +246,177 @@ export async function exportBoardSlideToPng({
     }
   }
 
+  return canvas;
+}
+
+export async function exportBoardSlideToPng({
+  slide,
+  boardTheme = 'light',
+  roomCode = 'KELAS',
+  slideIndex = 0,
+}) {
+  const canvas = await renderSlideToCanvas({ slide, boardTheme });
   const filename = `BelajarBareng_${roomCode}_Halaman_${slideIndex + 1}.png`;
-  const triggerDownload = (href) => {
-    const a = document.createElement('a');
-    a.href = href;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
 
   if (canvas.toBlob) {
     await new Promise((resolve) => {
       canvas.toBlob((blob) => {
         if (blob) {
           const objUrl = URL.createObjectURL(blob);
-          triggerDownload(objUrl);
+          triggerFileDownload(objUrl, filename);
           setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
         } else {
-          triggerDownload(canvas.toDataURL('image/png'));
+          triggerFileDownload(canvas.toDataURL('image/png'), filename);
         }
         resolve();
       }, 'image/png');
     });
   } else {
-    triggerDownload(canvas.toDataURL('image/png'));
+    triggerFileDownload(canvas.toDataURL('image/png'), filename);
   }
+}
+
+function base64ToUint8Array(base64) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Pure-JS zero-dependency multi-page 16:9 landscape PDF builder from JPEG canvases.
+ */
+function buildPdfFromJpegs(jpegBytesList, imgW = BOARD_WIDTH, imgH = BOARD_HEIGHT) {
+  const pageW = 960;
+  const pageH = 540;
+  const enc = new TextEncoder();
+  const chunks = [];
+  let offset = 0;
+
+  const pushStr = (s) => {
+    const b = enc.encode(s);
+    chunks.push(b);
+    offset += b.length;
+  };
+  const pushBytes = (b) => {
+    chunks.push(b);
+    offset += b.length;
+  };
+
+  pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+  const offsets = [0]; // 1-indexed object offsets
+  const n = jpegBytesList.length;
+  // Object layout:
+  // 1: Catalog
+  // 2: Pages
+  // For each page i (0..n-1):
+  //   pageObjId    = 3 + i * 3
+  //   contentObjId = 4 + i * 3
+  //   imgObjId     = 5 + i * 3
+  const pageIds = [];
+  for (let i = 0; i < n; i += 1) {
+    pageIds.push(`${3 + i * 3} 0 R`);
+  }
+
+  offsets[1] = offset;
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  offsets[2] = offset;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.join(' ')}] /Count ${n} >>\nendobj\n`);
+
+  for (let i = 0; i < n; i += 1) {
+    const pageObjId = 3 + i * 3;
+    const contentObjId = 4 + i * 3;
+    const imgObjId = 5 + i * 3;
+    const jpegBytes = jpegBytesList[i];
+    const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
+
+    offsets[pageObjId] = offset;
+    pushStr(
+      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`
+    );
+
+    offsets[contentObjId] = offset;
+    pushStr(
+      `${contentObjId} 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`
+    );
+
+    offsets[imgObjId] = offset;
+    pushStr(
+      `${imgObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+  }
+
+  const xrefOffset = offset;
+  const totalObjs = 2 + n * 3;
+  pushStr(`xref\n0 ${totalObjs + 1}\n`);
+  pushStr('0000000000 65535 f \n');
+  for (let id = 1; id <= totalObjs; id += 1) {
+    pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+  }
+  pushStr(
+    `trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  );
+
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+export async function exportAllSlidesToPdf({
+  slides = [],
+  boardTheme = 'light',
+  roomCode = 'KELAS',
+}) {
+  if (!slides.length) return;
+  const jpegBytesList = [];
+  for (const slide of slides) {
+    const canvas = await renderSlideToCanvas({ slide, boardTheme });
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const base64 = dataUrl.split(',')[1] || '';
+    jpegBytesList.push(base64ToUint8Array(base64));
+  }
+  const pdfBlob = buildPdfFromJpegs(jpegBytesList, BOARD_WIDTH, BOARD_HEIGHT);
+  const url = URL.createObjectURL(pdfBlob);
+  triggerFileDownload(url, `BelajarBareng_${roomCode}_SemuaHalaman.pdf`);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export function exportBoardTemplate({ snapshot, roomCode = 'MATERI' }) {
+  const payload = {
+    format: 'kavio-board-v1',
+    exportedAt: new Date().toISOString(),
+    boardTheme: snapshot?.boardTheme || 'light',
+    showGrid: snapshot?.showGrid !== false,
+    slides: Array.isArray(snapshot?.slides) ? snapshot.slides : [],
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().slice(0, 10);
+  triggerFileDownload(url, `Materi_BelajarBareng_${roomCode}_${stamp}.kavio.json`);
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+export async function parseBoardTemplateFile(file) {
+  if (!file) throw new Error('File tidak ditemukan.');
+  const raw = await file.text();
+  const parsed = JSON.parse(raw);
+  if (!parsed || !Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+    throw new Error('Format file materi tidak valid.');
+  }
+  return {
+    boardTheme: parsed.boardTheme === 'dark' ? 'dark' : 'light',
+    showGrid: parsed.showGrid !== false,
+    activeSlideIndex: 0,
+    slides: parsed.slides.map((s, idx) => ({
+      id: s?.id || `slide-${Date.now()}-${idx + 1}`,
+      title: s?.title || `Halaman ${idx + 1}`,
+      items: Array.isArray(s?.items) ? s.items : [],
+    })),
+  };
 }

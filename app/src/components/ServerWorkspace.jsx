@@ -45,12 +45,15 @@ import {
   MenuIcon,
   MaximizeIcon,
   MinimizeIcon,
+  BarChartIcon,
+  UploadIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
 import ChatPanel from './ChatPanel';
 import RoomSettingsForm from './RoomSettingsForm';
 import ColorWheelPopover from './ColorWheelPopover';
+import { TeacherPollPanel } from './QuickPollPanel';
 import {
   isMobileViewport,
   isPortraitMobileViewport,
@@ -69,7 +72,12 @@ import {
   pointsToSmoothSvgPath,
 } from '../lib/boardModel';
 import { formatDuration } from '../lib/soundEffects';
-import { exportBoardSlideToPng } from '../lib/boardExport';
+import {
+  exportBoardSlideToPng,
+  exportAllSlidesToPdf,
+  exportBoardTemplate,
+  parseBoardTemplateFile,
+} from '../lib/boardExport';
 import {
   TEXT_PRESETS,
   FONT_FAMILIES,
@@ -136,6 +144,10 @@ export default function ServerWorkspace({
   onBlankFeedback,
   chatMessages = [],
   onSendChat,
+  activePoll = null,
+  onStartPoll,
+  onClosePoll,
+  onClearPoll,
   roomSettings = {},
   onUpdateRoomSettings,
   pendingRequests = [],
@@ -157,6 +169,9 @@ export default function ServerWorkspace({
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const templateInputRef = useRef(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileInfoExpanded, setMobileInfoExpanded] = useState(false);
   const [zenLaserMode, setZenLaserMode] = useState(false);
@@ -696,6 +711,8 @@ export default function ServerWorkspace({
     setColorWheelOpen(false);
     setChatOpen(false);
     setSettingsOpen(false);
+    setPollOpen(false);
+    setExportMenuOpen(false);
     setShowStudentsPanel(false);
     setMobileMenuOpen(false);
     setMobileInfoExpanded(false);
@@ -828,6 +845,42 @@ export default function ServerWorkspace({
       roomCode,
       slideIndex: activeSlideIndex,
     });
+  };
+
+  const handleExportPdf = () => {
+    exportAllSlidesToPdf({
+      slides,
+      boardTheme,
+      roomCode,
+    });
+  };
+
+  const handleSaveTemplate = () => {
+    exportBoardTemplate({
+      snapshot: snapshotRef.current,
+      roomCode,
+    });
+  };
+
+  const handleImportTemplateFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const loaded = await parseBoardTemplateFile(file);
+      const prevSnap = snapshotRef.current;
+      setUndoStack((u) => [...u.slice(-29), prevSnap]);
+      pushBoardSync({
+        ...prevSnap,
+        boardTheme: loaded.boardTheme,
+        showGrid: loaded.showGrid,
+        slides: loaded.slides,
+        activeSlideIndex: 0,
+      });
+      setSelectedIds([]);
+    } catch {
+      // ignore invalid template file
+    }
   };
 
   // Keyboard shortcuts for fast PC teaching without touchscreen
@@ -1310,6 +1363,35 @@ export default function ServerWorkspace({
             )}
           </button>
 
+          {/* Quick Poll Toggle (icon-only, clean header) */}
+          <button
+            type="button"
+            onClick={() => {
+              setPollOpen((v) => {
+                const next = !v;
+                if (next) {
+                  setShowStudentsPanel(false);
+                  setChatOpen(false);
+                  setSettingsOpen(false);
+                  setExportMenuOpen(false);
+                }
+                return next;
+              });
+            }}
+            title="Quick Poll / Kuis Cepat"
+            aria-label="Quick Poll"
+            className={`relative w-9 h-9 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+              pollOpen
+                ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+            }`}
+          >
+            <BarChartIcon size={18} />
+            {activePoll && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0052FF]" />
+            )}
+          </button>
+
           {/* Room Settings Toggle (icon-only, clean header) */}
           <button
             type="button"
@@ -1411,15 +1493,86 @@ export default function ServerWorkspace({
             <span>Ujian</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleExportPng}
-            title="Simpan Halaman PNG"
-            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5 cursor-pointer transition whitespace-nowrap"
-          >
-            <DownloadIcon size={16} />
-            <span>PNG</span>
-          </button>
+          <div className="relative hidden sm:block">
+            <button
+              type="button"
+              onClick={() => {
+                setExportMenuOpen((v) => {
+                  const next = !v;
+                  if (next) {
+                    setShowStudentsPanel(false);
+                    setChatOpen(false);
+                    setSettingsOpen(false);
+                    setPollOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              title="Simpan / Muat Materi & Export"
+              className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap ${
+                exportMenuOpen
+                  ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
+                  : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
+              }`}
+            >
+              <DownloadIcon size={16} />
+              <span>Export</span>
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute right-0 top-11 z-40 w-[224px] bg-white rounded-2xl p-1.5 shadow-[0_14px_40px_rgba(18,24,36,0.18)] space-y-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    handleExportPng();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                >
+                  <DownloadIcon size={15} />
+                  <span>Halaman Ini (PNG)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    handleExportPdf();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                >
+                  <DownloadIcon size={15} />
+                  <span>Semua Halaman (PDF)</span>
+                </button>
+                <div className="h-px bg-black/5 my-1" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    handleSaveTemplate();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+                >
+                  <DownloadIcon size={15} />
+                  <span>Simpan Materi (.kavio)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    templateInputRef.current?.click();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
+                >
+                  <UploadIcon size={15} />
+                  <span>Muat Materi (.kavio)</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -1670,6 +1823,17 @@ export default function ServerWorkspace({
               <button
                 type="button"
                 onClick={() => {
+                  setMobileMenuOpen(false);
+                  setPollOpen(true);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                <BarChartIcon size={15} />
+                <span>Quick Poll</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   handleExportPng();
                   setMobileMenuOpen(false);
                 }}
@@ -1677,6 +1841,39 @@ export default function ServerWorkspace({
               >
                 <DownloadIcon size={15} />
                 <span>Simpan Papan PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleExportPdf();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                <DownloadIcon size={15} />
+                <span>Export Semua PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleSaveTemplate();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                <DownloadIcon size={15} />
+                <span>Simpan Materi (.kavio)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  templateInputRef.current?.click();
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
+              >
+                <UploadIcon size={15} />
+                <span>Muat Materi (.kavio)</span>
               </button>
               <button
                 type="button"
@@ -2328,6 +2525,28 @@ export default function ServerWorkspace({
             </div>
           ))}
         </div>
+      )}
+
+      {/* Hidden Board Template File Input */}
+      <input
+        ref={templateInputRef}
+        type="file"
+        accept=".json,.kavio,application/json"
+        onChange={handleImportTemplateFile}
+        className="hidden"
+      />
+
+      {/* Floating Quick Poll Panel */}
+      {pollOpen && (
+        <TeacherPollPanel
+          activePoll={activePoll}
+          totalStudents={studentPeers.length}
+          onStartPoll={onStartPoll}
+          onClosePoll={onClosePoll}
+          onClearPoll={onClearPoll}
+          onDismiss={() => setPollOpen(false)}
+          className="fixed top-16 right-4 z-40"
+        />
       )}
 
       {/* Floating Live Room Settings Panel */}

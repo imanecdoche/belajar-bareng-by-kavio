@@ -482,3 +482,20 @@ export function UngroupIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function BarChartIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M3 13V8.5M8 13V3M13 13V6" />
+    </svg>
+  );
+}
+
+export function UploadIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M8 10.5V2.5M5 5.5L8 2.5L11 5.5" />
+      <path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1" />
+    </svg>
+  );
+}
