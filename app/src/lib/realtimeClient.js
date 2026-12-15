@@ -32,6 +32,51 @@ export function resolveWsUrl() {
   return `${proto}//${window.location.host}/ws`;
 }
 
+const REMOTE_WS_CONFIG_URL = 'https://bbkavio.vercel.app/ws-config.json';
+
+async function resolveWsUrlAsync() {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const qp = normalizeWsScheme(params.get('ws') || '');
+    if (qp) return resolveWsUrl();
+    try {
+      const saved = normalizeWsScheme(window.localStorage?.getItem('bb_ws_url') || '');
+      if (saved) return saved;
+    } catch {
+      // ignore
+    }
+
+    // In local dev (vite proxy /ws), prefer local ws unless remote config is needed
+    const isLocalDev =
+      window.location.hostname === 'localhost' &&
+      window.location.protocol === 'http:' &&
+      window.location.port !== '';
+    if (!isLocalDev) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        const configUrl =
+          window.location.hostname === 'bbkavio.vercel.app'
+            ? '/ws-config.json'
+            : REMOTE_WS_CONFIG_URL;
+        const res = await fetch(`${configUrl}?t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const remoteUrl = normalizeWsScheme(data?.wsUrl || '');
+          if (remoteUrl) return remoteUrl;
+        }
+      } catch {
+        // fall back to static VITE_WS_URL / host
+      }
+    }
+  }
+  return resolveWsUrl();
+}
+
 export class RealtimeClient {
   constructor() {
     this.ws = null;
@@ -62,7 +107,7 @@ export class RealtimeClient {
     }
   }
 
-  connectAndJoin(joinMessage) {
+  async connectAndJoin(joinMessage) {
     this.manualClose = false;
     this.lastConnectPayload = joinMessage;
 
@@ -79,7 +124,8 @@ export class RealtimeClient {
       }
     }
 
-    const url = resolveWsUrl();
+    const url = await resolveWsUrlAsync();
+    if (this.manualClose) return;
     let opened = false;
     const connectTimer = setTimeout(() => {
       if (!opened && ws.readyState !== WebSocket.OPEN) {
