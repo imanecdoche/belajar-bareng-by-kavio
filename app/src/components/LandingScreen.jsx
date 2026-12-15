@@ -4,6 +4,7 @@ import {
   SmartphoneIcon,
   ArrowRightIcon,
   MicIcon,
+  DownloadIcon,
 } from './icons';
 
 export default function LandingScreen({
@@ -21,6 +22,41 @@ export default function LandingScreen({
 }) {
   const [name, setName] = useState(mode === 'server' ? 'Kak Fatih' : '');
   const [roomCode, setRoomCode] = useState(initialRoomCode);
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const isStandalone =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true);
+    if (isStandalone) return;
+
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     setName(mode === 'server' ? 'Kak Fatih' : '');
@@ -183,6 +219,19 @@ export default function LandingScreen({
               )}
             </form>
           </>
+        )}
+
+        {installPrompt && (
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className="bb-btn-secondary h-9 px-3.5 text-[12.5px] font-semibold inline-flex items-center gap-1.5"
+            >
+              <DownloadIcon size={15} />
+              <span>Install Aplikasi</span>
+            </button>
+          </div>
         )}
       </div>
 
