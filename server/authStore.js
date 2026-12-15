@@ -27,20 +27,72 @@ function getAuthSecret() {
 
 const AUTH_SECRET = getAuthSecret();
 
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password, storedHash) {
+  if (!password || !storedHash || !storedHash.includes(':')) return false;
+  const [salt, expectedHex] = storedHash.split(':');
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(String(password), salt, 64);
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(derived, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeAccountEmail(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('@')) return s;
+  return `${s}@kavio.id`;
+}
+
 function loadDb() {
   ensureDataDir();
-  if (!fs.existsSync(DB_FILE)) {
-    const empty = { users: {} };
-    fs.writeFileSync(DB_FILE, JSON.stringify(empty, null, 2), 'utf8');
-    return empty;
+  let db = { users: {} };
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      const raw = fs.readFileSync(DB_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed?.users && typeof parsed.users === 'object') {
+        db = { users: parsed.users };
+      }
+    } catch {
+      db = { users: {} };
+    }
   }
-  try {
-    const raw = fs.readFileSync(DB_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return { users: parsed?.users && typeof parsed.users === 'object' ? parsed.users : {} };
-  } catch {
-    return { users: {} };
+
+  // Ensure at least one bootstrap admin exists
+  const hasAdmin = Object.values(db.users).some((u) => u?.role === 'admin');
+  if (!hasAdmin) {
+    const adminEmail = normalizeAccountEmail(process.env.ADMIN_EMAIL || 'admin@kavio.id');
+    const adminPass = process.env.ADMIN_PASSWORD || 'kavioadmin123';
+    const existing = db.users[adminEmail];
+    db.users[adminEmail] = {
+      ...(existing || {}),
+      email: adminEmail,
+      name: existing?.name || 'Admin Kavio',
+      picture: existing?.picture || '',
+      passwordHash: existing?.passwordHash || hashPassword(adminPass),
+      role: 'admin',
+      plan: 'pro',
+      status: 'active',
+      expiresAt: null,
+      notes: existing?.notes || 'Bootstrap Admin',
+      createdAt: existing?.createdAt || Date.now(),
+      lastLoginAt: existing?.lastLoginAt || null,
+    };
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
   }
+
+  return db;
 }
 
 function saveDb(db) {
@@ -138,7 +190,7 @@ function getConfiguredAdminEmails() {
   );
 }
 
-function normalizeUserRecord(user) {
+function sanitizePublicUser(user) {
   if (!user) return null;
   const now = Date.now();
   let plan = user.plan === 'pro' ? 'pro' : 'free';
@@ -156,33 +208,57 @@ function normalizeUserRecord(user) {
     status: user.status === 'suspended' ? 'suspended' : 'active',
     expiresAt,
     notes: user.notes || '',
+    hasPassword: Boolean(user.passwordHash),
     createdAt: user.createdAt || now,
     lastLoginAt: user.lastLoginAt || null,
   };
 }
 
 export function getEffectivePlan(user) {
-  const norm = normalizeUserRecord(user);
+  const norm = sanitizePublicUser(user);
   if (!norm || norm.status === 'suspended') return 'free';
   return norm.plan;
 }
 
+export function authenticateWithPassword({ email, password }) {
+  const cleanEmail = normalizeAccountEmail(email);
+  if (!cleanEmail || !password) {
+    throw new Error('Email dan password wajib diisi.');
+  }
+  const db = loadDb();
+  const raw = db.users[cleanEmail];
+  if (!raw || !raw.passwordHash) {
+    throw new Error('Email atau password salah.');
+  }
+  if (!verifyPassword(password, raw.passwordHash)) {
+    throw new Error('Email atau password salah.');
+  }
+  const updated = {
+    ...raw,
+    lastLoginAt: Date.now(),
+  };
+  const pub = sanitizePublicUser(updated);
+  if (pub.plan !== updated.plan || pub.expiresAt !== updated.expiresAt) {
+    updated.plan = pub.plan;
+    updated.expiresAt = pub.expiresAt;
+  }
+  db.users[cleanEmail] = updated;
+  saveDb(db);
+  return pub;
+}
+
 export function upsertSignedInUser({ email, name, picture }) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanEmail = normalizeAccountEmail(email);
   if (!cleanEmail) throw new Error('Email wajib diisi.');
 
   const db = loadDb();
   const adminEmails = getConfiguredAdminEmails();
-  const hasAnyAdmin = Object.values(db.users).some((u) => u.role === 'admin');
   const existing = db.users[cleanEmail];
   const now = Date.now();
 
-  const shouldBeAdmin =
-    adminEmails.has(cleanEmail) ||
-    existing?.role === 'admin' ||
-    (!hasAnyAdmin && Object.keys(db.users).length === 0);
+  const shouldBeAdmin = adminEmails.has(cleanEmail) || existing?.role === 'admin';
 
-  const next = normalizeUserRecord({
+  const record = {
     ...(existing || {}),
     email: cleanEmail,
     name: name || existing?.name || cleanEmail.split('@')[0],
@@ -193,25 +269,28 @@ export function upsertSignedInUser({ email, name, picture }) {
     expiresAt: existing?.expiresAt ?? null,
     createdAt: existing?.createdAt || now,
     lastLoginAt: now,
-  });
+  };
+  const pub = sanitizePublicUser(record);
+  record.plan = pub.plan;
+  record.expiresAt = pub.expiresAt;
 
-  db.users[cleanEmail] = next;
+  db.users[cleanEmail] = record;
   saveDb(db);
-  return next;
+  return pub;
 }
 
 export function getUserByEmail(email) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanEmail = normalizeAccountEmail(email);
   if (!cleanEmail) return null;
   const db = loadDb();
   const raw = db.users[cleanEmail];
   if (!raw) return null;
-  const norm = normalizeUserRecord(raw);
-  if (norm.plan !== raw.plan || norm.expiresAt !== raw.expiresAt) {
-    db.users[cleanEmail] = norm;
+  const pub = sanitizePublicUser(raw);
+  if (pub.plan !== raw.plan || pub.expiresAt !== raw.expiresAt) {
+    db.users[cleanEmail] = { ...raw, plan: pub.plan, expiresAt: pub.expiresAt };
     saveDb(db);
   }
-  return norm;
+  return pub;
 }
 
 export function listAllUsers() {
@@ -219,12 +298,12 @@ export function listAllUsers() {
   let changed = false;
   const result = [];
   for (const [email, raw] of Object.entries(db.users)) {
-    const norm = normalizeUserRecord(raw);
-    if (norm.plan !== raw.plan || norm.expiresAt !== raw.expiresAt) {
-      db.users[email] = norm;
+    const pub = sanitizePublicUser(raw);
+    if (pub.plan !== raw.plan || pub.expiresAt !== raw.expiresAt) {
+      db.users[email] = { ...raw, plan: pub.plan, expiresAt: pub.expiresAt };
       changed = true;
     }
-    result.push(norm);
+    result.push(pub);
   }
   if (changed) saveDb(db);
   return result.sort((a, b) => (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0));
@@ -233,6 +312,7 @@ export function listAllUsers() {
 export function adminUpdateUser({
   email,
   name,
+  password,
   plan,
   status,
   addDays,
@@ -240,16 +320,22 @@ export function adminUpdateUser({
   role,
   notes,
 }) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanEmail = normalizeAccountEmail(email);
   if (!cleanEmail || !cleanEmail.includes('@')) {
-    throw new Error('Format email tidak valid.');
+    throw new Error('Format email/username tidak valid.');
   }
 
   const db = loadDb();
-  const existing = db.users[cleanEmail] || {
+  const existing = db.users[cleanEmail];
+  if (!existing && (!password || String(password).length < 6)) {
+    throw new Error('Password minimal 6 karakter untuk akun baru.');
+  }
+
+  const baseRecord = existing || {
     email: cleanEmail,
     name: cleanEmail.split('@')[0],
     picture: '',
+    passwordHash: '',
     role: 'teacher',
     plan: 'free',
     status: 'active',
@@ -259,33 +345,43 @@ export function adminUpdateUser({
     lastLoginAt: null,
   };
 
-  let nextPlan = plan === 'pro' || plan === 'free' ? plan : existing.plan;
-  let nextExpiresAt = existing.expiresAt;
+  let nextPlan = plan === 'pro' || plan === 'free' ? plan : baseRecord.plan;
+  let nextExpiresAt = baseRecord.expiresAt;
 
   if (typeof addDays === 'number' && addDays > 0) {
-    const base =
-      existing.plan === 'pro' && existing.expiresAt && existing.expiresAt > Date.now()
-        ? existing.expiresAt
+    const baseTime =
+      baseRecord.plan === 'pro' && baseRecord.expiresAt && baseRecord.expiresAt > Date.now()
+        ? baseRecord.expiresAt
         : Date.now();
     nextPlan = 'pro';
-    nextExpiresAt = base + addDays * 24 * 60 * 60 * 1000;
+    nextExpiresAt = baseTime + addDays * 24 * 60 * 60 * 1000;
   } else if (expiresAt !== undefined) {
     nextExpiresAt = expiresAt ? Number(expiresAt) : null;
   } else if (nextPlan === 'free') {
     nextExpiresAt = null;
   }
 
-  const next = normalizeUserRecord({
-    ...existing,
-    ...(name ? { name: String(name).trim() } : {}),
-    plan: nextPlan,
-    status: status === 'suspended' || status === 'active' ? status : existing.status,
-    expiresAt: nextExpiresAt,
-    role: role === 'admin' || role === 'teacher' ? role : existing.role,
-    ...(notes !== undefined ? { notes: String(notes).slice(0, 300) } : {}),
-  });
+  const nextPasswordHash =
+    password && String(password).trim().length >= 6
+      ? hashPassword(String(password).trim())
+      : baseRecord.passwordHash;
 
-  db.users[cleanEmail] = next;
+  const updated = {
+    ...baseRecord,
+    ...(name ? { name: String(name).trim() } : {}),
+    passwordHash: nextPasswordHash,
+    plan: nextPlan,
+    status: status === 'suspended' || status === 'active' ? status : baseRecord.status,
+    expiresAt: nextExpiresAt,
+    role: role === 'admin' || role === 'teacher' ? role : baseRecord.role,
+    ...(notes !== undefined ? { notes: String(notes).slice(0, 300) } : {}),
+  };
+
+  const pub = sanitizePublicUser(updated);
+  updated.plan = pub.plan;
+  updated.expiresAt = pub.expiresAt;
+
+  db.users[cleanEmail] = updated;
   saveDb(db);
-  return next;
+  return pub;
 }

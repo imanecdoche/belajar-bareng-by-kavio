@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import {
   verifyGoogleIdToken,
+  authenticateWithPassword,
   signSessionToken,
   verifySessionToken,
   upsertSignedInUser,
@@ -358,6 +359,25 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (urlPath === '/api/auth/login' && req.method === 'POST') {
+    try {
+      const body = await readRequestJson(req);
+      const user = authenticateWithPassword({
+        email: body.email,
+        password: body.password,
+      });
+      if (user.status === 'suspended') {
+        sendHttpJson(res, 403, { error: 'Akun Anda sedang dinonaktifkan oleh admin.' });
+        return;
+      }
+      const token = signSessionToken({ email: user.email, role: user.role });
+      sendHttpJson(res, 200, { token, user });
+    } catch (err) {
+      sendHttpJson(res, 401, { error: err?.message || 'Email atau password salah.' });
+    }
+    return;
+  }
+
   if (urlPath === '/api/auth/google' && req.method === 'POST') {
     try {
       const body = await readRequestJson(req);
@@ -371,36 +391,6 @@ const server = http.createServer(async (req, res) => {
       sendHttpJson(res, 200, { token, user });
     } catch (err) {
       sendHttpJson(res, 401, { error: err?.message || 'Autentikasi Google gagal.' });
-    }
-    return;
-  }
-
-  if (urlPath === '/api/auth/dev' && req.method === 'POST') {
-    const hasGoogleClient = Boolean(process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID);
-    if (hasGoogleClient && process.env.ALLOW_DEV_LOGIN !== 'true') {
-      sendHttpJson(res, 403, { error: 'Mode login lokal dinonaktifkan.' });
-      return;
-    }
-    try {
-      const body = await readRequestJson(req);
-      const email = String(body.email || '').trim().toLowerCase();
-      if (!email || !email.includes('@')) {
-        sendHttpJson(res, 400, { error: 'Masukkan email yang valid.' });
-        return;
-      }
-      const user = upsertSignedInUser({
-        email,
-        name: String(body.name || email.split('@')[0]).trim(),
-        picture: '',
-      });
-      if (user.status === 'suspended') {
-        sendHttpJson(res, 403, { error: 'Akun Anda sedang dinonaktifkan oleh admin.' });
-        return;
-      }
-      const token = signSessionToken({ email: user.email, role: user.role });
-      sendHttpJson(res, 200, { token, user });
-    } catch (err) {
-      sendHttpJson(res, 400, { error: err?.message || 'Gagal masuk.' });
     }
     return;
   }
@@ -449,6 +439,7 @@ const server = http.createServer(async (req, res) => {
       const updated = adminUpdateUser({
         email: body.email,
         name: body.name,
+        password: body.password,
         plan: body.plan,
         status: body.status,
         addDays: typeof body.addDays === 'number' ? body.addDays : undefined,

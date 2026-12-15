@@ -66,10 +66,10 @@ export async function loginWithGoogleCredential(credential) {
   return data;
 }
 
-export async function loginDevAccount({ email, name }) {
-  const data = await apiRequest('/api/auth/dev', {
+export async function loginWithPassword({ email, password }) {
+  const data = await apiRequest('/api/auth/login', {
     method: 'POST',
-    body: { email, name },
+    body: { email, password },
   });
   saveAuthSession(data.token, data.user);
   return data;

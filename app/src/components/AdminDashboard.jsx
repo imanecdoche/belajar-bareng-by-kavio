@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchAdminOverview, updateAdminUser } from '../lib/authClient';
-import GoogleSignInButton from './GoogleSignInButton';
+import TeacherLoginForm from './TeacherLoginForm';
 import { ArrowRightIcon, LogOutIcon, PlusIcon, UsersIcon } from './icons';
 
 function formatDateId(ts) {
@@ -29,7 +29,11 @@ export default function AdminDashboard({
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [manualEmail, setManualEmail] = useState('');
-  const [manualDays, setManualDays] = useState(30);
+  const [manualName, setManualName] = useState('');
+  const [manualPassword, setManualPassword] = useState('');
+  const [manualPlanChoice, setManualPlanChoice] = useState('pro-30');
+  const [resetEmail, setResetEmail] = useState(null);
+  const [resetPasswordDraft, setResetPasswordDraft] = useState('');
   const [busyEmail, setBusyEmail] = useState('');
 
   const loadOverview = useCallback(async () => {
@@ -66,15 +70,40 @@ export default function AdminDashboard({
 
   const handleManualAdd = async (e) => {
     e.preventDefault();
-    const clean = manualEmail.trim().toLowerCase();
-    if (!clean) return;
+    const raw = manualEmail.trim().toLowerCase();
+    if (!raw || manualPassword.trim().length < 6) return;
+    const fullEmail = raw.includes('@') ? raw : `${raw}@kavio.id`;
+    const isFree = manualPlanChoice === 'free';
+    const addDays =
+      manualPlanChoice === 'pro-7'
+        ? 7
+        : manualPlanChoice === 'pro-30'
+        ? 30
+        : manualPlanChoice === 'pro-365'
+        ? 365
+        : undefined;
     await handleAction({
-      email: clean,
-      plan: 'pro',
+      email: fullEmail,
+      name: manualName.trim() || fullEmail.split('@')[0],
+      password: manualPassword.trim(),
+      plan: isFree ? 'free' : 'pro',
       status: 'active',
-      addDays: Number(manualDays) || 30,
+      ...(addDays ? { addDays } : { expiresAt: null }),
     });
     setManualEmail('');
+    setManualName('');
+    setManualPassword('');
+  };
+
+  const handleResetPasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (!resetEmail || resetPasswordDraft.trim().length < 6) return;
+    await handleAction({
+      email: resetEmail,
+      password: resetPasswordDraft.trim(),
+    });
+    setResetEmail(null);
+    setResetPasswordDraft('');
   };
 
   if (!authUser) {
@@ -92,7 +121,9 @@ export default function AdminDashboard({
               {error}
             </div>
           )}
-          <GoogleSignInButton onSuccess={onAuthChange} onError={setError} />
+          <div className="bg-white rounded-3xl p-5 shadow-[0_10px_30px_rgba(18,24,36,0.06)]">
+            <TeacherLoginForm onSuccess={onAuthChange} onError={setError} />
+          </div>
           <button
             type="button"
             onClick={() => onNavigate?.('/')}
@@ -208,47 +239,71 @@ export default function AdminDashboard({
           ))}
         </div>
 
-        {/* Manual Activation Form */}
+        {/* Create @kavio.id Teacher Account Form */}
         <form
           onSubmit={handleManualAdd}
-          className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_rgba(18,24,36,0.04)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+          className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_rgba(18,24,36,0.04)] space-y-3"
         >
-          <input
-            type="email"
-            required
-            value={manualEmail}
-            onChange={(e) => setManualEmail(e.target.value)}
-            placeholder="Aktivasi manual email pengajar (mis. tutor@gmail.com)"
-            className="bb-input h-10 px-3.5 text-[13px] flex-1"
-          />
-          <div className="flex items-center gap-1.5 bg-[#F3F5F8] p-1 rounded-xl shrink-0">
-            {[
-              { d: 7, label: '7 Hari' },
-              { d: 30, label: '30 Hari' },
-              { d: 365, label: '1 Tahun' },
-            ].map((opt) => (
-              <button
-                key={opt.d}
-                type="button"
-                onClick={() => setManualDays(opt.d)}
-                className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition ${
-                  manualDays === opt.d
-                    ? 'bg-white text-[#121824] shadow-sm'
-                    : 'text-[#526075]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <p className="text-[13px] font-bold text-[#121824]">
+            Buat Akun Pengajar (@kavio.id)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              required
+              value={manualEmail}
+              onChange={(e) => setManualEmail(e.target.value)}
+              placeholder="Username / email (cth: aldi → aldi@kavio.id)"
+              className="bb-input h-10 px-3 text-[13px]"
+            />
+            <input
+              type="text"
+              value={manualName}
+              onChange={(e) => setManualName(e.target.value)}
+              placeholder="Nama pengajar (cth: Kak Aldi)"
+              className="bb-input h-10 px-3 text-[13px]"
+            />
+            <input
+              type="text"
+              required
+              minLength={6}
+              value={manualPassword}
+              onChange={(e) => setManualPassword(e.target.value)}
+              placeholder="Password (min. 6 karakter)"
+              className="bb-input h-10 px-3 text-[13px]"
+            />
           </div>
-          <button
-            type="submit"
-            disabled={!manualEmail.trim() || Boolean(busyEmail)}
-            className="bb-btn-primary h-10 px-4 text-[13px] shrink-0"
-          >
-            <PlusIcon size={15} />
-            <span>Aktifkan Pro</span>
-          </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1.5 bg-[#F3F5F8] p-1 rounded-xl flex-wrap">
+              {[
+                { id: 'free', label: 'Free' },
+                { id: 'pro-7', label: 'Pro 7 Hari' },
+                { id: 'pro-30', label: 'Pro 30 Hari' },
+                { id: 'pro-365', label: 'Pro 1 Tahun' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setManualPlanChoice(opt.id)}
+                  className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition ${
+                    manualPlanChoice === opt.id
+                      ? 'bg-white text-[#121824] shadow-sm'
+                      : 'text-[#526075]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="submit"
+              disabled={!manualEmail.trim() || manualPassword.trim().length < 6 || Boolean(busyEmail)}
+              className="bb-btn-primary h-10 px-4 text-[13px] shrink-0"
+            >
+              <PlusIcon size={15} />
+              <span>Buat Akun</span>
+            </button>
+          </div>
         </form>
 
         {/* Search & Filter */}
@@ -377,6 +432,17 @@ export default function AdminDashboard({
                         Set Free
                       </button>
                     )}
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setResetEmail(u.email);
+                        setResetPasswordDraft('');
+                      }}
+                      className="h-8 px-2.5 rounded-lg bg-[#F3F5F8] text-[#121824] text-[11.5px] font-semibold hover:bg-[#E2E8F0] cursor-pointer disabled:opacity-50"
+                    >
+                      Reset PW
+                    </button>
                     {u.email !== authUser.email && (
                       <button
                         type="button"
@@ -403,6 +469,51 @@ export default function AdminDashboard({
           )}
         </div>
       </main>
+
+      {/* Reset Password Dialog */}
+      {resetEmail && (
+        <div
+          onClick={() => setResetEmail(null)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleResetPasswordSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl w-full max-w-[360px] p-6 space-y-4 shadow-[0_20px_60px_rgba(18,24,36,0.22)]"
+          >
+            <div>
+              <h2 className="text-[16px] font-bold text-[#121824]">Reset Password</h2>
+              <p className="text-[12.5px] text-[#64748B] mt-0.5 truncate">{resetEmail}</p>
+            </div>
+            <input
+              type="text"
+              required
+              minLength={6}
+              autoFocus
+              value={resetPasswordDraft}
+              onChange={(e) => setResetPasswordDraft(e.target.value)}
+              placeholder="Password baru (min. 6 karakter)"
+              className="bb-input h-10 px-3 text-[13px]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetEmail(null)}
+                className="h-9 px-4 rounded-xl bg-[#F3F5F8] text-[12.5px] font-semibold text-[#526075] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={resetPasswordDraft.trim().length < 6 || Boolean(busyEmail)}
+                className="bb-btn-primary h-9 px-4 text-[12.5px]"
+              >
+                Simpan
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

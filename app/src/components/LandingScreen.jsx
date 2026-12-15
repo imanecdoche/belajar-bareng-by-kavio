@@ -9,7 +9,7 @@ import {
 } from './icons';
 import RoomSettingsForm from './RoomSettingsForm';
 import PinSixInput from './PinSixInput';
-import GoogleSignInButton from './GoogleSignInButton';
+import TeacherLoginForm from './TeacherLoginForm';
 
 const DEFAULT_PRECLASS_SETTINGS = {
   pinEnabled: false,
@@ -203,10 +203,10 @@ export default function LandingScreen({
               <div className="space-y-1">
                 <h2 className="text-[16px] font-bold text-[#121824]">Masuk Akun Pengajar</h2>
                 <p className="text-[12.5px] text-[#64748B]">
-                  Login dengan Google untuk memvalidasi paket &amp; membuka kelas
+                  Masuk dengan akun <span className="font-mono font-semibold text-[#121824]">@kavio.id</span> untuk memvalidasi paket &amp; membuka kelas
                 </p>
               </div>
-              <GoogleSignInButton
+              <TeacherLoginForm
                 onSuccess={onAuthChange}
                 onError={(msg) => onAuthChange?.(null, msg)}
               />
