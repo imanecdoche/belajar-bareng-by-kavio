@@ -725,6 +725,7 @@ export default function ServerWorkspace({
   }, [tool, closeAllOverlays, handleLaserMove]);
 
   const hideChrome = isCanvasInteracting || zenLaserMode;
+  const hideForMobileInspector = isMobile && Boolean(showShapeInspector && !inspectorCollapsed);
 
   useEffect(() => {
     const onEscZen = (e) => {
@@ -1489,7 +1490,9 @@ export default function ServerWorkspace({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             className={`fixed top-2.5 right-2.5 z-30 flex flex-col items-center gap-1 bg-white/95 backdrop-blur-md rounded-2xl py-1.5 w-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-all duration-200 ease-out ${
-              hideChrome ? 'translate-x-20 opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
+              hideChrome || hideForMobileInspector
+                ? 'translate-x-20 opacity-0 pointer-events-none'
+                : 'translate-x-0 opacity-100'
             }`}
           >
             <button
@@ -1794,7 +1797,9 @@ export default function ServerWorkspace({
             ? 'fixed bottom-2.5 left-0 right-0 px-2.5 pointer-events-none'
             : 'relative px-3 pb-3 pt-1'
         } ${
-          hideChrome ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+          hideChrome || hideForMobileInspector
+            ? 'translate-y-28 opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100'
         }`}
       >
         {(tool === 'text' || selectedItem?.type === 'text') && (

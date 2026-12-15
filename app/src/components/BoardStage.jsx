@@ -1668,6 +1668,36 @@ export default function BoardStage({
     return null;
   };
 
+  const isCompactTouch = edgeToEdge || scale < 0.65;
+  const bboxBorder = isCompactTouch ? 'border-[3px] border-[#0052FF]' : 'border-2 border-[#0052FF]';
+  const vNW = isCompactTouch
+    ? '-top-3.5 -left-3.5 w-7 h-7 bg-white border-[3px] border-[#0052FF] rounded-[6px] touch-none before:content-[""] before:absolute before:-inset-6'
+    : '-top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[""] before:absolute before:-inset-3';
+  const vNE = isCompactTouch
+    ? '-top-3.5 -right-3.5 w-7 h-7 bg-white border-[3px] border-[#0052FF] rounded-[6px] touch-none before:content-[""] before:absolute before:-inset-6'
+    : '-top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[""] before:absolute before:-inset-3';
+  const vSW = isCompactTouch
+    ? '-bottom-3.5 -left-3.5 w-7 h-7 bg-white border-[3px] border-[#0052FF] rounded-[6px] touch-none before:content-[""] before:absolute before:-inset-6'
+    : '-bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[""] before:absolute before:-inset-3';
+  const vSE = isCompactTouch
+    ? '-bottom-3.5 -right-3.5 w-7 h-7 bg-white border-[3px] border-[#0052FF] rounded-[6px] touch-none before:content-[""] before:absolute before:-inset-6'
+    : '-bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[""] before:absolute before:-inset-3';
+  const eW = isCompactTouch
+    ? 'top-3 bottom-3 -left-6 w-12 cursor-ew-resize z-10 touch-none'
+    : 'top-2 bottom-2 -left-3.5 w-7 cursor-ew-resize z-10 touch-none';
+  const eE = isCompactTouch
+    ? 'top-3 bottom-3 -right-6 w-12 cursor-ew-resize z-10 touch-none'
+    : 'top-2 bottom-2 -right-3.5 w-7 cursor-ew-resize z-10 touch-none';
+  const eN = isCompactTouch
+    ? 'left-3 right-3 -top-6 h-12 cursor-ns-resize z-10 touch-none'
+    : 'left-2 right-2 -top-3.5 h-7 cursor-ns-resize z-10 touch-none';
+  const eS = isCompactTouch
+    ? 'left-3 right-3 -bottom-6 h-12 cursor-ns-resize z-10 touch-none'
+    : 'left-2 right-2 -bottom-3.5 h-7 cursor-ns-resize z-10 touch-none';
+  const lineVertexClass = isCompactTouch
+    ? 'w-7 h-7 rounded-full bg-white border-[3px] border-[#0052FF] cursor-move touch-none before:content-[""] before:absolute before:-inset-6'
+    : 'w-3.5 h-3.5 rounded-[2px] bg-white border-2 border-[#0052FF] cursor-move touch-none before:content-[""] before:absolute before:-inset-3';
+
   const cursorClass =
     readOnly
       ? studentPointMode
@@ -1819,19 +1849,19 @@ export default function BoardStage({
                   <>
                     <span
                       onPointerDown={(e) => startImgResize(e, 'nw')}
-                      className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
+                      className={`absolute ${vNW} cursor-nwse-resize z-20`}
                     />
                     <span
                       onPointerDown={(e) => startImgResize(e, 'ne')}
-                      className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
+                      className={`absolute ${vNE} cursor-nesw-resize z-20`}
                     />
                     <span
                       onPointerDown={(e) => startImgResize(e, 'sw')}
-                      className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
+                      className={`absolute ${vSW} cursor-nesw-resize z-20`}
                     />
                     <span
                       onPointerDown={(e) => startImgResize(e, 'se')}
-                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
+                      className={`absolute ${vSE} cursor-nwse-resize z-20`}
                     />
                   </>
                 )}
@@ -2209,35 +2239,35 @@ export default function BoardStage({
                   <>
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 'w')}
-                      className="absolute top-2 bottom-2 -left-3.5 w-7 cursor-ew-resize z-10 touch-none"
+                      className={`absolute ${eW}`}
                     />
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 'e')}
-                      className="absolute top-2 bottom-2 -right-3.5 w-7 cursor-ew-resize z-10 touch-none"
+                      className={`absolute ${eE}`}
                     />
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 'n')}
-                      className="absolute left-2 right-2 -top-3.5 h-7 cursor-ns-resize z-10 touch-none"
+                      className={`absolute ${eN}`}
                     />
                     <span
                       onPointerDown={(e) => startEdgeResize(e, 's')}
-                      className="absolute left-2 right-2 -bottom-3.5 h-7 cursor-ns-resize z-10 touch-none"
+                      className={`absolute ${eS}`}
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'nw')}
-                      className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
+                      className={`absolute ${vNW} cursor-nwse-resize z-20`}
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'ne')}
-                      className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
+                      className={`absolute ${vNE} cursor-nesw-resize z-20`}
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'sw')}
-                      className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
+                      className={`absolute ${vSW} cursor-nesw-resize z-20`}
                     />
                     <span
                       onPointerDown={(e) => startResize(e, 'se')}
-                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
+                      className={`absolute ${vSE} cursor-nwse-resize z-20`}
                     />
                   </>
                 )}
@@ -2488,7 +2518,7 @@ export default function BoardStage({
                   height: `${shape.h}px`,
                   zIndex: items.length + 30,
                 }}
-                className="pointer-events-none absolute border-2 border-[#0052FF]"
+                className={`pointer-events-none absolute ${bboxBorder}`}
               >
                 <span
                   onPointerDown={(e) => startShapeResize(e, 'w')}
@@ -2555,7 +2585,7 @@ export default function BoardStage({
                     transform: 'translate(-50%, -50%)',
                     zIndex: items.length + 30,
                   }}
-                  className="absolute w-3 h-3 rounded-[2px] bg-white border-2 border-[#0052FF] cursor-move"
+                  className={`absolute ${lineVertexClass}`}
                 />
                 <span
                   onPointerDown={(e) => startEndpointDrag(e, 'end')}
@@ -2565,7 +2595,7 @@ export default function BoardStage({
                     transform: 'translate(-50%, -50%)',
                     zIndex: items.length + 30,
                   }}
-                  className="absolute w-3 h-3 rounded-[2px] bg-white border-2 border-[#0052FF] cursor-move"
+                  className={`absolute ${lineVertexClass}`}
                 />
                 {(() => {
                   const pos = getClampedFloatingPos(
@@ -2679,41 +2709,41 @@ export default function BoardStage({
                 height: `${multiBounds.h}px`,
                 zIndex: items.length + 30,
               }}
-              className="pointer-events-none absolute border-2 border-[#0052FF]"
+              className={`pointer-events-none absolute ${bboxBorder}`}
             >
               {/* Edge Resize Strips */}
               <span
                 onPointerDown={(e) => startMultiResize(e, 'w')}
-                className="pointer-events-auto absolute top-2 bottom-2 -left-3.5 w-7 cursor-ew-resize z-10 touch-none"
+                className={`pointer-events-auto absolute ${eW}`}
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'e')}
-                className="pointer-events-auto absolute top-2 bottom-2 -right-3.5 w-7 cursor-ew-resize z-10 touch-none"
+                className={`pointer-events-auto absolute ${eE}`}
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'n')}
-                className="pointer-events-auto absolute left-2 right-2 -top-3.5 h-7 cursor-ns-resize z-10 touch-none"
+                className={`pointer-events-auto absolute ${eN}`}
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 's')}
-                className="pointer-events-auto absolute left-2 right-2 -bottom-3.5 h-7 cursor-ns-resize z-10 touch-none"
+                className={`pointer-events-auto absolute ${eS}`}
               />
               {/* Corner Resize Handles */}
               <span
                 onPointerDown={(e) => startMultiResize(e, 'nw')}
-                className="pointer-events-auto absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
+                className={`pointer-events-auto absolute ${vNW} cursor-nwse-resize z-20`}
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'ne')}
-                className="pointer-events-auto absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
+                className={`pointer-events-auto absolute ${vNE} cursor-nesw-resize z-20`}
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'sw')}
-                className="pointer-events-auto absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nesw-resize z-20"
+                className={`pointer-events-auto absolute ${vSW} cursor-nesw-resize z-20`}
               />
               <span
                 onPointerDown={(e) => startMultiResize(e, 'se')}
-                className="pointer-events-auto absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#0052FF] rounded-[3px] touch-none before:content-[''] before:absolute before:-inset-4 cursor-nwse-resize z-20"
+                className={`pointer-events-auto absolute ${vSE} cursor-nwse-resize z-20`}
               />
               {allGrouped && (
                 <span
