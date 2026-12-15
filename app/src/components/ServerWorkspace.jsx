@@ -42,11 +42,21 @@ import {
   ChevronDownIcon,
   SlidersIcon,
   MessageSquareIcon,
+  MenuIcon,
+  MaximizeIcon,
+  MinimizeIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import ShapePropertiesPanel from './ShapePropertiesPanel';
 import ChatPanel from './ChatPanel';
 import RoomSettingsForm from './RoomSettingsForm';
+import {
+  isMobileViewport,
+  isPortraitMobileViewport,
+  isFullscreenActive,
+  requestMobileLandscape,
+  releaseMobileLandscape,
+} from '../lib/mobileOrientation';
 import {
   GRAMMAR_ROLES,
   BOARD_WIDTH,
@@ -145,6 +155,10 @@ export default function ServerWorkspace({
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => isMobileViewport());
+  const [isPortraitMobile, setIsPortraitMobile] = useState(() => isPortraitMobileViewport());
+  const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
   const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [showStudentsPanel, setShowStudentsPanel] = useState(false);
   const [isEditingItem, setIsEditingItem] = useState(false);
@@ -1014,12 +1028,58 @@ export default function ServerWorkspace({
     };
   }, [handleTempEraserEnd]);
 
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsMobile(isMobileViewport());
+      setIsPortraitMobile(isPortraitMobileViewport());
+      setIsFullscreen(isFullscreenActive());
+    };
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('orientationchange', updateViewport);
+    document.addEventListener('fullscreenchange', updateViewport);
+    document.addEventListener('webkitfullscreenchange', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('orientationchange', updateViewport);
+      document.removeEventListener('fullscreenchange', updateViewport);
+      document.removeEventListener('webkitfullscreenchange', updateViewport);
+    };
+  }, []);
+
+  const handleToggleMobileFullscreen = async () => {
+    if (isFullscreenActive()) {
+      await releaseMobileLandscape();
+    } else {
+      await requestMobileLandscape();
+    }
+    setIsFullscreen(isFullscreenActive());
+  };
+
+  const handleToggleGrammarRolesOnSelected = () => {
+    if (selectedIds.length === 0) return;
+    const selectedSet = new Set(selectedIds);
+    const selectedTexts = currentSlide.items.filter(
+      (it) => selectedSet.has(it.id) && it.type === 'text'
+    );
+    if (selectedTexts.length === 0) return;
+    const enable = selectedTexts.some((it) => !it.showGrammarRoles);
+    const nextItems = currentSlide.items.map((it) =>
+      selectedSet.has(it.id) && it.type === 'text'
+        ? { ...it, showGrammarRoles: enable }
+        : it
+    );
+    handleCommitItems(nextItems);
+  };
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bb-bg-app)]"
+      className={`h-screen w-screen flex flex-col overflow-hidden bg-[var(--bb-bg-app)] ${
+        isMobile ? 'relative' : ''
+      }`}
     >
-      {/* Top Bar */}
+      {/* Desktop Top Bar (hidden on Mobile Landscape Teacher Mode) */}
+      {!isMobile && (
       <header className="h-14 px-3 sm:px-5 bg-white border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0 z-20">
         <div className="flex items-center gap-3 min-w-0">
           <img src="/logomark.svg" alt="Belajar Bareng" className="w-9 h-9 object-contain shrink-0" />
@@ -1237,14 +1297,225 @@ export default function ServerWorkspace({
           </button>
         </div>
       </header>
+      )}
+
+      {/* Mobile Compact Floating Top Bar (Landscape Touch Teacher Mode) */}
+      {isMobile && (
+        <>
+          <div
+            className={`fixed top-2.5 left-2.5 z-30 flex items-center gap-1.5 bg-white/95 backdrop-blur-md rounded-2xl px-2.5 h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
+              isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
+            }`}
+          >
+            <img src="/logomark.svg" alt="Belajar Bareng" className="w-6 h-6 object-contain shrink-0" />
+            <button
+              type="button"
+              onClick={() => handleCopyInviteLink('code')}
+              className="font-mono text-[12px] font-bold tracking-wider text-[#121824] px-1 cursor-pointer"
+              title="Salin Kode Kelas"
+            >
+              {copiedMode === 'code' ? 'Disalin' : roomCode}
+            </button>
+            <span className="w-px h-4 bg-black/10" />
+            <span className="font-mono text-[11px] font-semibold text-[#526075] tabular-nums">
+              {formatDuration(startedAt, now)}
+            </span>
+            <span className="w-px h-4 bg-black/10" />
+            <button
+              type="button"
+              onClick={() => {
+                setShowStudentsPanel((v) => {
+                  const next = !v;
+                  if (next) {
+                    setChatOpen(false);
+                    setSettingsOpen(false);
+                    setMobileMenuOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              className="relative h-8 px-1.5 rounded-lg inline-flex items-center gap-1 text-[12px] font-bold text-[#121824] cursor-pointer"
+            >
+              <UsersIcon size={15} active={showStudentsPanel} />
+              <span>{studentPeers.length}</span>
+              {pendingRequests.length > 0 && (
+                <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+              )}
+            </button>
+          </div>
+
+          <div
+            className={`fixed top-2.5 right-2.5 z-30 flex items-center gap-1 bg-white/95 backdrop-blur-md rounded-2xl px-1.5 h-10 shadow-[0_6px_20px_rgba(18,24,36,0.14)] transition-opacity ${
+              isCanvasInteracting ? 'opacity-20 pointer-events-none' : 'opacity-100'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={onToggleMic}
+              aria-label={micMuted ? 'Nyalakan Mic' : 'Matikan Mic'}
+              className="w-8 h-8 rounded-xl inline-flex items-center justify-center cursor-pointer"
+            >
+              {!micMuted && micAvailable ? (
+                <MicIcon size={16} active className="text-[var(--bb-live)]" />
+              ) : (
+                <MicOffIcon size={16} className="text-[var(--bb-text-muted)]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setChatOpen((v) => {
+                  const next = !v;
+                  if (next) {
+                    setShowStudentsPanel(false);
+                    setSettingsOpen(false);
+                    setMobileMenuOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              aria-label="Chat Kelas"
+              className={`relative w-8 h-8 rounded-xl inline-flex items-center justify-center cursor-pointer ${
+                chatOpen ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]' : 'text-[#526075]'
+              }`}
+            >
+              <MessageSquareIcon size={16} />
+              {unreadChatCount > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#FF2D2D]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen((v) => {
+                  const next = !v;
+                  if (next) {
+                    setShowStudentsPanel(false);
+                    setChatOpen(false);
+                    setMobileMenuOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              aria-label="Pengaturan Kelas"
+              className={`w-8 h-8 rounded-xl inline-flex items-center justify-center cursor-pointer ${
+                settingsOpen ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]' : 'text-[#526075]'
+              }`}
+            >
+              <SlidersIcon size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen((v) => {
+                  const next = !v;
+                  if (next) {
+                    setShowStudentsPanel(false);
+                    setChatOpen(false);
+                    setSettingsOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              aria-label="Menu Lainnya"
+              className={`w-8 h-8 rounded-xl inline-flex items-center justify-center cursor-pointer ${
+                mobileMenuOpen ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]' : 'text-[#121824]'
+              }`}
+            >
+              {mobileMenuOpen ? <XIcon size={16} /> : <MenuIcon size={16} />}
+            </button>
+          </div>
+
+          {mobileMenuOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="fixed top-14 right-2.5 z-40 w-[220px] bg-white rounded-2xl p-2 shadow-[0_14px_40px_rgba(18,24,36,0.20)] space-y-1"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  handleCopyInviteLink('link');
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                <CopyIcon size={15} />
+                <span>Salin Link Siswa</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleToggleGrid();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                <GridIcon size={15} active={showGrid} />
+                <span>{showGrid ? 'Sembunyikan Grid' : 'Tampilkan Grid'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleToggleBoardTheme();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                {boardTheme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+                <span>{boardTheme === 'dark' ? 'Papan Putih' : 'Papan Gelap'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleExportPng();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                <DownloadIcon size={15} />
+                <span>Simpan Papan PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleToggleMobileFullscreen();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#121824] hover:bg-[#F3F5F8] cursor-pointer"
+              >
+                {isFullscreen ? <MinimizeIcon size={15} /> : <MaximizeIcon size={15} />}
+                <span>{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}</span>
+              </button>
+              <div className="h-px bg-black/5 my-1" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowEndConfirm(true);
+                }}
+                className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-[12.5px] font-semibold text-[#EF4444] hover:bg-red-50 cursor-pointer"
+              >
+                <LogOutIcon size={15} />
+                <span>Akhiri Kelas</span>
+              </button>
+            </div>
+          )}
+        </>
+      )}
 
       {/* Main Board Stage */}
-      <main className="flex-1 min-h-0 relative p-3 sm:p-5 flex items-center justify-center">
+      <main
+        className={`flex-1 min-h-0 relative flex items-center justify-center ${
+          isMobile ? 'p-0' : 'p-3 sm:p-5'
+        }`}
+      >
         <BoardStage
           slide={currentSlide}
           boardTheme={boardTheme}
           showGrid={showGrid}
           readOnly={false}
+          edgeToEdge={isMobile}
+          rotated90={isPortraitMobile}
           tool={tool}
           activeRole={activeRole}
           selectedIds={selectedIds}
@@ -1270,8 +1541,14 @@ export default function ServerWorkspace({
           externalDomMapRef={boardDomMapRef}
         />
 
-        {/* Slide Switcher (Top Left Floating) */}
-        <div className="absolute top-5 left-5 bb-elevated rounded-2xl px-2 py-1.5 flex items-center gap-1 z-10">
+        {/* Slide Switcher (Top Left Floating — shifted below mobile top pill on HP) */}
+        <div
+          className={`absolute bb-elevated rounded-2xl px-1.5 py-1 flex items-center gap-0.5 z-10 transition-opacity ${
+            isMobile
+              ? `top-14 left-2.5 ${isCanvasInteracting ? 'opacity-15 pointer-events-none' : 'opacity-100'}`
+              : 'top-5 left-5 px-2 py-1.5 gap-1'
+          }`}
+        >
           <button
             type="button"
             disabled={activeSlideIndex === 0}
@@ -1359,11 +1636,19 @@ export default function ServerWorkspace({
       </main>
 
       {/* Bottom Floating Teaching Dock + Floating Contextual Typography Toolbar */}
-      <footer className="relative px-3 pb-3 pt-1 flex justify-center shrink-0 z-20">
+      <footer
+        className={`flex justify-center shrink-0 z-20 transition-opacity ${
+          isMobile
+            ? `fixed bottom-2.5 left-0 right-0 px-2.5 pointer-events-none ${
+                isCanvasInteracting ? 'opacity-15' : 'opacity-100'
+              }`
+            : 'relative px-3 pb-3 pt-1'
+        }`}
+      >
         {(tool === 'text' || selectedItem?.type === 'text') && (
           <div
             onMouseDown={(e) => e.preventDefault()}
-            className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 z-30 bg-white shadow-[0_8px_28px_rgba(18,24,36,0.12)] rounded-2xl px-2.5 py-1.5 flex items-center justify-center gap-1.5 max-w-[calc(100vw-24px)] overflow-x-auto no-scrollbar"
+            className="pointer-events-auto absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 z-30 bg-white shadow-[0_8px_28px_rgba(18,24,36,0.12)] rounded-2xl px-2.5 py-1.5 flex flex-nowrap items-center gap-1.5 max-w-[calc(100vw-20px)] overflow-x-auto no-scrollbar"
           >
             {/* H1 / H2 / H3 / P Presets */}
             <div className="flex items-center gap-1">
@@ -1534,9 +1819,31 @@ export default function ServerWorkspace({
                 );
               })}
             </div>
+
+            {selectedItem?.type === 'text' && (
+              <>
+                <div className="w-px h-5 bg-[var(--bb-border)] shrink-0" />
+                <button
+                  type="button"
+                  title="Bedah Fungsi Kata (Shift+U)"
+                  onClick={handleToggleGrammarRolesOnSelected}
+                  className={`h-7 px-2 rounded-lg text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    selectedItem.showGrammarRoles
+                      ? 'bg-[#16A34A] text-white'
+                      : 'bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7]'
+                  }`}
+                >
+                  U
+                </button>
+              </>
+            )}
           </div>
         )}
-        <div className="bg-white shadow-[0_8px_28px_rgba(18,24,36,0.10)] rounded-2xl p-2 flex flex-wrap items-center justify-center gap-1.5 max-w-full overflow-x-auto no-scrollbar">
+        <div
+          className={`pointer-events-auto bg-white shadow-[0_8px_28px_rgba(18,24,36,0.12)] rounded-2xl flex items-center gap-1 max-w-full overflow-x-auto no-scrollbar ${
+            isMobile ? 'flex-nowrap p-1.5' : 'flex-wrap justify-center p-2 gap-1.5'
+          }`}
+        >
           {/* Tools */}
           {TOOLS.map(({ id, label, key, Icon }) => {
             const active = tool === id;

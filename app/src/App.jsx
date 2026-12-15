@@ -328,6 +328,7 @@ export default function App() {
             }
           });
         } else if (msg.role === 'server') {
+          requestMobileLandscape();
           hostPeerIdRef.current = msg.peerId || null;
           setHostConnected(true);
           voice.initMicrophone({ startMuted: false }).catch(() => {});
