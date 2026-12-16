@@ -545,3 +545,30 @@ export function RefreshIcon({ size = 16, className = '' }) {
     </svg>
   );
 }
+
+export function CalendarIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="2.2" y="3.2" width="11.6" height="10.6" rx="2" />
+      <path d="M5.2 1.8v2.4M10.8 1.8v2.4M2.2 6.6h11.6" />
+    </svg>
+  );
+}
+
+export function ClockIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="8" cy="8" r="5.8" />
+      <path d="M8 4.6V8l2.4 1.4" />
+    </svg>
+  );
+}
+
+export function BellIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M12.2 10.6H3.8c.7-.8 1.1-1.8 1.1-3V6.4a3.1 3.1 0 1 1 6.2 0v1.2c0 1.2.4 2.2 1.1 3Z" />
+      <path d="M6.6 12.6a1.5 1.5 0 0 0 2.8 0" />
+    </svg>
+  );
+}

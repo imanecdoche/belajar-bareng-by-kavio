@@ -1,0 +1,342 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import webpush from 'web-push';
+import { hashPassword } from './authStore.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.join(__dirname, 'data');
+const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
+const VAPID_FILE = path.join(DATA_DIR, 'vapid.json');
+
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+let vapidKeysCache = null;
+
+export function getVapidKeys() {
+  if (vapidKeysCache) return vapidKeysCache;
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    vapidKeysCache = {
+      publicKey: process.env.VAPID_PUBLIC_KEY,
+      privateKey: process.env.VAPID_PRIVATE_KEY,
+    };
+  } else {
+    ensureDataDir();
+    if (fs.existsSync(VAPID_FILE)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8'));
+        if (parsed?.publicKey && parsed?.privateKey) {
+          vapidKeysCache = parsed;
+        }
+      } catch {
+        // regenerate below
+      }
+    }
+    if (!vapidKeysCache) {
+      vapidKeysCache = webpush.generateVAPIDKeys();
+      fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeysCache, null, 2), 'utf8');
+    }
+  }
+
+  webpush.setVapidDetails(
+    'mailto:kaviocreativestudio@gmail.com',
+    vapidKeysCache.publicKey,
+    vapidKeysCache.privateKey
+  );
+  return vapidKeysCache;
+}
+
+function loadSchedules() {
+  ensureDataDir();
+  if (!fs.existsSync(SCHEDULES_FILE)) {
+    return { schedules: [] };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SCHEDULES_FILE, 'utf8'));
+    if (Array.isArray(parsed?.schedules)) {
+      return { schedules: parsed.schedules };
+    }
+  } catch {
+    // ignore corrupt file
+  }
+  return { schedules: [] };
+}
+
+function saveSchedules(db) {
+  ensureDataDir();
+  fs.writeFileSync(SCHEDULES_FILE, JSON.stringify(db, null, 2), 'utf8');
+}
+
+function makeScheduleId() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 7; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
+  const db = loadSchedules();
+  const normalized = String(teacherEmail || '').toLowerCase();
+  const items = isAdmin
+    ? db.schedules
+    : db.schedules.filter((s) => String(s.teacherEmail || '').toLowerCase() === normalized);
+
+  return items
+    .slice()
+    .sort((a, b) => (a.scheduledAt || 0) - (b.scheduledAt || 0))
+    .map((s) => ({
+      ...s,
+      interestedCount: Array.isArray(s.interested) ? s.interested.length : 0,
+      interested: (s.interested || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        phone: p.phone || '',
+        hasAccount: Boolean(p.hasAccount),
+        comment: p.comment || '',
+        hasPush: Boolean(p.pushSubscription),
+        createdAt: p.createdAt,
+      })),
+    }));
+}
+
+export function getPublicScheduleById(id, viewerUser = null) {
+  const db = loadSchedules();
+  const found = db.schedules.find((s) => s.id === id);
+  if (!found) return null;
+
+  const isOwner =
+    viewerUser &&
+    (viewerUser.role === 'admin' ||
+      String(viewerUser.email || '').toLowerCase() ===
+        String(found.teacherEmail || '').toLowerCase());
+
+  const base = {
+    id: found.id,
+    roomCode: found.roomCode,
+    className: found.className,
+    material: found.material || '',
+    teacherName: found.teacherName,
+    scheduledAt: found.scheduledAt,
+    status: found.status || 'scheduled',
+    commentsDisabled: Boolean(found.commentsDisabled),
+    interestedCount: Array.isArray(found.interested) ? found.interested.length : 0,
+    comments: Array.isArray(found.comments) ? found.comments : [],
+    createdAt: found.createdAt,
+    isOwner: Boolean(isOwner),
+  };
+
+  if (isOwner) {
+    base.interested = (found.interested || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      phone: p.phone || '',
+      hasAccount: Boolean(p.hasAccount),
+      comment: p.comment || '',
+      hasPush: Boolean(p.pushSubscription),
+      createdAt: p.createdAt,
+    }));
+  }
+
+  return base;
+}
+
+export function createSchedule({
+  teacherEmail,
+  teacherName,
+  roomCode,
+  className,
+  material = '',
+  scheduledAt,
+  settings = {},
+  allStudentsMuted = false,
+  templateSnapshot = null,
+}) {
+  const ts = Number(scheduledAt);
+  if (!Number.isFinite(ts) || ts < Date.now() - 60_000) {
+    throw new Error('Waktu jadwal tidak boleh di masa lalu.');
+  }
+  const db = loadSchedules();
+  let id = makeScheduleId();
+  while (db.schedules.some((s) => s.id === id)) {
+    id = makeScheduleId();
+  }
+
+  const record = {
+    id,
+    teacherEmail: String(teacherEmail || '').toLowerCase(),
+    teacherName: String(teacherName || 'Pengajar').trim().slice(0, 60),
+    roomCode: String(roomCode || '').trim().toUpperCase().slice(0, 12) || 'KAV',
+    className: String(className || 'Kelas Belajar Bareng').trim().slice(0, 100),
+    material: String(material || '').trim().slice(0, 240),
+    scheduledAt: ts,
+    settings: settings || {},
+    allStudentsMuted: Boolean(allStudentsMuted),
+    templateSnapshot: templateSnapshot || null,
+    status: 'scheduled',
+    commentsDisabled: false,
+    notified1h: false,
+    interested: [],
+    comments: [],
+    createdAt: Date.now(),
+  };
+
+  db.schedules.push(record);
+  saveSchedules(db);
+  return record;
+}
+
+export function updateSchedule(id, teacherUser, patch = {}) {
+  const db = loadSchedules();
+  const idx = db.schedules.findIndex((s) => s.id === id);
+  if (idx === -1) return { error: 'Jadwal tidak ditemukan.', status: 404 };
+  const target = db.schedules[idx];
+  const isOwner =
+    teacherUser.role === 'admin' ||
+    String(teacherUser.email || '').toLowerCase() ===
+      String(target.teacherEmail || '').toLowerCase();
+  if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
+
+  if (patch.status && ['scheduled', 'live', 'ended'].includes(patch.status)) {
+    target.status = patch.status;
+  }
+  if (typeof patch.commentsDisabled === 'boolean') {
+    target.commentsDisabled = patch.commentsDisabled;
+  }
+  saveSchedules(db);
+  return { schedule: target };
+}
+
+export function deleteSchedule(id, teacherUser) {
+  const db = loadSchedules();
+  const idx = db.schedules.findIndex((s) => s.id === id);
+  if (idx === -1) return { error: 'Jadwal tidak ditemukan.', status: 404 };
+  const target = db.schedules[idx];
+  const isOwner =
+    teacherUser.role === 'admin' ||
+    String(teacherUser.email || '').toLowerCase() ===
+      String(target.teacherEmail || '').toLowerCase();
+  if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
+
+  db.schedules.splice(idx, 1);
+  saveSchedules(db);
+  return { ok: true };
+}
+
+export function addInterest(
+  id,
+  { name, phone = '', pin = '', comment = '', hasAccount = false, pushSubscription = null }
+) {
+  const cleanName = String(name || '').trim().slice(0, 60);
+  if (!cleanName) throw new Error('Nama wajib diisi.');
+
+  const db = loadSchedules();
+  const target = db.schedules.find((s) => s.id === id);
+  if (!target) throw new Error('Jadwal tidak ditemukan.');
+
+  if (hasAccount) {
+    const cleanPhone = String(phone || '').trim().slice(0, 24);
+    const cleanPin = String(pin || '').trim();
+    if (!cleanPhone) throw new Error('Nomor HP wajib diisi untuk akun sementara.');
+    if (!/^\d{4}$/.test(cleanPin)) throw new Error('PIN harus 4 digit angka.');
+  }
+
+  const entry = {
+    id: `int-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    name: cleanName,
+    phone: hasAccount ? String(phone || '').trim().slice(0, 24) : '',
+    hasAccount: Boolean(hasAccount),
+    pinHash: hasAccount ? hashPassword(String(pin).trim()) : '',
+    comment: String(comment || '').trim().slice(0, 240),
+    pushSubscription: pushSubscription || null,
+    createdAt: Date.now(),
+  };
+
+  target.interested = target.interested || [];
+  target.interested.push(entry);
+  saveSchedules(db);
+
+  return {
+    interestedCount: target.interested.length,
+    entryId: entry.id,
+  };
+}
+
+export function addScheduleComment(id, { authorName = '', text = '' }) {
+  const cleanText = String(text || '').trim().slice(0, 500);
+  if (!cleanText) throw new Error('Komentar tidak boleh kosong.');
+
+  const db = loadSchedules();
+  const target = db.schedules.find((s) => s.id === id);
+  if (!target) throw new Error('Jadwal tidak ditemukan.');
+  if (target.commentsDisabled) {
+    throw new Error('Komentar untuk kelas ini sedang dinonaktifkan oleh pengajar.');
+  }
+
+  const comment = {
+    id: `cmt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    authorName: String(authorName || '').trim().slice(0, 50) || 'Anonim',
+    text: cleanText,
+    createdAt: Date.now(),
+  };
+
+  target.comments = target.comments || [];
+  target.comments.push(comment);
+  if (target.comments.length > 200) {
+    target.comments = target.comments.slice(-200);
+  }
+  saveSchedules(db);
+  return comment;
+}
+
+export function deleteScheduleComment(id, commentId, teacherUser) {
+  const db = loadSchedules();
+  const target = db.schedules.find((s) => s.id === id);
+  if (!target) return { error: 'Jadwal tidak ditemukan.', status: 404 };
+  const isOwner =
+    teacherUser.role === 'admin' ||
+    String(teacherUser.email || '').toLowerCase() ===
+      String(target.teacherEmail || '').toLowerCase();
+  if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
+
+  target.comments = (target.comments || []).filter((c) => c.id !== commentId);
+  saveSchedules(db);
+  return { ok: true };
+}
+
+export async function dispatchDueScheduleNotifications() {
+  getVapidKeys();
+  const db = loadSchedules();
+  const now = Date.now();
+  let changed = false;
+
+  for (const s of db.schedules) {
+    if (s.status !== 'scheduled' || s.notified1h) continue;
+    const diff = (s.scheduledAt || 0) - now;
+    if (diff > 0 && diff <= 3600_000) {
+      s.notified1h = true;
+      changed = true;
+      const subscribers = (s.interested || []).filter((p) => p.pushSubscription);
+      const payload = JSON.stringify({
+        title: `Kelas "${s.className}" dimulai 1 jam lagi!`,
+        body: `Pengajar: ${s.teacherName} • Kode: ${s.roomCode}`,
+        url: `/jadwal/${s.id}`,
+      });
+      await Promise.all(
+        subscribers.map((sub) =>
+          webpush.sendNotification(sub.pushSubscription, payload).catch(() => {})
+        )
+      );
+    }
+  }
+
+  if (changed) {
+    saveSchedules(db);
+  }
+}

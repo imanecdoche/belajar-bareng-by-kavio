@@ -12,6 +12,18 @@ import {
   listAllUsers,
   adminUpdateUser,
 } from './authStore.js';
+import {
+  getVapidKeys,
+  listSchedulesForTeacher,
+  getPublicScheduleById,
+  createSchedule,
+  updateSchedule,
+  deleteSchedule,
+  addInterest,
+  addScheduleComment,
+  deleteScheduleComment,
+  dispatchDueScheduleNotifications,
+} from './scheduleStore.js';
 
 const PORT = Number(process.env.PORT || 4080);
 
@@ -451,6 +463,136 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       sendHttpJson(res, 400, { error: err?.message || 'Gagal memperbarui pengguna.' });
     }
+    return;
+  }
+
+  if (urlPath === '/api/push/vapid-public-key' && req.method === 'GET') {
+    const { publicKey } = getVapidKeys();
+    sendHttpJson(res, 200, { publicKey });
+    return;
+  }
+
+  if (urlPath === '/api/schedules' && req.method === 'GET') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Harap masuk dengan akun pengajar.' });
+      return;
+    }
+    const schedules = listSchedulesForTeacher(user.email, user.role === 'admin');
+    sendHttpJson(res, 200, { schedules });
+    return;
+  }
+
+  if (urlPath === '/api/schedules' && req.method === 'POST') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Harap masuk dengan akun pengajar.' });
+      return;
+    }
+    try {
+      const body = await readRequestJson(req);
+      const schedule = createSchedule({
+        teacherEmail: user.email,
+        teacherName: body.teacherName || user.name,
+        roomCode: body.roomCode,
+        className: body.className,
+        material: body.material,
+        scheduledAt: body.scheduledAt,
+        settings: body.settings,
+        allStudentsMuted: body.allStudentsMuted,
+        templateSnapshot: body.templateSnapshot,
+      });
+      sendHttpJson(res, 201, { schedule });
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal membuat jadwal kelas.' });
+    }
+    return;
+  }
+
+  const scheduleMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)$/);
+  if (scheduleMatch && req.method === 'GET') {
+    const viewer = getBearerUser(req);
+    const schedule = getPublicScheduleById(scheduleMatch[1], viewer);
+    if (!schedule) {
+      sendHttpJson(res, 404, { error: 'Jadwal kelas tidak ditemukan.' });
+      return;
+    }
+    sendHttpJson(res, 200, { schedule });
+    return;
+  }
+
+  if (scheduleMatch && req.method === 'PATCH') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Harap masuk dengan akun pengajar.' });
+      return;
+    }
+    try {
+      const body = await readRequestJson(req);
+      const result = updateSchedule(scheduleMatch[1], user, body);
+      if (result.error) {
+        sendHttpJson(res, result.status || 400, { error: result.error });
+        return;
+      }
+      sendHttpJson(res, 200, { schedule: result.schedule });
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal memperbarui jadwal.' });
+    }
+    return;
+  }
+
+  if (scheduleMatch && req.method === 'DELETE') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Harap masuk dengan akun pengajar.' });
+      return;
+    }
+    const result = deleteSchedule(scheduleMatch[1], user);
+    if (result.error) {
+      sendHttpJson(res, result.status || 400, { error: result.error });
+      return;
+    }
+    sendHttpJson(res, 200, { ok: true });
+    return;
+  }
+
+  const interestMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)\/interest$/);
+  if (interestMatch && req.method === 'POST') {
+    try {
+      const body = await readRequestJson(req);
+      const result = addInterest(interestMatch[1], body);
+      sendHttpJson(res, 201, result);
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal mendaftarkan ketertarikan.' });
+    }
+    return;
+  }
+
+  const commentPostMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)\/comments$/);
+  if (commentPostMatch && req.method === 'POST') {
+    try {
+      const body = await readRequestJson(req);
+      const comment = addScheduleComment(commentPostMatch[1], body);
+      sendHttpJson(res, 201, { comment });
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal mengirim komentar.' });
+    }
+    return;
+  }
+
+  const commentDelMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)\/comments\/([a-z0-9-]+)$/i);
+  if (commentDelMatch && req.method === 'DELETE') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Harap masuk dengan akun pengajar.' });
+      return;
+    }
+    const result = deleteScheduleComment(commentDelMatch[1], commentDelMatch[2], user);
+    if (result.error) {
+      sendHttpJson(res, result.status || 400, { error: result.error });
+      return;
+    }
+    sendHttpJson(res, 200, { ok: true });
     return;
   }
 
@@ -1139,4 +1281,7 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Belajar Bareng Realtime Server running on http://0.0.0.0:${PORT}`);
+  setInterval(() => {
+    dispatchDueScheduleNotifications().catch(() => {});
+  }, 30_000);
 });

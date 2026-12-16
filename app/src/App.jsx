@@ -5,6 +5,8 @@ import DownloadPage from './components/DownloadPage';
 import ServerWorkspace from './components/ServerWorkspace';
 import ClientWorkspace from './components/ClientWorkspace';
 import AdminDashboard from './components/AdminDashboard';
+import ScheduledClassesPage from './components/ScheduledClassesPage';
+import ScheduleDetailPage from './components/ScheduleDetailPage';
 import {
   getStoredToken,
   getStoredUser,
@@ -59,6 +61,14 @@ function parseAppRoute() {
   }
   if (rawPath === '/admin' || rawPath.startsWith('/admin/')) {
     return { mode: 'admin', room: '' };
+  }
+  if (rawPath === '/jadwal') {
+    return { mode: 'schedules', room: '', scheduleId: '' };
+  }
+  if (rawPath.startsWith('/jadwal/')) {
+    const seg = rawPath.slice('/jadwal/'.length).split('/')[0] || '';
+    if (seg) return { mode: 'schedule-detail', room: '', scheduleId: seg };
+    return { mode: 'schedules', room: '', scheduleId: '' };
   }
   if (rawPath === '/' && room) {
     window.history.replaceState({}, '', `/kelas/client?room=${encodeURIComponent(room)}`);
@@ -167,6 +177,10 @@ export default function App() {
       document.title = 'Unduh Aplikasi — Belajar Bareng by Kavio Academy';
     } else if (route.mode === 'admin') {
       document.title = 'Admin Langganan — Belajar Bareng by Kavio Academy';
+    } else if (route.mode === 'schedules') {
+      document.title = 'Kelas Terjadwal — Belajar Bareng by Kavio Academy';
+    } else if (route.mode === 'schedule-detail') {
+      document.title = 'Detail Kelas Terjadwal — Belajar Bareng by Kavio Academy';
     } else {
       document.title = 'Belajar Bareng by Kavio Academy';
     }
@@ -831,6 +845,25 @@ export default function App() {
 
   if (!session && route.mode === 'download') {
     return <DownloadPage onNavigate={navigateTo} />;
+  }
+
+  if (!session && route.mode === 'schedules') {
+    return (
+      <ScheduledClassesPage
+        authUser={authUser}
+        onNavigate={navigateTo}
+        onStartScheduledClass={handleStartServer}
+      />
+    );
+  }
+
+  if (!session && route.mode === 'schedule-detail') {
+    return (
+      <ScheduleDetailPage
+        scheduleId={route.scheduleId}
+        onNavigate={navigateTo}
+      />
+    );
   }
 
   if (!session) {

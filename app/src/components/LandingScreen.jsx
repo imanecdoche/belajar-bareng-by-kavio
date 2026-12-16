@@ -8,6 +8,7 @@ import {
   CopyIcon,
   CheckIcon,
   HomeIcon,
+  CalendarIcon,
   RefreshIcon,
   UploadIcon,
   MicIcon,
@@ -19,6 +20,15 @@ import PinSixInput from './PinSixInput';
 import TeacherLoginForm from './TeacherLoginForm';
 import ProUpgradeModal from './ProUpgradeModal';
 import { parseBoardTemplateFile } from '../lib/boardExport';
+import { createScheduledClass } from '../lib/scheduleClient';
+
+function getTodayDateString() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 function generateThreeCharCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -67,6 +77,14 @@ export default function LandingScreen({
     initialRoomCode || (mode === 'server' ? generateThreeCharCode() : '')
   );
   const [className, setClassName] = useState('');
+  const [classMaterial, setClassMaterial] = useState('');
+  const [scheduleMode, setScheduleMode] = useState('now'); // 'now' | 'later'
+  const [scheduleDate, setScheduleDate] = useState(() => getTodayDateString());
+  const [scheduleHour, setScheduleHour] = useState('07');
+  const [scheduleMinute, setScheduleMinute] = useState('00');
+  const [scheduleAmPm, setScheduleAmPm] = useState('PM');
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleError, setScheduleError] = useState('');
   const [templateSnapshot, setTemplateSnapshot] = useState(null);
   const [templateFileName, setTemplateFileName] = useState('');
   const [templateError, setTemplateError] = useState('');
@@ -176,9 +194,9 @@ export default function LandingScreen({
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (connecting) return;
+    if (connecting || scheduling) return;
     if (mode === 'server') {
       if (serverStep < 3) {
         goToServerStep(serverStep + 1);
@@ -188,9 +206,40 @@ export default function LandingScreen({
         goToServerStep(2);
         return;
       }
+      const finalCode = roomCode.trim().toUpperCase() || generateThreeCharCode();
+      if (scheduleMode === 'later') {
+        setScheduleError('');
+        let h24 = Number(scheduleHour) % 12;
+        if (scheduleAmPm === 'PM') h24 += 12;
+        const [yr, mo, dy] = String(scheduleDate || '').split('-').map(Number);
+        const targetDate = new Date(yr, (mo || 1) - 1, dy || 1, h24, Number(scheduleMinute) || 0, 0, 0);
+        if (Number.isNaN(targetDate.getTime()) || targetDate.getTime() < Date.now()) {
+          setScheduleError('Pilih tanggal dan jam yang belum lewat.');
+          return;
+        }
+        setScheduling(true);
+        try {
+          await createScheduledClass({
+            teacherName: name.trim() || 'Kak Fatih',
+            roomCode: finalCode,
+            className: className.trim() || 'Kelas Belajar Bareng',
+            material: classMaterial.trim(),
+            scheduledAt: targetDate.getTime(),
+            settings: createSettings,
+            allStudentsMuted: createAllMuted,
+            templateSnapshot,
+          });
+          onNavigate?.('/jadwal');
+        } catch (err) {
+          setScheduleError(err?.message || 'Gagal menjadwalkan kelas.');
+        } finally {
+          setScheduling(false);
+        }
+        return;
+      }
       onStartServer({
         name: name.trim() || 'Kak Fatih',
-        roomCode: roomCode.trim().toUpperCase() || generateThreeCharCode(),
+        roomCode: finalCode,
         className: className.trim(),
         templateSnapshot,
         settings: createSettings,
@@ -241,6 +290,15 @@ export default function LandingScreen({
               className="h-8 px-2.5 rounded-lg bg-white text-[#526075] hover:text-[#121824] text-[11.5px] font-semibold cursor-pointer"
             >
               Keluar
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate?.('/jadwal')}
+              title="Kelas Terjadwal"
+              aria-label="Kelas Terjadwal"
+              className="w-8 h-8 rounded-lg bg-white text-[#121824] hover:bg-[#E2E8F0] inline-flex items-center justify-center cursor-pointer transition"
+            >
+              <CalendarIcon size={16} />
             </button>
             <button
               type="button"
@@ -509,6 +567,110 @@ export default function LandingScreen({
                         <p className="text-[12px] text-[#EF4444] mt-1.5">{templateError}</p>
                       )}
                     </div>
+
+                    <div className="pt-1 space-y-3">
+                      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white border border-[var(--bb-border)]">
+                        <button
+                          type="button"
+                          onClick={() => setScheduleMode('now')}
+                          className={`h-9 rounded-lg text-[12px] font-bold cursor-pointer transition ${
+                            scheduleMode === 'now'
+                              ? 'bg-[#0052FF] text-white'
+                              : 'text-[#526075]'
+                          }`}
+                        >
+                          Mulai Sekarang
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleMode('later')}
+                          className={`h-9 rounded-lg text-[12px] font-bold cursor-pointer transition ${
+                            scheduleMode === 'later'
+                              ? 'bg-[#0052FF] text-white'
+                              : 'text-[#526075]'
+                          }`}
+                        >
+                          Jadwalkan Kelas
+                        </button>
+                      </div>
+
+                      {scheduleMode === 'later' && (
+                        <div className="space-y-3 text-left">
+                          <div>
+                            <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1 text-left">
+                              Materi (Opsional)
+                            </label>
+                            <input
+                              type="text"
+                              value={classMaterial}
+                              onChange={(e) => setClassMaterial(e.target.value)}
+                              placeholder="Contoh: Helper BE & Nominal Sentence"
+                              className="bb-input h-10 px-3.5 text-[13px] text-left"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1 text-left">
+                              Tanggal
+                            </label>
+                            <input
+                              type="date"
+                              min={getTodayDateString()}
+                              value={scheduleDate}
+                              onChange={(e) => setScheduleDate(e.target.value)}
+                              className="bb-input h-10 px-3.5 text-[13px] text-left"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[12px] font-semibold text-[var(--bb-text-secondary)] mb-1 text-left">
+                              Jam (AM / PM)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={scheduleHour}
+                                onChange={(e) => setScheduleHour(e.target.value)}
+                                className="bb-input h-10 px-2.5 text-[13px] font-mono font-semibold flex-1 min-w-0"
+                              >
+                                {['01','02','03','04','05','06','07','08','09','10','11','12'].map((h) => (
+                                  <option key={h} value={h}>{h}</option>
+                                ))}
+                              </select>
+                              <span className="font-mono font-bold text-[#526075]">:</span>
+                              <select
+                                value={scheduleMinute}
+                                onChange={(e) => setScheduleMinute(e.target.value)}
+                                className="bb-input h-10 px-2.5 text-[13px] font-mono font-semibold flex-1 min-w-0"
+                              >
+                                {['00','15','30','45'].map((m) => (
+                                  <option key={m} value={m}>{m}</option>
+                                ))}
+                              </select>
+                              <div className="flex rounded-xl bg-white border border-[var(--bb-border)] p-0.5 shrink-0">
+                                {['AM', 'PM'].map((ap) => (
+                                  <button
+                                    key={ap}
+                                    type="button"
+                                    onClick={() => setScheduleAmPm(ap)}
+                                    className={`h-8 px-2.5 rounded-lg text-[12px] font-bold cursor-pointer transition ${
+                                      scheduleAmPm === ap
+                                        ? 'bg-[#121824] text-white'
+                                        : 'text-[#526075]'
+                                    }`}
+                                  >
+                                    {ap}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          {scheduleError && (
+                            <p className="text-[12px] text-[#EF4444]">{scheduleError}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -537,10 +699,18 @@ export default function LandingScreen({
                 ) : (
                   <button
                     type="submit"
-                    disabled={connecting}
+                    disabled={connecting || scheduling}
                     className="bb-btn-primary h-11 px-6 text-[13.5px] font-bold whitespace-nowrap"
                   >
-                    <span>{connecting ? 'Menghubungkan...' : 'BUKA KELAS'}</span>
+                    <span>
+                      {scheduling
+                        ? 'Menyimpan...'
+                        : connecting
+                        ? 'Menghubungkan...'
+                        : scheduleMode === 'later'
+                        ? 'JADWALKAN KELAS'
+                        : 'BUKA KELAS'}
+                    </span>
                     <ArrowRightIcon size={15} className="shrink-0" />
                   </button>
                 )}
