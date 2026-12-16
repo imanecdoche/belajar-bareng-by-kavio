@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { hashPassword } from './authStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
