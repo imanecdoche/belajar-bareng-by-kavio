@@ -101,6 +101,7 @@ import {
   reconcileConnectedLines,
   getConnectorCurve,
   alignItems,
+  alignSelectionToCanvas,
   distributeItems,
 } from '../lib/boardGeometry';
 
@@ -1151,6 +1152,24 @@ export default function ServerWorkspace({
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
+      if (e.shiftKey && (lower === 'v' || lower === 'h' || lower === 'f')) {
+        if (selectedIds.length > 0) {
+          e.preventDefault();
+          const alignMode =
+            lower === 'v' ? 'center-v' : lower === 'h' ? 'center-h' : 'center-both';
+          handleCommitItems(
+            alignSelectionToCanvas(
+              currentSlide.items,
+              selectedIds,
+              alignMode,
+              boardDomMapRef.current,
+              BOARD_WIDTH,
+              BOARD_HEIGHT
+            )
+          );
+        }
+        return;
+      }
       if (lower === 'u' && e.shiftKey) {
         if (selectedIds.length > 0) {
           const selectedSet = new Set(selectedIds);

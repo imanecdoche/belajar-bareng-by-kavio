@@ -940,6 +940,45 @@ export function alignItems(items = [], selectedIds = [], mode, domMap) {
   );
 }
 
+/**
+ * Align the selection (single or multi, grouped or not) to the canvas as ONE unit.
+ * mode: 'center-h' | 'center-v' | 'center-both'
+ */
+export function alignSelectionToCanvas(
+  items = [],
+  selectedIds = [],
+  mode,
+  domMap,
+  canvasW = 1920,
+  canvasH = 1080
+) {
+  if (!selectedIds || selectedIds.length === 0) return items;
+  const selSet = new Set(selectedIds);
+  const selected = items.filter((it) => selSet.has(it.id));
+  if (selected.length === 0) return items;
+
+  const bounds = selected.map((it) => getItemBounds(it, domMap));
+  const minX = Math.min(...bounds.map((b) => b.x));
+  const maxRight = Math.max(...bounds.map((b) => b.right));
+  const minY = Math.min(...bounds.map((b) => b.y));
+  const maxBottom = Math.max(...bounds.map((b) => b.bottom));
+
+  let dx = 0;
+  let dy = 0;
+  if (mode === 'center-h' || mode === 'center-both') {
+    dx = canvasW / 2 - (minX + maxRight) / 2;
+  }
+  if (mode === 'center-v' || mode === 'center-both') {
+    dy = canvasH / 2 - (minY + maxBottom) / 2;
+  }
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return items;
+
+  return reconcileConnectedLines(
+    items.map((it) => (selSet.has(it.id) ? translateItem(it, dx, dy) : it)),
+    domMap
+  );
+}
+
 export function distributeItems(items = [], selectedIds = [], axis = 'h', domMap) {
   if (!selectedIds || selectedIds.length < 3) return items;
   const selSet = new Set(selectedIds);
