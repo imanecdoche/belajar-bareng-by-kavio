@@ -34,8 +34,14 @@ const BANK_ACCOUNTS = [
   },
 ];
 
+const communities = [
+  { title: 'Saluran WhatsApp', action: 'Gabung Saluran', url: 'https://whatsapp.com/channel/0029VbE6vJy1CYoTSFHJly0K' },
+  { title: 'Komunitas WhatsApp', action: 'Gabung Komunitas', url: 'https://chat.whatsapp.com/DKwmkfJnsXc66y6YTBga4T?s=cl&p=a&iam=2' },
+  { title: 'Komunitas Discord', action: 'Segera Hadir' },
+];
+
 export default function EndClassPromPage({ onNavigate }) {
-  const [step, setStep] = useState(1); // 1: feedback, 2: support pitch, 3: payment options, 4: thank you
+  const [step, setStep] = useState(1);
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [qrisOpen, setQrisOpen] = useState(false);
@@ -47,7 +53,7 @@ export default function EndClassPromPage({ onNavigate }) {
     if (!action) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const timer = setTimeout(() => {
-      if (step === 4) onNavigate?.('/');
+      if (step === 5) onNavigate?.('/');
       else setStep(action === 'skip' ? 4 : step + 1);
       setAction('');
     }, reduced ? 90 : 260);
@@ -81,6 +87,7 @@ export default function EndClassPromPage({ onNavigate }) {
     'Yeay! Gimana kelasmu tadi?',
     'Bantu lebih banyak orang belajar gratis.',
     'Pilih cara mendukung',
+    'Yuk, lanjut belajar bareng!',
     'Terima kasih sudah belajar bersama!',
   ];
 
@@ -109,8 +116,36 @@ export default function EndClassPromPage({ onNavigate }) {
               {step === 1 && <p>Masukanmu membantu kami membuat kelas berikutnya lebih baik.</p>}
               {step === 2 && <p>Kalau kelas tadi bermanfaat, kamu bisa ikut mendukung pengembangan Belajar Bareng. Dukunganmu sepenuhnya sukarela.</p>}
               {step === 3 && <p>Semua rekening atas nama <strong className="text-[#121824]">Fatih Farhat Asshidiq</strong>.</p>}
-              {step === 4 && <p>Kehadiran dan dukunganmu berarti bagi kami. Sampai jumpa di kelas berikutnya!</p>}
+              {step === 4 && <p>Ikuti saluran untuk info kelas terbaru atau gabung komunitas untuk berdiskusi dengan teman belajar.</p>}
+              {step === 5 && <p>Kehadiran dan dukunganmu berarti bagi kami. Sampai jumpa di kelas berikutnya!</p>}
             </div>
+
+            {step === 4 && (
+              <div className="mt-7">
+                <div className="flex items-center gap-3 pb-5">
+                  <img src="/kavio-profile.png" alt="" className="size-14 rounded-full object-cover" />
+                  <h2 className="text-lg font-extrabold">Kavio Academy</h2>
+                </div>
+                {communities.map(({ title, action, url }) => (
+                  <div key={title} className="flex items-center justify-between gap-2 border-t border-[var(--bb-border)] py-4">
+                    <div className="flex items-center gap-2.5">
+                      <img src={url ? '/whatsapp.svg' : '/discord.png'} alt="" className="size-8 shrink-0 rounded-full" />
+                      <span className="text-[13px] sm:text-[15px] font-bold">{title}</span>
+                    </div>
+                    {url ? (
+                      <a href={url} target="_blank" rel="noopener noreferrer"
+                        className="w-[134px] sm:w-40 shrink-0 text-center rounded-xl bg-[#0052FF] py-3 text-xs sm:text-[13px] font-bold text-white transition hover:bg-[#0043D1] motion-safe:active:scale-95">
+                        {action}
+                      </a>
+                    ) : (
+                      <button type="button" disabled className="w-[134px] sm:w-40 shrink-0 rounded-xl bg-[#F1F5F9] py-3 text-xs sm:text-[13px] font-bold text-[#64748B] cursor-not-allowed">
+                        {action}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {step === 1 && (
               <div className="mt-8 space-y-7">
@@ -286,7 +321,7 @@ export default function EndClassPromPage({ onNavigate }) {
             onClick={() => setAction('next')}
             className="bb-btn-primary w-full h-[52px] text-[15px] font-bold motion-safe:active:scale-[0.985]"
           >
-            <span>{step === 1 ? 'Lanjut' : step === 2 ? 'Aku Mau Membantu' : 'Selesai'}</span>
+            <span>{step === 1 || step === 4 ? 'Lanjut' : step === 2 ? 'Aku Mau Membantu' : 'Selesai'}</span>
             <ArrowRightIcon size={18} />
           </button>
         </div>
