@@ -1,0 +1,99 @@
+.lesson-preview {
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #182234;
+  color: #f8fafc;
+  box-shadow: 0 16px 32px -18px #10244552, 0 2px 6px #10244512;
+}
+
+.lesson-board {
+  background-color: #101929;
+  background-image: radial-gradient(#9ab8e322 0.85px, transparent 1px);
+  background-size: 20px 20px;
+  padding: clamp(20px, 7cqi, 48px);
+  font-size: clamp(15px, 3.5cqi, 21px);
+}
+
+.lesson-example {
+  display: flex;
+  align-items: start;
+  gap: 0.48em;
+  margin-block: 1.35em 0.9em;
+  font-size: min(8.8cqi, 54px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+}
+
+.lesson-phrase {
+  display: grid;
+  text-align: center;
+}
+
+.lesson-role {
+  margin-top: 0.32em;
+  border-top: 2px solid #58d4ad;
+  padding-top: 0.52em;
+  color: #7ce6c4;
+  font-size: clamp(11px, 3cqi, 15px);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.lesson-ink {
+  position: absolute;
+  pointer-events: none;
+  color: #ffcb60;
+  width: 3.55em;
+  max-width: none;
+  left: -0.27em;
+  bottom: -0.04em;
+}
+
+.lesson-example[data-grammar="false"] :is(.lesson-role, .lesson-ink) {
+  opacity: 0;
+}
+
+.lesson-practice {
+  padding-top: clamp(16px, 4cqi, 26px);
+  border-top: 1px solid #ffffff21;
+  font-size: clamp(18px, 5cqi, 30px);
+}
+
+.lesson-answer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  min-height: 44px;
+  width: 4.45em;
+  padding-block: 0.18em;
+  background: #21334d;
+  border-bottom: 2px solid #81b3ff;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+}
+
+.lesson-answer svg { color: #7ce6c4; }
+.lesson-answer:hover { background: #2b4366; }
+.lesson-switch:hover { color: #a8ccff; }
+.lesson-preview button:focus-visible { outline: 2px solid #81b3ff; outline-offset: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lesson-role, .lesson-ink { transition: opacity 180ms; }
+  .lesson-answer { transition: background-color 160ms, transform 160ms; }
+  .lesson-answer:active { transform: scale(0.96); }
+
+  .lesson-example[data-grammar="true"] .lesson-ink path {
+    stroke-dasharray: 1;
+    animation: lesson-write 450ms ease-out var(--ink-delay, 0ms) backwards;
+  }
+  .lesson-ink path:nth-child(2) { --ink-delay: 350ms; }
+  .lesson-ink path:nth-child(3) { --ink-delay: 650ms; }
+}
+
+@keyframes lesson-write {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { AudioLines } from 'lucide-react';
+import './lessonPreview.css';
 import {
   MonitorIcon,
   SmartphoneIcon,
@@ -11,9 +13,7 @@ import {
   LockIcon,
   RecordCircleIcon,
   CheckIcon,
-  DownloadIcon,
   UsersIcon,
-  PenToolIcon,
   XIcon,
   MessageSquareIcon,
   SendIcon,
@@ -54,10 +54,9 @@ const CAPABILITIES = [
 ];
 
 const GRAMMAR_PHRASES = [
-  { text: 'My uncle', role: 'Subject' },
-  { text: 'is', role: 'Helper (Be)' },
-  { text: 'a doctor', role: 'Noun' },
-  { text: 'since 2027', role: 'Adverb of Time' },
+  { text: 'She', role: 'Subject' },
+  { text: 'play', role: 'Verb' },
+  { text: 'tennis.', role: 'Object' },
 ];
 
 const MEET_ZOOM_PAIN = [
@@ -278,109 +277,68 @@ export default function BrandLandingPage({ onNavigate }) {
               </div>
             </div>
 
-            {/* Interactive Whiteboard Preview */}
-            <div className="lg:col-span-7">
-              <div className="bg-white rounded-[24px] p-4 sm:p-5 shadow-[0_20px_50px_rgba(18,24,36,0.08)]">
-                {/* Preview Top Control Bar */}
-                <div className="bg-[#F4F7FA] rounded-xl px-3.5 py-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <span className="font-mono font-bold text-[12px] text-[#121824] whitespace-nowrap shrink-0">
-                      KAV-204
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#526075] whitespace-nowrap shrink-0">
-                      <UsersIcon size={14} />
-                      <span>14 Siswa</span>
-                    </span>
+            <div className="lg:col-span-7 min-w-0">
+              <section aria-label="Pratinjau kelas bahasa Inggris" className="lesson-preview">
+                <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-white/10 text-[13px]">
+                  <div className="flex items-center gap-2.5">
+                    <AudioLines size={20} className="text-[#5ee5bd]" aria-hidden="true" />
+                    <strong>Kak Fatih</strong>
+                    <span className="hidden sm:inline text-[#b4c1d4]">· English Grammar</span>
+                  </div>
+                  <span className="inline-flex items-center gap-2 text-[#cbd5e1]">
+                    <UsersIcon size={16} /> 14 siswa
+                  </span>
+                </div>
+
+                <div className="lesson-board">
+                  <h2 className="font-semibold tracking-tight text-[#d8e4f5]">Simple Present Tense</h2>
+                  <div className="lesson-example" id="lesson-example" data-grammar={showGrammar}>
+                    {GRAMMAR_PHRASES.map(({ text, role }) => (
+                      <span key={role} className="lesson-phrase">
+                        <span>
+                          {text}
+                          {role === 'Verb' && (
+                            <span className="relative">s
+                              <svg aria-hidden="true" className="lesson-ink" viewBox="0 0 122 72" fill="none"
+                                stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                <path pathLength="1" d="M27 38C11 32 1 45 6 59C11 73 34 67 31 49Q30 39 21 36" />
+                                <path pathLength="1" d="M73 13Q52 6 34 34M36 23L33 35L46 32" />
+                                <path pathLength="1" d="M91 9L89 21M84 15L97 14M115 12C112 8 101 14 106 16S116 19 110 22Q106 24 102 22" />
+                              </svg>
+                            </span>
+                          )}
+                        </span>
+                        <span className="lesson-role" aria-hidden={!showGrammar}>{role}</span>
+                      </span>
+                    ))}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowGrammar((prev) => !prev)}
-                    className={`px-3 py-1.5 rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      showGrammar
-                        ? 'bg-[#0052FF] text-white'
-                        : 'bg-white text-[#121824] hover:bg-[#E2E8F0]'
-                    }`}
-                  >
+                  <div className="lesson-practice">
+                    <p className="text-[#b4c1d4] text-[13px] font-semibold mb-2">Latihan</p>
+                    <div className="flex items-center gap-[0.4em] font-semibold">
+                      He
+                      <button type="button" className="lesson-answer" aria-expanded={showAnswer}
+                        aria-label={showAnswer ? 'Sembunyikan jawaban plays' : 'Tampilkan jawaban'}
+                        onClick={() => setShowAnswer(value => !value)}>
+                        {showAnswer ? <>plays <CheckIcon size={17} /></> : '•••'}
+                      </button>
+                      chess.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 px-5 sm:px-6 py-2 border-t border-white/10">
+                  <button type="button" role="switch" aria-checked={showGrammar} aria-controls="lesson-example"
+                    onClick={() => setShowGrammar(value => !value)}
+                    className="lesson-switch group inline-flex items-center gap-2.5 min-h-11 text-[13px] font-semibold cursor-pointer">
+                    <span className="w-8 h-5 p-[3px] rounded-full bg-slate-600 group-aria-checked:bg-[#0052ff] motion-safe:transition-colors">
+                      <span className="block size-3.5 rounded-full bg-white group-aria-checked:translate-x-3 motion-safe:transition-transform" />
+                    </span>
                     Bedah Kalimat
                   </button>
+                  <span className="text-xs font-medium text-[#b4c1d4]">Halaman 1 / 4</span>
                 </div>
-
-                {/* 16:9 Board Canvas */}
-                <div className="aspect-video w-full rounded-[16px] bg-[#121824] p-5 sm:p-8 flex flex-col justify-between relative overflow-hidden mt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-medium text-[#94A3B8] whitespace-nowrap shrink-0">
-                      Hal 1/4 · English Grammar
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#94A3B8] whitespace-nowrap shrink-0">
-                      Siaran Langsung
-                    </span>
-                  </div>
-
-                  <div className="space-y-6 my-auto py-3">
-                    {/* Grammar Breakdown Showcase */}
-                    <div className="flex flex-wrap items-start gap-x-4 sm:gap-x-6 gap-y-3">
-                      {GRAMMAR_PHRASES.map((item) => (
-                        <div key={item.text} className="inline-flex flex-col items-start">
-                          <span className="text-[19px] sm:text-[26px] font-bold tracking-[-0.02em] text-white leading-snug whitespace-nowrap">
-                            {item.text}
-                          </span>
-                          {showGrammar && (
-                            <div className="w-full mt-1.5 space-y-1">
-                              <div className="h-[2px] w-full bg-[#10B981]" />
-                              <span className="block text-[10.5px] sm:text-[11.5px] font-semibold text-[#10B981] whitespace-nowrap">
-                                {item.role}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Interactive Fill-in-the-blank Showcase */}
-                    <div className="flex flex-wrap items-center gap-2.5 text-[14px] sm:text-[16px] font-medium text-[#E2E8F0]">
-                      <span>She has lived here</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowAnswer((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1E293B] hover:bg-[#273549] text-white text-[13px] font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {showAnswer ? (
-                          <>
-                            <span>for 5 years</span>
-                            <CheckIcon size={14} className="text-[#10B981]" />
-                          </>
-                        ) : (
-                          <span className="text-[#94A3B8]">...</span>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Bottom Tool Strip */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1.5 bg-[#1E293B] rounded-xl p-1.5">
-                      <span className="w-8 h-8 rounded-lg bg-[#0052FF] text-white flex items-center justify-center shrink-0">
-                        <PenToolIcon size={15} />
-                      </span>
-                      <span className="w-8 h-8 rounded-lg text-[#94A3B8] flex items-center justify-center shrink-0">
-                        <TypeIcon size={15} />
-                      </span>
-                      <span className="w-8 h-8 rounded-lg text-[#94A3B8] flex items-center justify-center shrink-0">
-                        <ZoomInIcon size={15} />
-                      </span>
-                      <span className="w-8 h-8 rounded-lg text-[#94A3B8] flex items-center justify-center shrink-0">
-                        <MicIcon size={15} />
-                      </span>
-                    </div>
-
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E293B] text-[#E2E8F0] text-[11px] font-semibold whitespace-nowrap shrink-0">
-                      <DownloadIcon size={13} />
-                      <span>Simpan PNG</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
+              </section>
             </div>
           </div>
         </section>
