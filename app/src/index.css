@@ -1,5 +1,50 @@
 @import "tailwindcss";
 
+.promo-word { display: inline-block; }
+.promo-flow[data-action="next"] .bb-btn-primary { background: #003ec7; opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Start the first reveal only after the navigation skeleton leaves. */
+  .promo-flow[data-action=""] .promo-step {
+    animation: promo-enter 360ms cubic-bezier(.2,.8,.2,1) backwards;
+  }
+  .promo-flow[data-action=""] .promo-word {
+    animation: promo-reveal 470ms cubic-bezier(.18,.86,.25,1) var(--delay) backwards;
+  }
+  .contents[inert] .promo-flow[data-action=""] :is(.promo-step, .promo-word) {
+    animation-play-state: paused;
+  }
+  .promo-flow:not([data-action=""]) .promo-step {
+    animation: promo-exit 190ms ease-in 70ms forwards;
+  }
+  .promo-flow[data-action="next"] footer .bb-btn-primary {
+    animation: promo-press 260ms ease-out;
+  }
+  .promo-flow[data-action="next"] footer .bb-btn-primary svg {
+    animation: promo-forward 260ms ease-in forwards;
+  }
+  .promo-flow[data-action="skip"] footer button:first-child { opacity: .55; }
+}
+
+@keyframes promo-enter {
+  from { opacity: 0; transform: translateX(16px); }
+}
+@keyframes promo-exit {
+  to { opacity: 0; transform: translateX(-16px); }
+}
+@keyframes promo-reveal {
+  from { opacity: 0; transform: translateY(.5em); clip-path: inset(0 0 100% 0); color: #0052ff; }
+  to { opacity: 1; transform: none; clip-path: inset(-10%); }
+}
+@keyframes promo-press {
+  35% { transform: scale(.975); }
+  80% { box-shadow: 0 0 0 5px #0052ff1a; }
+}
+@keyframes promo-forward {
+  25% { transform: translateX(-3px); }
+  to { transform: translateX(18px); opacity: 0; }
+}
+
 .page-skeleton {
   position: fixed;
   inset: 0;
