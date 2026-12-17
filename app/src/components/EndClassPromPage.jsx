@@ -95,7 +95,7 @@ export default function EndClassPromPage({ onNavigate }) {
                 <label className="block text-[12px] font-semibold text-[#526075] text-left">
                   Rating Kelas
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   {[1, 2, 3, 4, 5].map((star) => {
                     const active = star <= rating;
                     return (
@@ -104,13 +104,33 @@ export default function EndClassPromPage({ onNavigate }) {
                         type="button"
                         onClick={() => setRating(star)}
                         aria-label={`Beri ${star} bintang`}
-                        className={`w-11 h-11 rounded-xl border inline-flex items-center justify-center cursor-pointer transition ${
-                          active
-                            ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#F59E0B]'
-                            : 'bg-white border-[var(--bb-border)] text-[#CBD5E1] hover:text-[#94A3B8]'
-                        }`}
+                        className="p-0.5 cursor-pointer transition-transform active:scale-90 hover:scale-110"
                       >
-                        <StarIcon size={20} />
+                        <svg
+                          width="32"
+                          height="32"
+                          viewBox="0 0 24 24"
+                          className={
+                            active
+                              ? 'drop-shadow-[0_0_8px_rgba(250,204,21,0.70)]'
+                              : ''
+                          }
+                        >
+                          <defs>
+                            <linearGradient id={`starGrad-${star}`} x1="0" y1="0" x2="1" y2="1">
+                              <stop offset="0%" stopColor="#FEF08A" />
+                              <stop offset="50%" stopColor="#FACC15" />
+                              <stop offset="100%" stopColor="#F59E0B" />
+                            </linearGradient>
+                          </defs>
+                          <path
+                            d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z"
+                            fill={active ? `url(#starGrad-${star})` : 'none'}
+                            stroke={active ? '#F59E0B' : '#CBD5E1'}
+                            strokeWidth="1.6"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
                       </button>
                     );
                   })}
