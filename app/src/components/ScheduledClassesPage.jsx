@@ -270,6 +270,11 @@ export default function ScheduledClassesPage({
                                   {p.phone ? ` • ${p.phone}` : ''}
                                 </span>
                               </div>
+                              {p.source && (
+                                <p className="text-[11.5px] text-[#0052FF] font-medium">
+                                  Tahu dari: {p.source}
+                                </p>
+                              )}
                               {p.comment && (
                                 <p className="text-[#475569]">{p.comment}</p>
                               )}

@@ -100,6 +100,7 @@ export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
         phone: p.phone || '',
         hasAccount: Boolean(p.hasAccount),
         comment: p.comment || '',
+        source: p.source || '',
         hasPush: Boolean(p.pushSubscription),
         createdAt: p.createdAt,
       })),
@@ -148,6 +149,7 @@ export function getPublicScheduleById(id, viewerUser = null, viewerIp = '') {
       phone: p.phone || '',
       hasAccount: Boolean(p.hasAccount),
       comment: p.comment || '',
+      source: p.source || '',
       hasPush: Boolean(p.pushSubscription),
       createdAt: p.createdAt,
     }));
@@ -275,7 +277,16 @@ export function deleteSchedule(id, teacherUser) {
 
 export function addInterest(
   id,
-  { name, phone = '', pin = '', comment = '', hasAccount = false, pushSubscription = null, ip = '' }
+  {
+    name,
+    phone = '',
+    pin = '',
+    comment = '',
+    source = '',
+    hasAccount = false,
+    pushSubscription = null,
+    ip = '',
+  }
 ) {
   const cleanName = String(name || '').trim().slice(0, 60);
   if (!cleanName) throw new Error('Nama wajib diisi.');
@@ -314,6 +325,7 @@ export function addInterest(
     hasAccount: Boolean(hasAccount),
     pinHash: hasAccount ? hashPassword(String(pin).trim()) : '',
     comment: String(comment || '').trim().slice(0, 240),
+    source: String(source || '').trim().slice(0, 120),
     ip: cleanIp,
     pushSubscription: pushSubscription || null,
     createdAt: Date.now(),

@@ -50,6 +50,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [intPhone, setIntPhone] = useState('');
   const [intPin, setIntPin] = useState('');
   const [intComment, setIntComment] = useState('');
+  const [intSource, setIntSource] = useState('');
   const [intSubmitting, setIntSubmitting] = useState(false);
   const [intError, setIntError] = useState('');
   const [intDone, setIntDone] = useState(false);
@@ -144,6 +145,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         phone: createAccount ? intPhone.trim() : '',
         pin: createAccount ? intPin.trim() : '',
         comment: intComment.trim(),
+        source: intSource.trim(),
         hasAccount: createAccount,
         pushSubscription,
       });
@@ -587,6 +589,11 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                         </span>
                       )}
                     </div>
+                    {schedule.isOwner && p.source && (
+                      <p className="text-[12px] text-[#0052FF] font-medium">
+                        Tahu dari: {p.source}
+                      </p>
+                    )}
                     {p.comment && (
                       <p className="text-[12.5px] text-[#475569]">{p.comment}</p>
                     )}
@@ -908,6 +915,19 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   </p>
                 </>
               )}
+
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Dari mana kamu tahu soal kelas ini? (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={intSource}
+                  onChange={(e) => setIntSource(e.target.value)}
+                  placeholder="Contoh: Threads, Instagram, Teman, Grup WA"
+                  className="bb-input h-10 px-3 text-[13px] text-left"
+                />
+              </div>
 
               <div>
                 <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
