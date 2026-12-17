@@ -1,3 +1,4 @@
+import { whatsappLinks } from '../lib/whatsappLinks';
 import { usePageLoading } from './PageTransition';
 import { ChevronLeft, Heart, MessageCircle, UserRound } from 'lucide-react';
 import { useRef, useState, useEffect, useCallback } from 'react';
@@ -914,46 +915,39 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         </div>
       )}
 
-      {/* Interest Success Dialog */}
       {interestSuccessModalOpen && (
-        <div
-          onClick={() => setInterestSuccessModalOpen(false)}
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        <dialog
+          ref={node => { if (node && !node.open) node.showModal(); }}
+          aria-labelledby="interest-success-title"
+          onClose={() => setInterestSuccessModalOpen(false)}
+          onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+          className="m-auto w-[calc(100%-2rem)] max-w-[380px] rounded-2xl bg-white shadow-xl backdrop:bg-black/35 backdrop:backdrop-blur-sm"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl w-full max-w-[380px] p-5 space-y-4 shadow-[0_20px_60px_rgba(18,24,36,0.22)] text-left"
-          >
-            <div className="space-y-1.5">
-              <h2 className="text-[17px] font-extrabold text-[#121824]">
-                Yeay!! Sampai ketemu di kelas!
+          <div className="p-5 space-y-4 text-left">
+            <div className="space-y-2">
+              <h2 id="interest-success-title" className="text-[17px] font-extrabold text-[#121824]">
+                Minatmu sudah tercatat!
               </h2>
               <p className="text-[13px] text-[#475569] leading-relaxed">
-                Mau kenalan lebih jauh sama Belajar Bareng by Kavio Academy? Yuk lihat cara kerjanya dan fitur serunya!
+                Yuk, gabung komunitas belajar untuk diskusi bareng teman-teman. Ikuti juga saluran WhatsApp resmi Kavio Academy untuk info kelas terbaru.
               </p>
             </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setInterestSuccessModalOpen(false)}
-                className="h-9 px-4 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold cursor-pointer transition"
-              >
-                Selesai
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInterestSuccessModalOpen(false);
-                  onNavigate?.('/');
-                }}
-                className="bb-btn-primary h-9 px-4 text-[13px] font-bold"
-              >
-                <span>Cari Tau</span>
-                <ArrowRightIcon size={14} />
-              </button>
+            <div className="grid gap-2">
+              {whatsappLinks.map(({ title, action, url }) => (
+                <a key={title} href={url} target="_blank" rel="noopener noreferrer"
+                  aria-label={action + ' WhatsApp'}
+                  className="flex items-center gap-3 min-h-12 px-3 rounded-xl bg-[#F4F7FA] hover:bg-[#E5EEFF] text-[#121824] text-sm font-bold transition-colors">
+                  <img src="/whatsapp.svg" alt="" className="size-6" />
+                  <span className="flex-1">{action}</span>
+                  <ArrowRightIcon size={15} />
+                </a>
+              ))}
             </div>
+            <form method="dialog">
+              <button type="submit" className="bb-btn-primary w-full h-11 text-sm font-bold">Selesai</button>
+            </form>
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* Already Joined Dialog */}
