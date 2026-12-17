@@ -301,7 +301,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         </button>
       </header>
 
-      <main className="w-full max-w-[680px] mx-auto space-y-5 text-left">
+      <main className="w-full max-w-[680px] mx-auto space-y-5 text-left schedule-detail">
         {loading ? (
           <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] text-[13px] text-[#64748B]">
             Memuat detail kelas...
@@ -451,7 +451,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
             </section>
 
             {/* Primary Join CTA & Live Countdown */}
-            <div className="space-y-2 text-center">
+            <div className="schedule-join space-y-2 text-center">
               <button
                 type="button"
                 disabled={schedule.status !== 'live'}
@@ -548,26 +548,6 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 )}
               </div>
             </section>
-
-            {/* Primary Join CTA & Live Countdown */}
-            <div className="space-y-2 text-center">
-              <button
-                type="button"
-                disabled={schedule.status !== 'live'}
-                onClick={() =>
-                  onNavigate?.(`/kelas/client?room=${encodeURIComponent(schedule.roomCode)}`)
-                }
-                className="w-full h-12 rounded-2xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)]"
-              >
-                <span>MASUK KELAS</span>
-                <ArrowRightIcon size={17} />
-              </button>
-              <p className="text-[13px] font-semibold text-[#475569] font-sans">
-                {schedule.status === 'live'
-                  ? 'Kelas sudah dimulai! Klik tombol di atas untuk langsung masuk.'
-                  : `Kelas dimulai dalam: ${formatCountdownParts(schedule.scheduledAt, now)}`}
-              </p>
-            </div>
           </>
         )}
       </main>
