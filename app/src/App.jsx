@@ -145,8 +145,7 @@ export default function App() {
 
   useEffect(() => {
     fetchCurrentUser().then((u) => {
-      if (u) setAuthUser(u);
-      else if (getStoredUser()) setAuthUser(null);
+      setAuthUser(u || getStoredUser());
     });
   }, []);
 

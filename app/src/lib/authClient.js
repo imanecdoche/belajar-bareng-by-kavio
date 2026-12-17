@@ -39,22 +39,43 @@ export function clearAuthSession() {
 }
 
 async function apiRequest(path, { method = 'GET', body, token } = {}) {
-  const base = await resolveApiBaseUrl();
   const headers = { 'Content-Type': 'application/json' };
   const authToken = token || getStoredToken();
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
-  const res = await fetch(`${base}${path}`, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.error || `Permintaan gagal (${res.status}).`);
+  // Only retry session checks and sign-in, never changes to admin data.
+  const attempts = path.startsWith('/api/auth/') ? 2 : 1;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const base = await resolveApiBaseUrl();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const res = await fetch(`${base}${path}`, {
+          method, headers, signal: controller.signal, redirect: 'error',
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        if (res.status >= 500 || res.status === 408) throw new Error();
+        const data = await res.json();
+        if (!res.ok) {
+          throw Object.assign(new Error(data?.error || `Permintaan gagal (${res.status}).`), { status: res.status });
+        }
+        if (path.startsWith('/api/auth/') && (!data?.user || (method === 'POST' && !data.token))) {
+          throw new Error();
+        }
+        return data;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      if (err.status) throw err;
+      if (attempt === attempts) {
+        throw new Error('Server belum bisa dihubungi. Periksa koneksi internet dan coba lagi sebentar.');
+      }
+      await new Promise(resolve => setTimeout(resolve, 1200));
+    }
   }
-  return data;
 }
 
 export async function loginWithGoogleCredential(credential) {
@@ -80,14 +101,16 @@ export async function fetchCurrentUser() {
   if (!token) return null;
   try {
     const data = await apiRequest('/api/auth/me', { token });
-    if (data?.user) {
-      saveAuthSession(token, data.user);
-      return data.user;
+    if (getStoredToken() !== token) return getStoredUser();
+    saveAuthSession(token, data.user);
+    return data.user;
+  } catch (err) {
+    if (getStoredToken() !== token) return getStoredUser();
+    if (err.status === 401 || err.status === 403) {
+      clearAuthSession();
+      return null;
     }
-    return null;
-  } catch {
-    clearAuthSession();
-    return null;
+    return getStoredUser();
   }
 }
 

@@ -60,7 +60,7 @@ Audio antar peserta: WebRTC peer-to-peer (mesh), sinyalnya lewat WebSocket
 - **PWA:** `app/public/sw.js` (cache `bbkavio-pwa-v3`), `manifest.webmanifest`. Service Worker juga menangani Web Push.
 
 ### Cara frontend menemukan server WebSocket
-`app/src/lib/realtimeClient.js` membaca `app/public/ws-config.json` (`{ "wsUrl": "wss://...trycloudflare.com" }`). Di `localhost:<port>` memakai proxy Vite `/ws` dan `/api` ke port 4080. `resolveApiBaseUrl()` mengubah `wss://` jadi `https://` untuk REST.
+`app/src/lib/realtimeClient.js` membaca `app/public/ws-config.json` (`{ "wsUrl": "wss://...trycloudflare.com" }`). Di `localhost:<port>` memakai proxy Vite `/ws` dan `/api` ke port 4080. `resolveApiBaseUrl()` mengubah `wss://` jadi `https://` untuk REST. Saat memakai Vite melalui HTTP, termasuk IP LAN, API mengikuti proxy lokal. Di situs publik dan APK, konfigurasi diambil tanpa cache dengan batas waktu 5 detik. Alamat lama dari penyimpanan browser tidak dipakai. Bila konfigurasi gagal dibaca, hanya VITE_WS_URL bawaan build yang boleh menjadi cadangan.
 
 ---
 
@@ -130,7 +130,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 - **Handoff guru dan auto-close:** guru boleh keluar tanpa menutup kelas, guru lain bisa masuk dengan kode yang sama, kelas tanpa guru 5 menit otomatis tutup. Kode yang sedang dipakai guru lain ditolak (`ROOM_IN_USE`).
 
 ### Akun dan paket (`server/authStore.js`)
-- Login guru memakai akun `@kavio.id` (email + password, hash scrypt, token HMAC 30 hari). Login Google ada tapi bukan jalur utama.
+- Login guru memakai akun `@kavio.id` (email + password, hash scrypt, token HMAC 30 hari). Login Google ada tapi bukan jalur utama. Login dan pemeriksaan sesi punya batas waktu permintaan 10 detik dan satu percobaan ulang setelah 1,2 detik untuk gangguan koneksi, HTTP 408/5xx atau respons rusak. Sesi lokal dipertahankan saat jaringan terganggu, dihapus saat pemeriksaan sesi mendapat 401/403.
 - Plan `free` dan `pro`, bisa kedaluwarsa. Dashboard admin untuk membuat/mengubah pengguna dan paket.
 - **Free:** maks 5 peserta, tanpa PIN, tanpa persetujuan, tanpa rekam, PDF, simpan/muat materi, dan poll. **Pro:** semua fitur. Penegakan ada di server (`index.js`, `room.hostPlan`) dan UI (`RoomSettingsForm.jsx`, `ProUpgradeModal.jsx`).
 
@@ -174,6 +174,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 - **APK:** push ke `main` memicu workflow Android. Hasil di GitHub Releases.
 - **Backend:** berjalan di **PC Fatih**, bukan di cloud. Skrip `server/autostart-realtime.ps1` (dipicu Windows Scheduled Task `BelajarBareng-Realtime-AutoStart` saat logon) menjaga `node index.js` dan Cloudflare Quick Tunnel tetap hidup, lalu **otomatis menulis URL tunnel baru ke `app/public/ws-config.json` dan git push**. `cloudflared.exe` ada di `server/bin/` (di-ignore git).
 - Setiap mengubah file `server/*.js` harus **restart proses di port 4080**. Cara termudah: hentikan proses node yang listen di 4080, watchdog menyalakan ulang dalam sekitar 15 detik.
+- Pemantau memeriksa /health lokal dan publik kira-kira setiap menit. URL baru diumumkan setelah respons publik sehat. Jika push gagal, pemantau mencoba lagi pada pemeriksaan sehat berikutnya. Bila lokal sehat dan publik gagal, cek diulang setiap putaran. Dua pesan beruntun "Unauthorized: Tunnel not found" tanpa registrasi sukses memicu pembuatan ulang tunnel jika Vercel dapat dijangkau. Untuk gangguan lain, tunggu 10 kegagalan dan ruang kosong. Proses cloudflared bisa tetap hidup walau alamat sudah hilang. Periksa autostart.log, cloudflared.log, ws-config.json publik dan /health.
 - Log: `server/logs/` (di-ignore git).
 
 ---
@@ -253,7 +254,8 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
-| 2026-12-17 | `fix(promo): enable admin opt-in when ending a class` | Astra | ServerWorkspace.jsx dan server/index.js menambahkan checkbox promosi dan pemeriksaan admin di server. | Build, cap sync Android, node --check, restart saat ruang kosong dan health 4080 lolos. Uji Chrome otomatis guru dan siswa lewat Buka/Masuk Kelas, admin centang, batal lalu buka ulang, tanpa centang, guru biasa dan simulasi HP admin. Belum diuji manual, di HP fisik atau lewat tunnel. |
+| 2026-12-17 | `fix(auth): recover revoked tunnels and retry transient login failures`, `937829e` | Astra | Pulihkan tunnel kedaluwarsa, pantau kesehatan publik, perbarui penemuan alamat dan pemulihan login. autostart-realtime.ps1, realtimeClient.js, authClient.js, App.jsx | Uji DNS, Vercel, /health, login kosong 401, log simulasi PS 5.1, restart 4080, node --check, build dan cap sync lolos. Chrome server terpisah dengan akun uji untuk sandi salah, koneksi terputus, login ulang otomatis, sesi bertahan dan sesi kedaluwarsa. Belum menguji pencabutan tunnel otomatis secara langsung atau HP fisik. |
+| 2026-12-17 | `a764ad3` | Astra | ServerWorkspace.jsx dan server/index.js menambahkan checkbox promosi dan pemeriksaan admin di server. | Build, cap sync Android, node --check, restart saat ruang kosong dan health 4080 lolos. Uji Chrome otomatis guru dan siswa lewat Buka/Masuk Kelas, admin centang, batal lalu buka ulang, tanpa centang, guru biasa dan simulasi HP admin. Belum diuji manual, di HP fisik atau lewat tunnel. |
 | 2026-12-17 | `58cdfa1` | Astra | Header dan info kelas putih penuh, balasan dan waktu, Ingatkan Saya. ScheduleDetailPage.jsx, index.css, scheduleClient.js, sw.js, index.js, scheduleStore.js | Build, cap sync, node --check, restart 4080, health dan GET detail lolos. Chrome + server uji terpisah pada 320/390/844/859 px, balas 5 tingkat, muat ulang, komentar ditutup, induk tidak valid dan penghapusan induk. Izin dan pengiriman push disimulasikan termasuk deduplikasi. Belum uji perangkat fisik atau pengiriman nyata. |
 | 2026-12-17 | `ef0205c` | Astra | Grid aksi detail jadwal empat kolom di desktop dan dua di HP (ScheduleDetailPage.jsx, index.css) | Build dan cap sync Android lolos. Chrome dengan data simulasi pemilik dan pengunjung pada lebar 320, 390, 844 (HP mendatar), 859 dan 1280 px menunjukkan lebar tombol sama tanpa luapan. Belum diuji di HP fisik. |
 | 2026-12-17 | `f1fb522` | Astra | Hapus duplikat di bawah komentar dan tetapkan posisi tombol beserta hitung mundur di HP. File ScheduleDetailPage.jsx dan index.css | Build dan cap sync Android lolos. Chrome dengan data simulasi 390×844, 844×390, 1024×728 menunjukkan satu tombol, posisi tetap di HP saat digulir dan komentar terakhir terlihat. Belum diuji di HP fisik atau masuk kelas nyata. |

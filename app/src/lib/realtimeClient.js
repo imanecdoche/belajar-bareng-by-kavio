@@ -34,58 +34,46 @@ export function resolveWsUrl() {
 
 const REMOTE_WS_CONFIG_URL = 'https://bbkavio.vercel.app/ws-config.json';
 
+function usesLocalProxy() {
+  const { protocol, hostname, port } = window.location;
+  return protocol === 'http:' && !!port &&
+    (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || import.meta.env.DEV);
+}
+
 async function resolveWsUrlAsync() {
   if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    const qp = normalizeWsScheme(params.get('ws') || '');
-    if (qp) return resolveWsUrl();
+    if (usesLocalProxy()) return resolveWsUrl();
+    // Public clients must follow the current deployment, not a saved tunnel address.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
-      const saved = normalizeWsScheme(window.localStorage?.getItem('bb_ws_url') || '');
-      if (saved) return saved;
-    } catch {
-      // ignore
-    }
-
-    // In local dev (vite proxy /ws), prefer local ws unless remote config is needed
-    const isLocalDev =
-      window.location.hostname === 'localhost' &&
-      window.location.protocol === 'http:' &&
-      window.location.port !== '';
-    if (!isLocalDev) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 2500);
-        const configUrl =
-          window.location.hostname === 'bbkavio.vercel.app'
-            ? '/ws-config.json'
-            : REMOTE_WS_CONFIG_URL;
-        const res = await fetch(`${configUrl}?t=${Date.now()}`, {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const data = await res.json();
-          const remoteUrl = normalizeWsScheme(data?.wsUrl || '');
-          if (remoteUrl) return remoteUrl;
-        }
-      } catch {
-        // fall back to static VITE_WS_URL / host
+      const configUrl =
+        window.location.hostname === 'bbkavio.vercel.app'
+          ? '/ws-config.json'
+          : REMOTE_WS_CONFIG_URL;
+      const res = await fetch(`${configUrl}?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const remoteUrl = normalizeWsScheme(data?.wsUrl || '');
+        if (remoteUrl.startsWith('wss://')) return remoteUrl;
       }
+    } catch {
+      // Use only a configured build-time endpoint if discovery fails.
+    } finally {
+      clearTimeout(timer);
     }
+    return normalizeWsScheme(import.meta.env.VITE_WS_URL) || '';
   }
   return resolveWsUrl();
 }
 
 export async function resolveApiBaseUrl() {
-  if (typeof window !== 'undefined') {
-    const isLocalDev =
-      window.location.hostname === 'localhost' &&
-      window.location.protocol === 'http:' &&
-      window.location.port !== '';
-    if (isLocalDev) return '';
-  }
+  if (usesLocalProxy()) return '';
   const wsUrl = await resolveWsUrlAsync();
+  if (!wsUrl) throw new Error('Alamat server belum tersedia. Coba lagi sebentar.');
   if (wsUrl.startsWith('wss://')) return `https://${wsUrl.slice(6)}`.replace(/\/$/, '');
   if (wsUrl.startsWith('ws://')) return `http://${wsUrl.slice(5)}`.replace(/\/$/, '');
   return '';
@@ -140,6 +128,10 @@ export class RealtimeClient {
 
     const url = await resolveWsUrlAsync();
     if (this.manualClose) return;
+    if (!url) {
+      this.emit({ type: 'ws:timeout', url });
+      return;
+    }
     let opened = false;
     const connectTimer = setTimeout(() => {
       if (!opened && ws.readyState !== WebSocket.OPEN) {

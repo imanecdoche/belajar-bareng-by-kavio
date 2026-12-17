@@ -2,7 +2,9 @@
 # Runs silently on Windows boot/logon, keeps WebSocket (port 4080) and Cloudflare Tunnel alive,
 # and automatically syncs the live WSS URL to app/public/ws-config.json (Vercel + APK).
 
+param([int]$ExistingTunnelPid = 0)
 $ErrorActionPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $repoRoot = 'd:\FATIH DATA\Kavio Academy\KAVIO PROJECT\Belajar Bareng by Kavio Academy'
 $serverDir = Join-Path $repoRoot 'server'
@@ -55,28 +57,27 @@ function Sync-TunnelUrl($httpsUrl) {
   if (Test-Path $wsConfigPath) {
     $existing = Get-Content -Path $wsConfigPath -Raw -Encoding UTF8
   }
-  if ($existing.Trim() -eq $json.Trim()) {
-    Write-Log "ws-config.json already up to date ($wssUrl)"
-    return
+  if ($existing.Trim() -ne $json.Trim()) {
+    [System.IO.File]::WriteAllText($wsConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "Updated ws-config.json -> $wssUrl"
+    $script:pendingPush = $true
   }
-
-  [System.IO.File]::WriteAllText($wsConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
-  Write-Log "Updated ws-config.json -> $wssUrl"
+  if (-not $script:pendingPush) { return }
 
   if (Test-Path $gitExe) {
     try {
       Push-Location $repoRoot
       & $gitExe add 'app/public/ws-config.json' 2>&1 | Out-Null
-      & $gitExe commit -m "chore(ws): auto-update tunnel url on reboot" -- 'app/public/ws-config.json' 2>&1 | Out-Null
-      for ($attempt = 1; $attempt -le 5; $attempt++) {
-        & $gitExe push origin main 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) {
-          Write-Log "Pushed new ws-config.json to origin main (attempt $attempt)"
-          break
-        }
-        Write-Log "git push attempt $attempt failed, retrying in 10s..."
-        Start-Sleep -Seconds 10
+      if ($LASTEXITCODE -ne 0) { throw 'Cannot stage ws-config.json' }
+      & $gitExe diff --cached --quiet -- 'app/public/ws-config.json'
+      if ($LASTEXITCODE -eq 1) {
+        & $gitExe commit -m "chore(ws): refresh tunnel url" -- 'app/public/ws-config.json' 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot commit ws-config.json' }
       }
+      & $gitExe push origin main 2>&1 | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw 'Push failed, retrying on next health check' }
+      $script:pendingPush = $false
+      Write-Log 'Pushed new ws-config.json to origin main'
     } catch {
       Write-Log "Git sync error: $_"
     } finally {
@@ -87,6 +88,25 @@ function Sync-TunnelUrl($httpsUrl) {
 
 $cfProc = $null
 $cfLog = Join-Path $logDir 'cloudflared.log'
+$pendingPush = $false
+
+function Get-TunnelUrl {
+  $lines = Get-Content -LiteralPath $cfLog -TotalCount 60
+  if (($lines -join ' ') -match 'https://[a-z0-9-]+\.trycloudflare\.com') { return $Matches[0] }
+}
+
+function Test-TunnelRevoked {
+  $events = @(Get-Content -LiteralPath $cfLog -Tail 60 |
+    Where-Object { $_ -match 'Registered tunnel connection|Unauthorized: Tunnel not found' })
+  return ($events.Count -ge 2 -and $events[-1] -match 'Tunnel not found' -and $events[-2] -match 'Tunnel not found')
+}
+
+function Get-ServerHealth($url) {
+  try {
+    $health = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 8 -MaximumRedirection 0 -ErrorAction Stop
+    if ($health.ok -eq $true -and $null -ne $health.rooms) { return $health }
+  } catch {}
+}
 
 function Start-Tunnel {
   if (-not (Test-Path $cloudflaredExe)) {
@@ -114,28 +134,17 @@ function Start-Tunnel {
     -RedirectStandardError $cfLog `
     -PassThru
 
-  $tunnelUrl = $null
-  for ($w = 0; $w -lt 45; $w++) {
-    Start-Sleep -Seconds 1
-    if ($proc.HasExited) { break }
-    if (Test-Path $cfLog) {
-      $content = Get-Content -Path $cfLog -Raw -ErrorAction SilentlyContinue
-      if ($content -match 'https://[a-z0-9-]+\.trycloudflare\.com') {
-        $tunnelUrl = $Matches[0]
-        break
-      }
-    }
-  }
-
-  if ($tunnelUrl) {
-    Write-Log "Tunnel active: $tunnelUrl"
-    Sync-TunnelUrl $tunnelUrl
-  } else {
-    Write-Log 'Warning: Could not detect trycloudflare.com URL within 45s.'
-  }
   return $proc
 }
 
+if ($ExistingTunnelPid -gt 0) {
+  $existing = Get-Process -Id $ExistingTunnelPid
+  if ($existing.Path -eq $cloudflaredExe) { $cfProc = $existing }
+}
+
+$failures = 0
+$nextCheck = [DateTime]::MinValue
+$healthyUrl = ''
 try {
   while ($true) {
     Ensure-WsServer
@@ -143,6 +152,33 @@ try {
 
     if (-not $cfProc -or $cfProc.HasExited) {
       $cfProc = Start-Tunnel
+      $failures = 0
+      $healthyUrl = ''
+      $nextCheck = [DateTime]::MinValue
+      Start-Sleep -Seconds 6
+    }
+    if ($cfProc -and [DateTime]::UtcNow -ge $nextCheck) {
+      $url = Get-TunnelUrl
+      $local = Get-ServerHealth 'http://127.0.0.1:4080'
+      if ($url -and (Get-ServerHealth $url)) {
+        if ($healthyUrl -ne $url -or $failures) { Write-Log "Public health OK: $url" }
+        $healthyUrl = $url
+        $failures = 0
+        Sync-TunnelUrl $url
+        $nextCheck = [DateTime]::UtcNow.AddSeconds(60)
+      } elseif ($local) {
+        $failures++
+        Write-Log "Public health failed ($failures): $url"
+        # Do not rotate for a short DNS delay, an offline PC, or a busy classroom.
+        $revoked = Test-TunnelRevoked
+        if ($revoked -or ($failures -ge 10 -and $local.rooms -eq 0)) {
+          try {
+            [void](Invoke-WebRequest -UseBasicParsing -Uri 'https://bbkavio.vercel.app/ws-config.json' -TimeoutSec 8 -ErrorAction Stop)
+            Write-Log "Recreating unreachable tunnel (revoked=$revoked)"
+            if (-not $cfProc.HasExited) { $cfProc.Kill() }
+          } catch { Write-Log 'Waiting for internet connectivity before tunnel restart' }
+        }
+      }
     }
     Start-Sleep -Seconds 15
   }
