@@ -752,6 +752,7 @@ wss.on('connection', (ws) => {
 
       peer.roomCode = code;
       peer.role = 'server';
+      peer.isAdmin = teacherUser?.role === 'admin';
       peer.name = String(msg.name || 'Guru KAVIO').trim().slice(0, 60);
       peer.handRaised = false;
       peer.micMuted = Boolean(msg.micMuted);
@@ -900,7 +901,7 @@ wss.on('connection', (ws) => {
           type: 'room:ended',
           roomCode: room.code,
           endedBy: peer.name,
-          showPromo: Boolean(msg.showPromo),
+          showPromo: peer.isAdmin && msg.showPromo === true,
           message: 'Sesi belajar telah diakhiri oleh pengajar.',
         },
         peer.peerId

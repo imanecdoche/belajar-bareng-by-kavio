@@ -144,7 +144,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 
 ### Setelah kelas: `/endclassprom`
 - Alur 4 langkah: rating bintang dan umpan balik, ajakan mendukung (nada halus, bukan meminta-minta), opsi QRIS (dialog gambar + download) atau transfer bank (akordion: SeaBank, Bank Jago, Blu by BCA Digital; a.n. Fatih Farhat Asshidiq; tombol copy), lalu halaman Terima Kasih ke landing.
-- Di dialog "Akhiri Kelas" guru **admin** punya checkbox untuk menampilkan halaman ini ke peserta (`showPromo` dikirim di pesan `room:end`, server meneruskannya di `room:ended`). Halaman bisa dites langsung tanpa membuka kelas.
+- Di dialog "Keluar atau Akhiri Kelas?" hanya **admin** melihat "Tampilkan promosi setelah kelas berakhir". Pilihan selalu kosong saat dialog dibuka. Hanya "Akhiri Kelas untuk Semua" mengirim `showPromo` di `room:end`. Server memeriksa peran pengajar dari sesi terautentikasi saat membuka kelas dan meneruskan pilihan admin di `room:ended`. Bila dicentang, siswa diarahkan ke `/endclassprom`. Keluar sementara tidak menampilkan promosi.
 
 ### Lain-lain
 Landing page marketing (`BrandLandingPage.jsx`), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
@@ -216,7 +216,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 Urutan prioritas usulan Argon:
 
 1. **Umpan balik `/endclassprom` belum disimpan.** Rating dan teks hanya ada di state browser. Usulan: endpoint `POST /api/feedback`, simpan di `server/data/feedback.json`, tampilkan di Admin Dashboard.
-2. **Alur otomatis dari `showPromo`** (guru admin mengakhiri kelas, siswa diarahkan ke `/endclassprom`) sudah dikodekan tetapi **belum diuji end-to-end** dengan dua peserta nyata.
+2. Alur `showPromo` telah diuji dengan dua sesi Chrome terpisah di server uji lokal. Belum diuji pada dua perangkat fisik atau melalui tunnel publik.
 3. **Auto-isi nama / 1-tap join** untuk siswa yang sudah menekan Tertarik (diusulkan, belum dibuat). Siswa akun sementara yang ganti perangkat bisa dimasukkan lewat No. HP + PIN (belum ada endpoint verifikasi PIN).
 4. Label "Pengajar" pada komentar publik yang dibalas guru. Tombol tutup komentar (`commentsDisabled`) sudah ada di server tetapi **belum ada tombolnya di UI**.
 5. Push notification belum diuji di perangkat nyata.
@@ -253,12 +253,13 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
-| 2026-12-17 | `feat(schedule): add threaded replies and push reminders to full-width details` | Astra | Header dan info kelas putih penuh, balasan dan waktu, Ingatkan Saya. ScheduleDetailPage.jsx, index.css, scheduleClient.js, sw.js, index.js, scheduleStore.js | Build, cap sync, node --check, restart 4080, health dan GET detail lolos. Chrome + server uji terpisah pada 320/390/844/859 px, balas 5 tingkat, muat ulang, komentar ditutup, induk tidak valid dan penghapusan induk. Izin dan pengiriman push disimulasikan termasuk deduplikasi. Belum uji perangkat fisik atau pengiriman nyata. |
+| 2026-12-17 | `fix(promo): enable admin opt-in when ending a class` | Astra | ServerWorkspace.jsx dan server/index.js menambahkan checkbox promosi dan pemeriksaan admin di server. | Build, cap sync Android, node --check, restart saat ruang kosong dan health 4080 lolos. Uji Chrome otomatis guru dan siswa lewat Buka/Masuk Kelas, admin centang, batal lalu buka ulang, tanpa centang, guru biasa dan simulasi HP admin. Belum diuji manual, di HP fisik atau lewat tunnel. |
+| 2026-12-17 | `58cdfa1` | Astra | Header dan info kelas putih penuh, balasan dan waktu, Ingatkan Saya. ScheduleDetailPage.jsx, index.css, scheduleClient.js, sw.js, index.js, scheduleStore.js | Build, cap sync, node --check, restart 4080, health dan GET detail lolos. Chrome + server uji terpisah pada 320/390/844/859 px, balas 5 tingkat, muat ulang, komentar ditutup, induk tidak valid dan penghapusan induk. Izin dan pengiriman push disimulasikan termasuk deduplikasi. Belum uji perangkat fisik atau pengiriman nyata. |
 | 2026-12-17 | `ef0205c` | Astra | Grid aksi detail jadwal empat kolom di desktop dan dua di HP (ScheduleDetailPage.jsx, index.css) | Build dan cap sync Android lolos. Chrome dengan data simulasi pemilik dan pengunjung pada lebar 320, 390, 844 (HP mendatar), 859 dan 1280 px menunjukkan lebar tombol sama tanpa luapan. Belum diuji di HP fisik. |
 | 2026-12-17 | `f1fb522` | Astra | Hapus duplikat di bawah komentar dan tetapkan posisi tombol beserta hitung mundur di HP. File ScheduleDetailPage.jsx dan index.css | Build dan cap sync Android lolos. Chrome dengan data simulasi 390×844, 844×390, 1024×728 menunjukkan satu tombol, posisi tetap di HP saat digulir dan komentar terakhir terlihat. Belum diuji di HP fisik atau masuk kelas nyata. |
 | 2026-12-17 | `d781f4b` | Argon | Tombol besar MASUK KELAS (disabled sebelum live) dan countdown DD:HH:MM:SS sans-serif di `/jadwal/:id`, polling status 12 detik | Belum diuji saat guru menekan Mulai Sekarang |
 | 2026-12-17 | `6a913c8` | Argon | Ikon resmi SeaBank dan Blu, nama pemilik rekening di akordion transfer | |
-| 2026-12-17 | `2edebf8`, `cf80cc3` | Argon | Halaman `/endclassprom`, rating bintang gradasi glow, checkbox promo admin di dialog Akhiri Kelas | Umpan balik belum disimpan server |
+| 2026-12-17 | `2edebf8`, `cf80cc3` | Argon | Halaman `/endclassprom`, rating bintang gradasi glow, dukungan pesan promo | Checkbox belum terpasang di workspace saat serah terima. Umpan balik belum disimpan server |
 | 2026-12-17 | `936b807` | Argon | Field opsional "Dari mana kamu tahu soal kelas ini?" | Hanya terlihat oleh pemilik jadwal |
 | 2026-12-17 | `fca694d` | Argon | Dialog "Yeay!! Sampai ketemu di kelas!" setelah Tertarik | |
 | 2026-12-17 | `6f64499`, `4c24fcc` | Argon | Privasi daftar partisipan, anti-duplikat Tertarik (IP dan no HP), tombol Tertarik disembunyikan untuk pemilik | |
