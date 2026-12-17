@@ -1,5 +1,44 @@
 @import "tailwindcss";
 
+.page-skeleton {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  background: #f4f7fa;
+  transition: opacity 150ms ease-out;
+}
+
+.page-skeleton[data-phase="leaving"] {
+  opacity: 0;
+}
+
+.page-skeleton i {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e2e9f4;
+}
+
+.page-skeleton i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 10%, #d6e7ff 30%, #fafdff 50%, #d9f4fb 66%, transparent 90%);
+  animation: page-shimmer 1.15s ease-in-out -0.24s infinite;
+}
+
+@keyframes page-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-skeleton i::after { animation: none; }
+  .page-skeleton { transition: none; }
+}
+
 /* ==========================================================================
    Belajar Bareng by Kavio Academy — Official Brand Design Tokens
    Palette: Primary Blue (#0052FF) | Deep Navy (#121824) | Electric Cyan (#00D2FF) | Background Tint (#F4F7FA)
@@ -353,6 +392,58 @@
   pointer-events: none;
   line-height: 1.25;
   z-index: 20;
+}
+
+html:has(.schedule-tools) {
+  scrollbar-gutter: stable;
+}
+
+.schedule-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--bb-border);
+  background: white;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.schedule-control:focus-within,
+.schedule-control[aria-expanded="true"] {
+  border-color: #0052ff;
+  box-shadow: 0 0 0 3px #0052ff12;
+  color: #0052ff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .schedule-control {
+    transition: color 150ms, background 150ms, border-color 150ms, box-shadow 150ms, transform 150ms;
+  }
+  .schedule-control:focus-within > .lucide-search {
+    transform: scale(1.12) rotate(-8deg);
+  }
+  .schedule-options {
+    animation: schedule-open 150ms ease-out;
+    transform-origin: top;
+  }
+}
+
+@keyframes schedule-open {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (width < 390px) {
+  .schedule-control {
+    gap: 4px;
+    padding-inline: 8px;
+    font-size: 11.5px;
+  }
 }
 
 .schedule-band {

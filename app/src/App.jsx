@@ -1,3 +1,4 @@
+import PageTransition from './components/PageTransition';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import LandingScreen from './components/LandingScreen';
 import BrandLandingPage from './components/BrandLandingPage';
@@ -839,8 +840,17 @@ export default function App() {
     realtimeRef.current?.send({ type: 'recording:state', recording: Boolean(recording) });
   }, []);
 
+  const pageKey = session
+    ? `workspace-${session.role}-${session.roomCode}`
+    : `${route.mode}-${route.scheduleId || route.room}-${['server', 'admin'].includes(route.mode) && !!authUser}`;
+  const transition = (page) => (
+    <PageTransition key={pageKey} mode={session ? 'workspace' : route.mode}>
+      {page}
+    </PageTransition>
+  );
+
   if (!session && route.mode === 'admin') {
-    return (
+    return transition(
       <AdminDashboard
         authUser={authUser}
         onAuthChange={handleAuthChange}
@@ -851,15 +861,15 @@ export default function App() {
   }
 
   if (!session && route.mode === 'home') {
-    return <BrandLandingPage onNavigate={navigateTo} />;
+    return transition(<BrandLandingPage onNavigate={navigateTo} />);
   }
 
   if (!session && route.mode === 'download') {
-    return <DownloadPage onNavigate={navigateTo} />;
+    return transition(<DownloadPage onNavigate={navigateTo} />);
   }
 
   if (!session && route.mode === 'schedules') {
-    return (
+    return transition(
       <ScheduledClassesPage
         authUser={authUser}
         onNavigate={navigateTo}
@@ -869,7 +879,7 @@ export default function App() {
   }
 
   if (!session && route.mode === 'schedule-detail') {
-    return (
+    return transition(
       <ScheduleDetailPage
         scheduleId={route.scheduleId}
         onNavigate={navigateTo}
@@ -878,11 +888,11 @@ export default function App() {
   }
 
   if (!session && route.mode === 'endclassprom') {
-    return <EndClassPromPage onNavigate={navigateTo} />;
+    return transition(<EndClassPromPage onNavigate={navigateTo} />);
   }
 
   if (!session) {
-    return (
+    return transition(
       <LandingScreen
         mode={route.mode}
         initialRoomCode={route.room}
@@ -910,7 +920,7 @@ export default function App() {
   }
 
   if (session.role === 'server') {
-    return (
+    return transition(
       <ServerWorkspace
         roomCode={session.roomCode}
         teacherName={session.name}
@@ -957,7 +967,7 @@ export default function App() {
     );
   }
 
-  return (
+  return transition(
     <ClientWorkspace
       roomCode={session.roomCode}
       studentName={session.name}

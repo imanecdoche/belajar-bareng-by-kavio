@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { usePageLoading } from './PageTransition';
+import { useState, useEffect, useRef } from 'react';
+import { Search, X, ListFilter, ArrowUpDown, ChevronDown } from 'lucide-react';
 import {
   CalendarIcon,
   CopyIcon,
@@ -17,6 +19,71 @@ import {
   formatScheduleDateTime,
 } from '../lib/scheduleClient';
 
+const periods = { all: 'Semua waktu', today: 'Hari ini', future: 'Mendatang', past: 'Sudah lewat' };
+const orders = { nearest: 'Terdekat', newest: 'Terbaru dibuat' };
+
+function SchedulePicker({ label, icon: Icon, options, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const panel = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = event => {
+      if (!panel.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div ref={panel} className="relative min-w-0"
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={event => { if (event.key === 'Escape') close(); }}>
+      <button type="button" ref={trigger} aria-expanded={open} aria-label={label + ': ' + options[value]}
+        onClick={() => setOpen(!open)}
+        className="schedule-control cursor-pointer hover:border-[#ABC3F9] motion-safe:active:scale-[0.98]">
+        <Icon size={16} className="shrink-0" />
+        <span className="truncate">{options[value]}</span>
+        <ChevronDown size={15} className={`ml-auto shrink-0 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="schedule-options absolute top-full mt-2 right-0 w-full z-20 rounded-xl bg-white border border-[var(--bb-border)] shadow-lg p-1">
+          {Object.entries(options).map(([key, text]) => (
+            <button key={key} type="button" aria-pressed={key === value}
+              onClick={() => { onChange(key); close(); }}
+              className="w-full min-h-10 px-2 text-left text-xs font-semibold flex items-center justify-between gap-1 rounded-lg cursor-pointer hover:bg-[#F4F7FA] aria-pressed:text-[#0052FF] aria-pressed:bg-[#EEF4FF]">
+              {text}{key === value && <CheckIcon size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function selectSchedules(items, search, period, order, now) {
+  const query = search.trim().toLowerCase();
+  const today = new Date(now).toDateString();
+  return items.filter(item => {
+    if (period === 'today' && new Date(item.scheduledAt).toDateString() !== today) return false;
+    if (period === 'future' && item.scheduledAt < now) return false;
+    if (period === 'past' && item.scheduledAt >= now) return false;
+    return !query || [item.className, item.material, item.roomCode, item.teacherName]
+      .some(field => field?.toLowerCase().includes(query));
+  }).sort((a, b) => {
+    if (order === 'newest') return (b.createdAt || 0) - (a.createdAt || 0);
+    const pastA = a.scheduledAt < now;
+    const pastB = b.scheduledAt < now;
+    if (pastA !== pastB) return pastA ? 1 : -1;
+    return pastA ? b.scheduledAt - a.scheduledAt : a.scheduledAt - b.scheduledAt;
+  });
+}
+
 export default function ScheduledClassesPage({
   authUser,
   onNavigate,
@@ -24,30 +91,38 @@ export default function ScheduledClassesPage({
 }) {
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
+  usePageLoading(loading);
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState('');
   const [expandedInterestId, setExpandedInterestId] = useState('');
-
-  const loadData = useCallback(async () => {
-    if (!authUser) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const list = await fetchTeacherSchedules();
-      setSchedules(list);
-    } catch (err) {
-      setError(err?.message || 'Gagal memuat daftar kelas terjadwal.');
-    } finally {
-      setLoading(false);
-    }
-  }, [authUser]);
+  const [search, setSearch] = useState('');
+  const [period, setPeriod] = useState('all');
+  const [order, setOrder] = useState('nearest');
+  const [now, setNow] = useState(Date.now);
+  const searchRef = useRef(null);
+  const results = selectSchedules(schedules, search, period, order, now);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const signedIn = !!authUser;
+  useEffect(() => {
+    if (!signedIn) {
+      setLoading(false);
+      setSchedules([]);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError('');
+    fetchTeacherSchedules()
+      .then(list => { if (active) setSchedules(list); })
+      .catch(err => { if (active) setError(err?.message || 'Gagal memuat daftar kelas terjadwal.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [signedIn, authUser?.email, authUser?.role]);
 
   const handleCopyLink = async (id) => {
     const url = `${window.location.origin}/jadwal/${id}`;
@@ -125,10 +200,29 @@ export default function ScheduledClassesPage({
           <h1 className="text-[22px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#121824]">
             Kelas Terjadwal
           </h1>
-          <span className="text-[12px] font-mono font-semibold text-[#64748B]">
-            {schedules.length} jadwal
+          <span aria-live="polite" className="text-[12px] tabular-nums font-semibold text-[#64748B]">
+            {results.length} jadwal
           </span>
         </div>
+
+        {authUser && (
+          <div className="schedule-tools grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_160px_174px] gap-2">
+            <div className="schedule-control col-span-2 sm:col-span-1">
+              <Search size={17} className="shrink-0 motion-safe:transition-transform" />
+              <input ref={searchRef} aria-label="Cari jadwal" placeholder="Cari kelas, kode, pengajar, atau materi"
+                className="min-w-0 flex-1 h-full outline-none font-normal text-[#121824] placeholder:text-[#7C8AA0]"
+                value={search} onChange={event => setSearch(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Escape') setSearch(''); }} />
+              <button type="button" aria-label="Hapus pencarian" disabled={!search}
+                className="size-7 grid place-items-center shrink-0 cursor-pointer rounded-lg hover:bg-[#F4F7FA] disabled:invisible motion-safe:active:scale-90"
+                onClick={() => { setSearch(''); searchRef.current?.focus(); }}>
+                <X size={15} />
+              </button>
+            </div>
+            <SchedulePicker label="Filter waktu" icon={ListFilter} options={periods} value={period} onChange={setPeriod} />
+            <SchedulePicker label="Urutkan" icon={ArrowUpDown} options={orders} value={order} onChange={setOrder} />
+          </div>
+        )}
 
         {!authUser ? (
           <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] space-y-3 text-left">
@@ -164,9 +258,11 @@ export default function ScheduledClassesPage({
               Jadwalkan kelas dari halaman Buat Kelas agar siswa bisa melihat detail dan mendaftar pengingat.
             </p>
           </div>
+        ) : results.length === 0 ? (
+          <p className="py-4 text-[13px] text-[#526075]">Tidak ada jadwal yang cocok.</p>
         ) : (
           <div className="space-y-3">
-            {schedules.map((item) => {
+            {results.map((item) => {
               const isExpanded = expandedInterestId === item.id;
               const interestedList = item.interested || [];
               return (

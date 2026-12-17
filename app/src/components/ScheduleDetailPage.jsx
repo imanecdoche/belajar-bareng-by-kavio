@@ -1,3 +1,5 @@
+import { usePageLoading } from './PageTransition';
+import { ChevronLeft } from 'lucide-react';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import {
   CalendarIcon,
@@ -172,6 +174,7 @@ function formatCountdownParts(targetMs, nowMs) {
 export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(true);
+  usePageLoading(loading);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [copiedLink, setCopiedLink] = useState(false);
@@ -410,7 +413,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] pb-5 sm:pb-7">
-      <header className="schedule-band flex items-center justify-between gap-3 pt-5 pb-6 sm:pt-7 sm:pb-8">
+      <header className="schedule-band flex items-center justify-between gap-3 pt-5 pb-3 sm:pt-7 sm:pb-4">
         <button
           type="button"
           onClick={() => onNavigate?.('/')}
@@ -437,6 +440,18 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           <HomeIcon size={22} />
         </button>
       </header>
+      <nav className="schedule-band pb-4" aria-label="Navigasi jadwal">
+        <a href="/jadwal"
+          onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            onNavigate('/jadwal');
+          }}
+          className="group inline-flex items-center gap-1 -ml-1 py-2 text-[13px] font-semibold text-[#0052FF] hover:text-[#0043D1]">
+          <ChevronLeft size={17} strokeWidth={2.4} className="motion-safe:transition-transform group-hover:-translate-x-0.5" />
+          Lihat Jadwal Lainnya
+        </a>
+      </nav>
 
       <main className="w-full space-y-5 text-left schedule-detail">
         {loading ? (

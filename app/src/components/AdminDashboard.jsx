@@ -1,3 +1,4 @@
+import { usePageLoading } from './PageTransition';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchAdminOverview, updateAdminUser } from '../lib/authClient';
 import TeacherLoginForm from './TeacherLoginForm';
@@ -25,6 +26,7 @@ export default function AdminDashboard({
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
+  usePageLoading(loading);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
