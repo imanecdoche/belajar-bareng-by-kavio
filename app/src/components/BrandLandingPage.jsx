@@ -195,7 +195,7 @@ export default function BrandLandingPage({ onNavigate }) {
             </button>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="hidden sm:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate?.('/kelas/client')}
@@ -239,19 +239,19 @@ export default function BrandLandingPage({ onNavigate }) {
                 dan siswa fokus penuh pada materi, hemat kuota, dan nyaman di laptop maupun HP.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => onNavigate?.('/kelas/server')}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[13px] sm:text-[14.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <span>Buka Kelas (Guru)</span>
-                  <ArrowRightIcon size={16} />
+                  <ArrowRightIcon size={15} className="shrink-0" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate?.('/kelas/client')}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#E2E8F0] text-[#121824] text-[14.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-white hover:bg-[#E2E8F0] text-[#121824] text-[13px] sm:text-[14.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <span>Masuk Kelas (Siswa)</span>
                 </button>
