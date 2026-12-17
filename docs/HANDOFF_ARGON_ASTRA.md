@@ -1,0 +1,281 @@
+# Dokumen Serah Terima: Argon → Astra
+
+> **Aturan utama dokumen ini:** Astra **wajib memperbarui dokumen ini setiap selesai mengubah aplikasi** (lihat bagian 12). Argon akan membacanya saat mengambil alih kembali, jadi dokumen ini harus selalu akurat.
+
+Terakhir diperbarui oleh **Argon**, 2026-12-17, HEAD git `d781f4b` (+ perubahan dokumen ini).
+
+---
+
+## 0. Peran dan komunikasi
+
+| Nama | Siapa | Peran |
+| --- | --- | --- |
+| **Argon** | Agent Antigravity (Gemini/Claude) | Mengerjakan proyek sampai titik serah terima ini |
+| **Astra** | ChatGPT Codex, model Astra 6.3 | Melanjutkan pengerjaan |
+| **Fatih** (owner) | Pemilik Kavio Academy | Pengambil keputusan produk. Berbahasa Indonesia |
+
+- Berkomunikasi dengan Fatih memakai **bahasa Indonesia**, singkat dan langsung.
+- Argon dan Astra "berkomunikasi" lewat dokumen ini dan riwayat git. Tulis catatan untuk satu sama lain di bagian 12 dan 13.
+- Fatih tidak selalu menyebut spesifikasi lengkap. Kalau ragu soal maksud, **tanyakan dulu** sebelum membangun.
+
+---
+
+## 1. Ringkasan produk
+
+**Belajar Bareng by Kavio Academy** adalah SaaS ruang kelas virtual untuk belajar (awalnya bahasa Inggris privat, juga cocok untuk Matematika, Fisika, Kimia).
+
+Latar belakang: Kavio Academy adalah brand les privat bahasa Inggris milik Fatih yang masih offline. Fatih membangun platform online sendiri karena share screen via video call boros kuota, buram saat sinyal turun, dan tidak dirancang untuk mengajar.
+
+Keunggulan yang menjadi pesan jual (jangan dilanggar saat menambah fitur):
+1. **Papan tulis vektor.** Server mengirim data vektor dan koordinat mentah, bukan video. Gambar selalu tajam, hemat kuota, HP tidak panas.
+2. **Tanpa kamera.** Hanya suara.
+3. **Tanpa akun dan tanpa install untuk siswa.** Sekali tap langsung masuk kelas.
+4. **Interaktif.** Siswa mengisi soal (placeholder isian), polling, latihan singkat langsung di papan.
+5. **Guru mengajar seperti memakai Figma.** Toolbar, panel properties, alignment, connector, dan sebagainya.
+
+- Live: <https://bbkavio.vercel.app>
+- Repo (private): `git@github.com:imanecdoche/belajar-bareng-by-kavio.git`, branch `main`
+- Kontak admin: kaviocreativestudio@gmail.com
+
+---
+
+## 2. Arsitektur
+
+```
+Browser / PWA / APK Capacitor
+        |  HTTPS (statis)                 WSS + REST /api/*
+        v                                        v
+ Vercel (frontend React)  ----------->  server/index.js  (Node, port 4080)
+                                          |- WebSocket: ruang kelas, papan, chat, sinyal WebRTC
+                                          |- REST: auth, admin, jadwal, push
+                                          |- JSON file store di server/data/
+                                        di-expose via Cloudflare Quick Tunnel (PC Fatih)
+Audio antar peserta: WebRTC peer-to-peer (mesh), sinyalnya lewat WebSocket
+```
+
+- **Frontend:** React 19, Vite 6, Tailwind CSS 4. Kode di `app/`. Tanpa router library: routing manual di `app/src/App.jsx` (`parseAppRoute`).
+- **Backend:** Node.js ESM, paket `ws` dan `web-push`. Satu file besar `server/index.js` plus `authStore.js` dan `scheduleStore.js`.
+- **Penyimpanan:** file JSON di `server/data/` (di-ignore git): `db.json` (user), `schedules.json`, `secret.key`, `vapid.json`. **Belum ada database sungguhan.**
+- **Android:** Capacitor, folder `app/android`, build APK lewat GitHub Actions `.github/workflows/android-apk.yml`.
+- **PWA:** `app/public/sw.js` (cache `bbkavio-pwa-v3`), `manifest.webmanifest`. Service Worker juga menangani Web Push.
+
+### Cara frontend menemukan server WebSocket
+`app/src/lib/realtimeClient.js` membaca `app/public/ws-config.json` (`{ "wsUrl": "wss://...trycloudflare.com" }`). Di `localhost:<port>` memakai proxy Vite `/ws` dan `/api` ke port 4080. `resolveApiBaseUrl()` mengubah `wss://` jadi `https://` untuk REST.
+
+---
+
+## 3. Struktur repo
+
+```
+.github/workflows/android-apk.yml   CI build APK (Java 21, upload ke GitHub Releases)
+app/
+  public/        sw.js, manifest, ws-config.json, logo, qris-kavio.jpg, banks/*.png
+  src/App.jsx    state global, routing, handler WebSocket
+  src/components/  (lihat bagian 5)
+  src/lib/       boardModel, boardGeometry, boardExport, grammarEngine, richTextEditor,
+                 realtimeClient, voiceAudio, classRecorder, authClient, scheduleClient,
+                 mobileOrientation, soundEffects
+  android/       proyek Capacitor
+server/
+  index.js, authStore.js, scheduleStore.js
+  autostart-realtime.ps1 / .vbs   auto-start server + tunnel saat PC login
+  Dockerfile                       (port 7860, disiapkan untuk hosting alternatif, belum dipakai)
+templates/       materi siap pakai .kavio.json (A1-01 Helper BE, A1-02 Wajib 1 Verb)
+marketing/       aset iklan Threads
+branding/        pedoman brand
+docs/            dokumen ini
+```
+
+---
+
+## 4. Routing (`parseAppRoute` di `App.jsx`)
+
+| Path | Mode | Halaman |
+| --- | --- | --- |
+| `/` | home | `BrandLandingPage` |
+| `/kelas` | portal | pilih peran (`LandingScreen`) |
+| `/kelas/server`, `/bbserver` | server | login guru lalu wizard Buat Kelas |
+| `/kelas/client`, `/bbclient` | client | form masuk siswa (`?room=KODE`) |
+| `/jadwal` | schedules | `ScheduledClassesPage` (guru) |
+| `/jadwal/:id` | schedule-detail | `ScheduleDetailPage` (publik) |
+| `/endclassprom` | endclassprom | `EndClassPromPage` (umpan balik dan donasi) |
+| `/unduh` | download | `DownloadPage` |
+| `/admin` | admin | `AdminDashboard` |
+
+`vercel.json` me-rewrite semua path ke `index.html`.
+
+---
+
+## 5. Fitur yang sudah ada
+
+### Papan guru (`ServerWorkspace.jsx`, sekitar 2900 baris) dan renderer (`BoardStage.jsx`)
+- Tool: pilih (V), teks (T), laser (L), pena (P), stabilo (H), hapus (E), bentuk (rect R, ellipse O, line Shift+L, arrow A, polygon, star). Tool "balok" sudah dihapus.
+- Teks kaya (font, bobot, ukuran, preset H1-P, alignment kiri/tengah/kanan/justify), warna, panel properties ala Figma, layering, group/ungroup, connector line/arrow yang ikut bergerak.
+- Multi-select, scaling multi-select/group, align dan distribute, **Shift+V / Shift+H / Shift+F** align ke tengah kanvas sebagai satu kesatuan (`alignSelectionToCanvas` di `boardGeometry.js`).
+- Multi-halaman (slides), tema papan terang/gelap, grid, snap.
+- **Shift+U**: bedah peran kata (grammar roles) offline tanpa AI (`grammarEngine.js`).
+- **Magnifier**: tahan Z, scroll untuk zoom level, efek lensa, tersinkron ke siswa.
+- Laser merah halus. Pointer siswa ("tunjuk").
+- **Placeholder isian** (`bb-blank`), benar/salah dengan penjelasan, kunci per siswa. **Quick Poll** (Pro).
+- Chat panel. Rekam kelas (papan + suara, `classRecorder.js`, Pro). Export PNG/PDF (PDF Pro). Simpan/muat materi `.kavio.json` (Pro).
+- Mobile guru: landscape, pinch-zoom/pan, bounding box dengan hotspot besar, zen mode (double tap luar papan menyembunyikan UI dan beralih ke laser), menu hamburger scrollable dengan tombol Akhiri Kelas yang menempel di bawah.
+- Pengaturan kelas: PIN 6 digit, persetujuan masuk, maks peserta, tutup chat, tutup mic semua, izinkan simpan papan, kunci kelas.
+
+### Siswa (`ClientWorkspace.jsx`)
+Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic, chat, simpan PNG/PDF (bila diizinkan guru), isi placeholder, jawab poll.
+
+### Kelas dan pengajar
+- **Wizard Buat Kelas** di `LandingScreen.jsx`: 3 subpage (Nama pengajar + kode kelas 3 karakter acak dengan tombol refresh dan copy; Pengaturan room; Nama kelas opsional + import template `.kavio` + pilihan Mulai Sekarang / Jadwalkan Kelas). Transisi geser-fade, tinggi tetap supaya tidak layout shift. Semua field rata kiri.
+- Jika Nama Kelas diisi dan tidak ada template, halaman 1 papan berisi teks nama kelas di tengah (`handleStartServer` di `App.jsx`).
+- **Handoff guru dan auto-close:** guru boleh keluar tanpa menutup kelas, guru lain bisa masuk dengan kode yang sama, kelas tanpa guru 5 menit otomatis tutup. Kode yang sedang dipakai guru lain ditolak (`ROOM_IN_USE`).
+
+### Akun dan paket (`server/authStore.js`)
+- Login guru memakai akun `@kavio.id` (email + password, hash scrypt, token HMAC 30 hari). Login Google ada tapi bukan jalur utama.
+- Plan `free` dan `pro`, bisa kedaluwarsa. Dashboard admin untuk membuat/mengubah pengguna dan paket.
+- **Free:** maks 5 peserta, tanpa PIN, tanpa persetujuan, tanpa rekam, PDF, simpan/muat materi, dan poll. **Pro:** semua fitur. Penegakan ada di server (`index.js`, `room.hostPlan`) dan UI (`RoomSettingsForm.jsx`, `ProUpgradeModal.jsx`).
+
+### Kelas Terjadwal (baru)
+- Guru menjadwalkan kelas dari wizard (tanggal tidak boleh lampau, jam AM/PM). Halaman `/jadwal` berisi daftar, Mulai Sekarang, Copy Link, hapus.
+- Halaman publik `/jadwal/:id`: info kelas, kapasitas (siapa cepat dia dapat), tombol besar **MASUK KELAS** (nonaktif sampai guru mulai, polling 12 detik), countdown `DD:HH:MM:SS` font sans-serif, tombol **Tertarik**, Simpan Link, kalender `.ics`, komentar publik anonim.
+- **Tertarik:** pilihan akun sementara (nama, no HP, PIN 4 digit, izin push) atau tanpa akun (nama, komentar). Field opsional "Dari mana kamu tahu soal kelas ini?". Cegah duplikat berdasarkan IP (`cf-connecting-ip`/`x-forwarded-for`) dan no HP. Setelah sukses muncul dialog "Yeay!! Sampai ketemu di kelas!" dengan tombol Selesai dan Cari Tau.
+- **Hak akses:** tombol Tertarik, Edit Jadwal, dan daftar detail partisipan hanya sesuai peran. Pemilik jadwal (atau admin) melihat nama, no HP, jenis akun, sumber tahu. Publik hanya melihat "Peserta #n". Pemilik bisa edit nama kelas, pengajar, materi, kapasitas, jadwal (riwayat perubahan tampil), **tidak bisa** ubah kode kelas. Komentar bisa dihapus pemilik.
+- Web Push pengingat 1 jam sebelum kelas (VAPID, `dispatchDueScheduleNotifications` tiap 30 detik).
+
+### Setelah kelas: `/endclassprom`
+- Alur 4 langkah: rating bintang dan umpan balik, ajakan mendukung (nada halus, bukan meminta-minta), opsi QRIS (dialog gambar + download) atau transfer bank (akordion: SeaBank, Bank Jago, Blu by BCA Digital; a.n. Fatih Farhat Asshidiq; tombol copy), lalu halaman Terima Kasih ke landing.
+- Di dialog "Akhiri Kelas" guru **admin** punya checkbox untuk menampilkan halaman ini ke peserta (`showPromo` dikirim di pesan `room:end`, server meneruskannya di `room:ended`). Halaman bisa dites langsung tanpa membuka kelas.
+
+### Lain-lain
+Landing page marketing (`BrandLandingPage.jsx`), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
+
+---
+
+## 6. Menjalankan secara lokal
+
+```powershell
+# Terminal 1: backend
+cd server; npm install; node index.js          # port 4080
+# Terminal 2: frontend
+cd app; npm install; npm run dev -- --host     # port 5174 (proxy /ws dan /api ke 4080)
+# Build produksi + sinkron Android
+cd app; npm run build; npx cap sync android
+```
+
+Windows PowerShell 5.1: **jangan pakai `&&` atau `||`**, gunakan `;`.
+
+Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email dan password bisa diatur lewat env `ADMIN_EMAIL` dan `ADMIN_PASSWORD`. **Ganti dari nilai bawaan kode** dan jangan menulis password di repo atau dokumen ini. Tanyakan kredensial ke Fatih bila perlu.
+
+---
+
+## 7. Deploy dan operasional
+
+- **Frontend:** push ke `main` memicu auto-deploy Vercel (`bbkavio.vercel.app`). Biasanya 1 menit. Setelah deploy, pengguna lama mungkin perlu hard refresh karena Service Worker.
+- **APK:** push ke `main` memicu workflow Android. Hasil di GitHub Releases.
+- **Backend:** berjalan di **PC Fatih**, bukan di cloud. Skrip `server/autostart-realtime.ps1` (dipicu Windows Scheduled Task `BelajarBareng-Realtime-AutoStart` saat logon) menjaga `node index.js` dan Cloudflare Quick Tunnel tetap hidup, lalu **otomatis menulis URL tunnel baru ke `app/public/ws-config.json` dan git push**. `cloudflared.exe` ada di `server/bin/` (di-ignore git).
+- Setiap mengubah file `server/*.js` harus **restart proses di port 4080**. Cara termudah: hentikan proses node yang listen di 4080, watchdog menyalakan ulang dalam sekitar 15 detik.
+- Log: `server/logs/` (di-ignore git).
+
+---
+
+## 8. Keputusan produk yang sudah diambil Fatih
+
+- Repo **private**. Pembayaran langganan **manual** dulu (transfer, lalu admin ubah paket di dashboard). Harga promo Pro **Rp 50.000/bulan** sampai 31 Januari 2027 (lihat landing page).
+- VPS (Spaceship) **dibatalkan**: kartu debit Fatih ditolak. Render dan HuggingFace juga dicoba dan tidak jadi. Domain `pataklogistics.com` (Hostinger) ada tetapi **tidak dipakai** untuk produk ini. Alternatif yang dibahas: domain `.my.id` murah, atau named Cloudflare Tunnel.
+- Installer Windows `.exe` (Tauri direkomendasikan) **disetujui sebagai ide tetapi belum dibangun**. Versi desktop dan guru-mobile sudah ditargetkan (guru mobile sudah ada sebagian).
+- Audio tetap WebRTC mesh. Kapasitas praktis sekitar 15-25 peserta, di atas 30 perlu SFU (LiveKit/Mediasoup, gratis bila self-host). Belum dikerjakan.
+
+---
+
+## 9. Prinsip UI yang wajib dipatuhi (selera Fatih)
+
+- **UI custom, bersih, sangat minimal.** Jangan memakai elemen bawaan browser yang mencolok. Jangan menambah badge, pill, kartu, atau komponen **yang tidak diminta**.
+- Field, input, dan label **rata kiri**. Aksi sekunder berupa **tombol ikon saja** bila diminta.
+- Floating bar **selalu di atas dan tidak pernah offset**, ukuran tidak ikut zoom papan.
+- Hindari layout shifting: pakai posisi/tinggi tetap pada wizard dan dialog.
+- Warna brand: Primary `#0052FF`, Navy `#121824`, Cyan `#00D2FF`, latar `#F4F7FA`. Font **Plus Jakarta Sans**. Mono (`JetBrains Mono`) hanya untuk kode kelas. **Countdown jangan monospace**.
+- Semua popup, menu, panel kontekstual menutup saat klik di luar (click-on-blur).
+- Semua teks UI berbahasa Indonesia.
+- Seleksi teks bawaan browser dan shortcut browser dimatikan. Jangan mengaktifkannya kembali.
+
+---
+
+## 10. Jebakan teknis yang sudah pernah terjadi
+
+1. **Temporal Dead Zone di `ServerWorkspace.jsx`:** jangan memakai variabel `const` (mis. `currentSlide`, `boardTheme`) sebelum deklarasinya. Ini pernah membuat layar putih total saat masuk kelas. Build lolos, bug baru muncul saat runtime. Selalu uji alur Buka Kelas dan Masuk Kelas sungguhan setelah mengubah workspace.
+2. `web-push` di ESM: pakai `import * as webpush from 'web-push'`, bukan default import.
+3. Cloudflare Quick Tunnel mengganti URL setiap restart dan kadang DNS-nya lambat dikenali (beberapa menit). Tunnel tidak punya jaminan uptime.
+4. Service Worker bisa menyajikan HTML lama. Naikkan `CACHE_NAME` di `sw.js` saat ada perubahan besar. Jangan men-cache `/api` dan `/ws`.
+5. Beberapa API browser berbeda di iOS Safari (Web Push hanya jalan bila PWA terpasang). Jadwal punya fallback `.ics`.
+6. Ukuran file besar: `ServerWorkspace.jsx` (~2900 baris), `BoardStage.jsx`, `index.js` server (~1300 baris). Edit dengan hati-hati, pecah bila memungkinkan.
+
+---
+
+## 11. Utang teknis dan hal yang belum dikerjakan
+
+Urutan prioritas usulan Argon:
+
+1. **Umpan balik `/endclassprom` belum disimpan.** Rating dan teks hanya ada di state browser. Usulan: endpoint `POST /api/feedback`, simpan di `server/data/feedback.json`, tampilkan di Admin Dashboard.
+2. **Alur otomatis dari `showPromo`** (guru admin mengakhiri kelas, siswa diarahkan ke `/endclassprom`) sudah dikodekan tetapi **belum diuji end-to-end** dengan dua peserta nyata.
+3. **Auto-isi nama / 1-tap join** untuk siswa yang sudah menekan Tertarik (diusulkan, belum dibuat). Siswa akun sementara yang ganti perangkat bisa dimasukkan lewat No. HP + PIN (belum ada endpoint verifikasi PIN).
+4. Label "Pengajar" pada komentar publik yang dibalas guru. Tombol tutup komentar (`commentsDisabled`) sudah ada di server tetapi **belum ada tombolnya di UI**.
+5. Push notification belum diuji di perangkat nyata.
+6. Hosting backend permanen (domain sendiri + named tunnel atau VPS) supaya tidak bergantung PC Fatih menyala.
+7. Penyimpanan ke database sungguhan bila pengguna bertambah.
+8. Installer desktop (Tauri) dan rilis APK ke publik.
+9. Keamanan: tidak ada rate limiting. Komentar publik, Tertarik, dan login perlu dibatasi. Validasi input masih dasar.
+10. Pembayaran otomatis (saat ini manual).
+11. Tidak ada test otomatis. Verifikasi dilakukan manual dan lewat skrip Chrome headless sementara.
+
+---
+
+## 12. Protokol untuk Astra: wajib memperbarui dokumen ini
+
+**Setiap selesai mengubah aplikasi (fitur, perbaikan, konfigurasi, deploy), Astra harus:**
+
+1. Menambahkan satu baris di **Log Perubahan** (bagian 13): tanggal, commit, ringkasan, file utama, dan hal yang perlu diwaspadai.
+2. Memperbarui bagian yang berubah (fitur di bagian 5, route di bagian 4, utang teknis di bagian 11, keputusan di bagian 8).
+3. Mencatat apa yang **diuji** dan apa yang **belum diuji**. Jujur, jangan menulis "sudah berfungsi" tanpa bukti.
+4. Menyertakan perubahan dokumen di commit yang sama dengan perubahan kode.
+5. Jangan pernah menulis password, token, atau kunci rahasia di dokumen ini atau di repo.
+
+Kebiasaan kerja yang diharapkan:
+- Setelah edit frontend: `cd app; npm run build` harus lolos, lalu `npx cap sync android`.
+- Setelah edit backend: `node --check server/<file>.js` dan restart proses di port 4080, lalu uji endpoint.
+- Commit pesan format conventional (`feat(...)`, `fix(...)`), lalu `git push origin main`. Pastikan benar-benar ter-push (lihat `main -> main` di output).
+- Kalau Fatih bilang "tanya dulu / minta pendapat", **jangan eksekusi**, jawab dengan pendapat.
+
+---
+
+## 13. Log perubahan
+
+Format: `tanggal | commit | oleh | ringkasan | catatan`
+
+| Tanggal | Commit | Oleh | Ringkasan | Catatan |
+| --- | --- | --- | --- | --- |
+| 2026-12-17 | `d781f4b` | Argon | Tombol besar MASUK KELAS (disabled sebelum live) dan countdown DD:HH:MM:SS sans-serif di `/jadwal/:id`, polling status 12 detik | Belum diuji saat guru menekan Mulai Sekarang |
+| 2026-12-17 | `6a913c8` | Argon | Ikon resmi SeaBank dan Blu, nama pemilik rekening di akordion transfer | |
+| 2026-12-17 | `2edebf8`, `cf80cc3` | Argon | Halaman `/endclassprom`, rating bintang gradasi glow, checkbox promo admin di dialog Akhiri Kelas | Umpan balik belum disimpan server |
+| 2026-12-17 | `936b807` | Argon | Field opsional "Dari mana kamu tahu soal kelas ini?" | Hanya terlihat oleh pemilik jadwal |
+| 2026-12-17 | `fca694d` | Argon | Dialog "Yeay!! Sampai ketemu di kelas!" setelah Tertarik | |
+| 2026-12-17 | `6f64499`, `4c24fcc` | Argon | Privasi daftar partisipan, anti-duplikat Tertarik (IP dan no HP), tombol Tertarik disembunyikan untuk pemilik | |
+| 2026-12-17 | `cea506d`, `79e49d4` | Argon | Info kapasitas, Edit Jadwal beserta riwayat perubahan, dialog Lihat Partisipan | Kode kelas terkunci |
+| 2026-12-17 | `5fd3826`, `1a3dfc7` | Argon | Fitur Kelas Terjadwal penuh (backend REST, push, halaman `/jadwal` dan `/jadwal/:id`) | Perbaikan import `web-push` ESM |
+| 2026-12-17 | `fbe75b0` | Argon | Shortcut Shift+V/H/F align ke kanvas | Multi-seleksi diperlakukan sebagai satu kesatuan |
+| 2026-12-16 | `5876049`, `8f6bfc5` | Argon | Wizard Buat Kelas 3 subpage minimal, tinggi tetap | |
+| 2026-12-16 | `29791b8` dan sekitarnya | Argon | Auto-start server + Cloudflare Tunnel saat PC login, sinkron `ws-config.json` otomatis | |
+| 2026-12-16 | `0cb8950` | Argon | Menu hamburger guru mobile bisa di-scroll, Akhiri Kelas menempel | |
+| 2026-12-16 | `c33148a` | Argon | Perbaikan layar putih saat Buka/Masuk Kelas (TDZ di `ServerWorkspace.jsx`), naik versi cache SW | |
+| 2026-12-15 dan sebelumnya | lihat `git log` | Argon | Fondasi: PWA, Capacitor, auth `@kavio.id`, admin dashboard, plan Pro/Free, PIN/approval, handoff guru, magnifier, grammar roles, landing page, dan lain-lain | |
+
+*(Astra: tambahkan baris baru di atas baris ini, yang terbaru paling atas.)*
+
+---
+
+## 14. Catatan Argon untuk Astra
+
+- Fatih menilai hasil dengan membuka langsung di HP dan PC. Ia cepat menemukan layout yang melompat, elemen yang melenceng, dan label yang tidak sesuai. Periksa tampilan mobile (portrait dan landscape) setiap kali mengubah UI.
+- Fatih sering memberi instruksi berurutan yang singkat. Kerjakan persis yang diminta, jangan menambah komponen lain.
+- Konteks jualan dan strategi langganan dibahas di percakapan Antigravity "JUAL : BELAJAR BARENG BY KAVIO" (ID `579014b3-7073-45b6-b082-072199c23132`). Ringkasannya sudah dimasukkan ke dokumen ini (bagian 5 dan 8): sistem akun `@kavio.id`, dashboard admin, pembatasan fitur per plan, halaman landing dan unduh, README publik, aset iklan Threads, dan harga promo.
+- Bila bagian mana pun di dokumen ini tampak bertentangan dengan kode, **kode yang benar**. Perbaiki dokumennya dan catat di Log Perubahan.
+
+*Selamat bekerja, Astra. Rawat baik-baik. — Argon*
