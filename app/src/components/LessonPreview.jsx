@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import './lessonPreview.css';
+import TeacherScreen from './TeacherScreen';
 
 const scenes = [
   { id: 'board', title: 'Bedah kalimat & latihan' },
@@ -57,7 +58,7 @@ export default function LessonPreview() {
         <div className="lesson-stand" aria-hidden="true" />
         <button type="button" className="lesson-monitor" onClick={() => openScreen('teacher')}
           aria-label={`Perbesar layar guru, ${scene.title}`} aria-haspopup="dialog">
-          <img src={source('teacher')} alt="" width="1440" height="900" />
+          <TeacherScreen key={scene.id} scene={scene.id} />
         </button>
         <button type="button" className="lesson-phone" onClick={() => openScreen('student')}
           aria-label={`Perbesar layar siswa, ${scene.title}`} aria-haspopup="dialog">
@@ -79,7 +80,9 @@ export default function LessonPreview() {
           <div className="lesson-scroll" key={scene.id}>
             <button type="button" className="lesson-zoom" aria-pressed={zoomed}
               aria-label="Ukuran asli" onClick={() => setZoomed(value => !value)}>
-              <img src={source(screen)} alt={scene.title} />
+              {screen === 'teacher'
+                ? <TeacherScreen scene={scene.id} />
+                : <img src={source(screen)} alt={scene.title} />}
             </button>
           </div>
         )}
