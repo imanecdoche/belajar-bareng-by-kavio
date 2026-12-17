@@ -343,7 +343,7 @@ export default function ScheduledClassesPage({
                         </p>
                       )}
                     </div>
-                    <span className="font-mono text-[13px] font-bold px-2.5 py-1 rounded-lg bg-[#F4F7FA] text-[#121824] shrink-0">
+                    <span className="text-[13px] font-bold text-[#121824] shrink-0">
                       {item.roomCode}
                     </span>
                   </div>
