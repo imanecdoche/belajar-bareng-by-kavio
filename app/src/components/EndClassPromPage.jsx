@@ -65,50 +65,59 @@ export default function EndClassPromPage({ onNavigate }) {
     document.body.removeChild(a);
   };
 
+  const titles = [
+    'Yeay! Gimana kelasmu tadi?',
+    'Bantu lebih banyak orang belajar gratis.',
+    'Pilih cara mendukung',
+    'Terima kasih sudah belajar bersama!',
+  ];
+
   return (
-    <div className="min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] px-5 py-6 sm:px-8 sm:py-8">
-      <header className="w-full max-w-[520px] mx-auto flex items-center gap-2.5 pb-6 shrink-0">
-        <img
-          src="/logomark.svg"
-          alt="Belajar Bareng"
-          className="w-8 h-8 object-contain shrink-0 select-none"
-        />
-        <span className="text-[14px] font-extrabold tracking-[0.04em] text-[#121824]">
-          BELAJAR BARENG
-        </span>
-      </header>
+    <div className="h-dvh flex flex-col bg-white text-[#121824]">
+      <main key={step} className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8">
+        <div className="max-w-[520px] mx-auto pt-6 sm:pt-9 pb-8">
+          <header className="flex items-center gap-2.5 mb-[clamp(28px,7dvh,88px)]">
+            <img
+              src="/logomark.svg"
+              alt="Belajar Bareng"
+              className="w-8 h-8 object-contain shrink-0 select-none"
+            />
+            <span className="text-[14px] font-extrabold tracking-[0.04em] text-[#121824]">
+              BELAJAR BARENG
+            </span>
+          </header>
 
-      <main className="w-full max-w-[520px] mx-auto flex-1 flex flex-col text-left">
-        {step === 1 && (
-          <div className="flex-1 flex flex-col justify-between gap-6">
-            <div className="space-y-5">
-              <div className="space-y-1.5">
-                <h1 className="text-[24px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#121824]">
-                  Yeay! Gimana kelasmu tadi?
-                </h1>
-                <p className="text-[13.5px] text-[#64748B]">
-                  Masukanmu membantu kami membuat pengalaman belajar berikutnya jadi lebih baik.
-                </p>
-              </div>
+          <h1 className="text-[clamp(28px,5vw,38px)] font-extrabold leading-[1.15] tracking-[-0.035em] text-balance">
+            {titles[step - 1]}
+          </h1>
+          <div className="mt-4 text-[15px] sm:text-base leading-relaxed text-[#526075]">
+            {step === 1 && <p>Masukanmu membantu kami membuat kelas berikutnya lebih baik.</p>}
+            {step === 2 && <p>Kalau kelas tadi bermanfaat, kamu bisa ikut mendukung pengembangan Belajar Bareng. Dukunganmu sepenuhnya sukarela.</p>}
+            {step === 3 && <p>Semua rekening atas nama <strong className="text-[#121824]">Fatih Farhat Asshidiq</strong>.</p>}
+            {step === 4 && <p>Kehadiran dan dukunganmu berarti bagi kami. Sampai jumpa di kelas berikutnya!</p>}
+          </div>
 
+          {step === 1 && (
+            <div className="mt-8 space-y-7">
               <div className="space-y-2">
-                <label className="block text-[12px] font-semibold text-[#526075] text-left">
+                <label className="block text-[14px] font-semibold text-[#526075] text-left">
                   Rating Kelas
                 </label>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-1 sm:gap-3">
                   {[1, 2, 3, 4, 5].map((star) => {
                     const active = star <= rating;
                     return (
                       <button
                         key={star}
+                        aria-pressed={rating === star}
                         type="button"
                         onClick={() => setRating(star)}
                         aria-label={`Beri ${star} bintang`}
                         className="p-0.5 cursor-pointer transition-transform active:scale-90 hover:scale-110"
                       >
                         <svg
-                          width="32"
-                          height="32"
+                          width="40"
+                          height="40"
                           viewBox="0 0 24 24"
                           className={
                             active
@@ -138,80 +147,27 @@ export default function EndClassPromPage({ onNavigate }) {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[12px] font-semibold text-[#526075] text-left">
+                <label className="block text-[14px] font-semibold text-[#526075] text-left">
                   Umpan Balik (Opsional)
                 </label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   value={feedback}
                   onChange={(e) => setFeedback(e.target.value)}
                   placeholder="Ceritakan kesan atau saran kamu tentang kelas tadi..."
-                  className="bb-input p-3.5 text-[14px] text-left resize-none"
+                  className="bb-input bg-[#F8FAFC] p-4 text-[14px] text-left resize-none"
                 />
               </div>
             </div>
+          )}
 
-            <div className="sticky bottom-4 pt-2">
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="bb-btn-primary w-full h-12 text-[14px] font-bold shadow-[0_10px_28px_rgba(0,82,255,0.22)]"
-              >
-                <span>Lanjut</span>
-                <ArrowRightIcon size={16} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 2 && (
-          <div className="flex-1 flex flex-col justify-center space-y-6">
-            <div className="bg-white rounded-3xl p-6 border border-[var(--bb-border)] space-y-4 text-left shadow-[0_10px_30px_rgba(18,24,36,0.05)]">
-              <h1 className="text-[21px] sm:text-[23px] font-extrabold leading-snug tracking-[-0.02em] text-[#121824]">
-                Bantu kami mengembangkan aplikasi ini untuk terus berbagi ilmu gratis untuk semua orang.
-              </h1>
-              <p className="text-[14px] leading-relaxed text-[#475569]">
-                Belajar Bareng hadir agar siapa pun dapat belajar bersama dengan nyaman tanpa biaya. Jika sesi tadi bermanfaat dan kamu ingin memberikan apresiasi, kamu bisa ikut menjadi bagian dari perjalanan ini melalui dukungan sukarela.
-              </p>
-
-              <div className="pt-2 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => setStep(3)}
-                  className="w-full h-12 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[14.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition shadow-[0_10px_24px_rgba(0,82,255,0.28)]"
-                >
-                  <span>Aku Mau Membantu</span>
-                  <ArrowRightIcon size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep(4)}
-                  className="w-full h-10 rounded-xl bg-transparent hover:bg-[#F4F7FA] text-[#64748B] text-[13px] font-semibold cursor-pointer transition"
-                >
-                  Nanti Saja
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="flex-1 flex flex-col justify-between gap-6">
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-[#121824]">
-                  Pilih Opsi Membantu
-                </h1>
-                <p className="text-[13px] text-[#64748B]">
-                  Semua rekening atas nama <strong className="text-[#121824]">Fatih Farhat Asshidiq</strong>.
-                </p>
-              </div>
-
+          {step === 3 && (
+            <div className="mt-7">
               {/* QRIS Option */}
               <button
                 type="button"
                 onClick={() => setQrisOpen(true)}
-                className="w-full bg-white rounded-2xl p-4 border border-[var(--bb-border)] hover:border-[#0052FF] flex items-center justify-between gap-3 cursor-pointer transition text-left"
+                className="w-full py-5 border-y border-[var(--bb-border)] hover:bg-[#F8FAFC] flex items-center justify-between gap-3 cursor-pointer transition text-left"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <img
@@ -230,11 +186,11 @@ export default function EndClassPromPage({ onNavigate }) {
               </button>
 
               {/* Bank Transfer Accordion */}
-              <div className="bg-white rounded-2xl border border-[var(--bb-border)] overflow-hidden">
+              <div className="border-b border-[var(--bb-border)]">
                 <button
                   type="button"
                   onClick={() => setBankOpen((v) => !v)}
-                  className="w-full p-4 flex items-center justify-between gap-3 cursor-pointer text-left hover:bg-[#F8FAFC] transition"
+                  className="w-full py-5 flex items-center justify-between gap-3 cursor-pointer text-left hover:bg-[#F8FAFC] transition"
                 >
                   <div>
                     <p className="text-[14.5px] font-bold text-[#121824]">
@@ -253,14 +209,14 @@ export default function EndClassPromPage({ onNavigate }) {
                 </button>
 
                 {bankOpen && (
-                  <div className="px-4 pb-4 pt-2.5 space-y-2.5 border-t border-[var(--bb-border)]">
+                  <div className="pb-4 pt-2.5 space-y-2.5 border-t border-[var(--bb-border)]">
                     <p className="text-[12px] text-[#526075]">
                       Rekening a.n. <strong className="text-[#121824]">Fatih Farhat Asshidiq</strong>
                     </p>
                     {BANK_ACCOUNTS.map((bank) => (
                       <div
                         key={bank.id}
-                        className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                        className="py-2.5 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <img
@@ -272,7 +228,7 @@ export default function EndClassPromPage({ onNavigate }) {
                             <p className="text-[12.5px] font-bold text-[#121824]">
                               {bank.name}
                             </p>
-                            <p className="font-mono text-[13.5px] font-semibold text-[#334155]">
+                            <p className="tabular-nums text-[13.5px] font-semibold text-[#334155]">
                               {bank.number}
                             </p>
                           </div>
@@ -296,43 +252,28 @@ export default function EndClassPromPage({ onNavigate }) {
                 )}
               </div>
             </div>
-
-            <div className="sticky bottom-4 pt-2">
-              <button
-                type="button"
-                onClick={() => setStep(4)}
-                className="bb-btn-primary w-full h-12 text-[14px] font-bold"
-              >
-                <span>Selesai</span>
-                <ArrowRightIcon size={16} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 4 && (
-          <div className="flex-1 flex flex-col justify-center">
-            <div className="bg-white rounded-3xl p-6 border border-[var(--bb-border)] space-y-4 text-left shadow-[0_10px_30px_rgba(18,24,36,0.05)]">
-              <h1 className="text-[24px] font-extrabold tracking-[-0.02em] text-[#121824]">
-                Terima Kasih Banyak!
-              </h1>
-              <p className="text-[14px] leading-relaxed text-[#475569]">
-                Terima kasih sudah belajar bersama kami hari ini. Dukungan dan kehadiranmu sangat berarti untuk terus menghadirkan ruang belajar gratis bagi semua orang. Sampai jumpa di kelas berikutnya!
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('/')}
-                  className="bb-btn-primary w-full h-11 text-[14px] font-bold"
-                >
-                  <span>Selesai</span>
-                  <ArrowRightIcon size={15} />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </main>
+
+      <footer className="shrink-0 px-5 sm:px-8 pt-3 pb-[calc(20px+env(safe-area-inset-bottom))]">
+        <div className="max-w-[520px] mx-auto space-y-2">
+          <button
+            type="button"
+            onClick={() => step === 4 ? onNavigate?.('/') : setStep(step + 1)}
+            className="bb-btn-primary w-full h-[52px] text-[15px] font-bold motion-safe:active:scale-[0.985]"
+          >
+            <span>{step === 1 ? 'Lanjut' : step === 2 ? 'Aku Mau Membantu' : 'Selesai'}</span>
+            <ArrowRightIcon size={18} />
+          </button>
+          {step === 2 && (
+            <button type="button" onClick={() => setStep(4)}
+              className="w-full h-10 text-[14px] font-semibold text-[#526075] hover:text-[#0052FF] cursor-pointer">
+              Nanti Saja
+            </button>
+          )}
+        </div>
+      </footer>
 
       {/* Fullscreen QRIS Dialog */}
       {qrisOpen && (

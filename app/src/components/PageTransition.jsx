@@ -136,13 +136,15 @@ function SkeletonLayout({ mode }) {
 
   if (mode === 'endclassprom') {
     return (
-      <div className="min-h-dvh grid place-items-center p-5">
-        <div className="w-full max-w-[440px] rounded-3xl bg-white p-6 space-y-6">
+      <div className="h-dvh bg-white px-5 sm:px-8">
+        <div className="w-full max-w-[520px] mx-auto h-full flex flex-col py-5 gap-6">
+          <i className="h-9 w-44 mb-[5dvh] shrink-0" />
           <i className="h-7 w-4/5" />
-          <div className="flex justify-center gap-3">
+          <i className="h-4 w-3/5" />
+          <div className="flex gap-3">
             {[1, 2, 3, 4, 5].map(n => <i key={n} className="size-9" />)}
           </div>
-          <i className="h-24" /><i className="h-11" />
+          <i className="h-32" /><i className="mt-auto h-[52px] shrink-0" />
         </div>
       </div>
     );
