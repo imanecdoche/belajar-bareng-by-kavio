@@ -278,7 +278,7 @@ export default function ScheduledClassesPage({
           </span>
         </div>
 
-        {canManage && (
+        {(
           <div className="schedule-tools grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_160px_174px] gap-2">
             <div className="schedule-control col-span-2 sm:col-span-1">
               <Search size={17} className="shrink-0 motion-safe:transition-transform" />
@@ -364,9 +364,6 @@ export default function ScheduledClassesPage({
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {!canManage && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="w-9 h-9 rounded-xl bg-[#F4F7FA] text-[#526075] inline-flex items-center justify-center cursor-pointer" aria-label="Buka detail">
-                        <ArrowUpRightIcon size={15} />
-                      </button>}
                       {canManage && <>
                       <button
                         type="button"
