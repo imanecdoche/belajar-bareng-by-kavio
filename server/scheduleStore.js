@@ -107,6 +107,22 @@ export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
     }));
 }
 
+export function listPublicSchedules() {
+  const db = loadSchedules();
+  return db.schedules.map((s) => ({
+    id: s.id,
+    roomCode: s.roomCode,
+    className: s.className,
+    material: s.material || '',
+    teacherName: s.teacherName,
+    scheduledAt: s.scheduledAt,
+    status: s.status || 'scheduled',
+    maxParticipants: Number(s.settings?.maxParticipants || 0),
+    interestedCount: Array.isArray(s.interested) ? s.interested.length : 0,
+    createdAt: s.createdAt,
+  })).sort((a, b) => (a.scheduledAt || 0) - (b.scheduledAt || 0));
+}
+
 function commentViewerKey(id, viewer) {
   if (!/^[a-f0-9]{32}$/.test(viewer || '')) return null;
   return crypto.createHash('sha256').update(id + ':' + viewer).digest('hex');

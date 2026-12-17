@@ -15,6 +15,7 @@ import {
 import {
   getVapidKeys,
   listSchedulesForTeacher,
+  listPublicSchedules,
   getPublicScheduleById,
   createSchedule,
   updateSchedule,
@@ -497,6 +498,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (urlPath === '/api/schedules/public' && req.method === 'GET') {
+    sendHttpJson(res, 200, { schedules: listPublicSchedules() });
+    return;
+  }
+
   if (urlPath === '/api/schedules' && req.method === 'POST') {
     const user = getBearerUser(req);
     if (!user) {
@@ -520,6 +526,11 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       sendHttpJson(res, 400, { error: err?.message || 'Gagal membuat jadwal kelas.' });
     }
+    return;
+  }
+
+  if (urlPath === '/api/schedules/public' && req.method === 'GET') {
+    sendHttpJson(res, 200, { schedules: listPublicSchedules() });
     return;
   }
 

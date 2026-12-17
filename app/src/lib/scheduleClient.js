@@ -22,6 +22,11 @@ export async function fetchTeacherSchedules() {
   return data.schedules || [];
 }
 
+export async function fetchPublicSchedules() {
+  const data = await apiFetch('/api/schedules/public', { method: 'GET' });
+  return data.schedules || [];
+}
+
 export async function createScheduledClass(payload) {
   const data = await apiFetch('/api/schedules', {
     method: 'POST',

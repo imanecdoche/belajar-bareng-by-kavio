@@ -14,6 +14,7 @@ import {
 } from './icons';
 import {
   fetchTeacherSchedules,
+  fetchPublicSchedules,
   enableScheduleAlerts,
   updateScheduledClass,
   deleteScheduledClass,
@@ -185,15 +186,10 @@ export default function ScheduledClassesPage({
 
   const signedIn = !!authUser;
   useEffect(() => {
-    if (!signedIn) {
-      setLoading(false);
-      setSchedules([]);
-      return;
-    }
     let active = true;
     setLoading(true);
     setError('');
-    fetchTeacherSchedules()
+    (signedIn ? fetchTeacherSchedules() : fetchPublicSchedules())
       .then(list => { if (active) setSchedules(list); })
       .catch(err => { if (active) setError(err?.message || 'Gagal memuat daftar kelas terjadwal.'); })
       .finally(() => { if (active) setLoading(false); });
@@ -251,14 +247,14 @@ export default function ScheduledClassesPage({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
+          {authUser && <button
             type="button"
             onClick={() => onNavigate?.('/kelas/server')}
             className="h-9 px-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
           >
             <PlusIcon size={15} />
             <span>Buat Jadwal</span>
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => onNavigate?.('/kelas/server')}
@@ -300,21 +296,7 @@ export default function ScheduledClassesPage({
           </div>
         )}
 
-        {!authUser ? (
-          <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] space-y-3 text-left">
-            <p className="text-[14px] font-semibold text-[#121824]">
-              Masuk sebagai pengajar untuk melihat jadwal kelas Anda.
-            </p>
-            <button
-              type="button"
-              onClick={() => onNavigate?.('/kelas/server')}
-              className="bb-btn-primary h-10 px-4 text-[13px]"
-            >
-              <span>Masuk Akun Pengajar</span>
-              <ArrowRightIcon size={15} />
-            </button>
-          </div>
-        ) : loading ? (
+        {loading ? (
           <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] text-[13px] text-[#64748B]">
             Memuat kelas terjadwal...
           </div>
@@ -381,6 +363,10 @@ export default function ScheduledClassesPage({
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {!authUser && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="w-9 h-9 rounded-xl bg-[#F4F7FA] text-[#526075] inline-flex items-center justify-center cursor-pointer" aria-label="Buka detail">
+                        <ArrowUpRightIcon size={15} />
+                      </button>}
+                      {authUser && <>
                       <button
                         type="button"
                         onClick={() => onNavigate?.(`/jadwal/${item.id}`)}
@@ -412,7 +398,10 @@ export default function ScheduledClassesPage({
                         className="w-9 h-9 rounded-xl bg-[#F4F7FA] hover:bg-red-50 text-[#64748B] hover:text-[#EF4444] inline-flex items-center justify-center cursor-pointer transition"
                       >
                         <TrashIcon size={15} />
-                      </button>
+                      </button></>}
+                      {!authUser && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="bb-btn-primary h-9 px-4 text-[12.5px] font-bold whitespace-nowrap">
+                        Lihat Detail <ArrowRightIcon size={14} />
+                      </button>}
                       <button
                         type="button"
                         onClick={() => handleStartNow(item)}
