@@ -61,6 +61,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     }
   });
   const [alreadyJoinedModalOpen, setAlreadyJoinedModalOpen] = useState(false);
+  const [interestSuccessModalOpen, setInterestSuccessModalOpen] = useState(false);
 
   // Public comment state
   const [cmtName, setCmtName] = useState('');
@@ -160,6 +161,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       setInterestOpen(false);
       if (res.alreadyRegistered) {
         setAlreadyJoinedModalOpen(true);
+      } else {
+        setInterestSuccessModalOpen(true);
       }
     } catch (err) {
       setIntError(err?.message || 'Gagal mengirim.');
@@ -737,6 +740,48 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 {editSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Interest Success Dialog */}
+      {interestSuccessModalOpen && (
+        <div
+          onClick={() => setInterestSuccessModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-[380px] p-5 space-y-4 shadow-[0_20px_60px_rgba(18,24,36,0.22)] text-left"
+          >
+            <div className="space-y-1.5">
+              <h2 className="text-[17px] font-extrabold text-[#121824]">
+                Yeay!! Sampai ketemu di kelas!
+              </h2>
+              <p className="text-[13px] text-[#475569] leading-relaxed">
+                Mau kenalan lebih jauh sama Belajar Bareng by Kavio Academy? Yuk lihat cara kerjanya dan fitur serunya!
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setInterestSuccessModalOpen(false)}
+                className="h-9 px-4 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold cursor-pointer transition"
+              >
+                Selesai
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInterestSuccessModalOpen(false);
+                  onNavigate?.('/');
+                }}
+                className="bb-btn-primary h-9 px-4 text-[13px] font-bold"
+              >
+                <span>Cari Tau</span>
+                <ArrowRightIcon size={14} />
+              </button>
+            </div>
           </div>
         </div>
       )}
