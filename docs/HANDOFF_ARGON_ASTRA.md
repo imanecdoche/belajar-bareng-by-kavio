@@ -153,7 +153,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 - Di dialog "Keluar atau Akhiri Kelas?" hanya **admin** melihat "Tampilkan promosi setelah kelas berakhir". Pilihan selalu kosong saat dialog dibuka. Hanya "Akhiri Kelas untuk Semua" mengirim `showPromo` di `room:end`. Server memeriksa peran pengajar dari sesi terautentikasi saat membuka kelas dan meneruskan pilihan admin di `room:ended`. Bila dicentang, siswa diarahkan ke `/endclassprom`. Keluar sementara tidak menampilkan promosi.
 
 ### Lain-lain
-Landing page marketing (`BrandLandingPage.jsx`), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
+Landing page marketing (`BrandLandingPage.jsx`) dengan tombol Lihat Jadwal Kelas Gratis di bawah Buka/Masuk Kelas menuju `/jadwal` (daftar khusus pengajar), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
 
 ---
 
@@ -260,7 +260,8 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
-| 2026-12-17 | `style(schedule): highlight the schedule list link with a periodic shine` | Astra | ScheduleDetailPage.jsx dan index.css, pill biru dan kilau berkala. | Build, cap sync dan Chrome 440/1280 px lolos untuk konfigurasi animasi, reduced motion dan navigasi. Belum uji HP fisik. |
+| 2026-12-17 | `feat(home): link to scheduled classes below class actions` | Astra | BrandLandingPage.jsx, Lihat Jadwal Kelas Gratis menuju /jadwal. | Chrome 440 dan 1280 px, posisi, lebar dan navigasi lolos. Build dan cap sync lolos. Belum di HP fisik. Daftar masih khusus pengajar. |
+| 2026-12-17 | `dc6fad3` | Astra | ScheduleDetailPage.jsx dan index.css, pill biru dan kilau berkala. | Build, cap sync dan Chrome 440/1280 px lolos untuk konfigurasi animasi, reduced motion dan navigasi. Belum uji HP fisik. |
 | 2026-12-17 | `196255a` | Astra | ScheduledClassesPage.jsx, scheduleClient.js, index.js dan scheduleStore.js. Tawaran otomatis dan Web Push jadwal baru. | Build, cap sync, node --check, restart 4080, health dan penolakan input kosong lolos. Uji Chrome lokal dengan izin dan pengiriman simulasi, Nanti saja, izin diblokir, izin baru dan lama, deduplikasi dan URL tujuan. Belum uji pengiriman nyata atau HP fisik. |
 | 2026-12-17 | `e40285a` | Astra | EndClassPromPage.jsx, kavio-profile.png dari Fatih, whatsapp.svg dan discord.png dari CDN resmi. | Build dan cap sync lolos. Chrome 320, 445, 844 mendatar dan 1280 px, kedua alur, aset, href, Discord nonaktif dan kembali ke beranda lolos setelah menunggu animasi. Belum uji di HP fisik atau membuka undangan. |
 | 2026-12-17 | `a1feb68` | Astra | EndClassPromPage.jsx dan index.css, judul bertahap, geser pudar, efek tombol, cegah klik ganda. | Build dan cap sync lolos. Chrome 445, 844 mendatar, 1280 px dan 320 px dengan reduced motion lolos. Kedua alur, animasi, klik ganda dan posisi footer diperiksa. Belum diuji di perangkat fisik. |

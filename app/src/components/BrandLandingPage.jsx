@@ -240,7 +240,7 @@ export default function BrandLandingPage({ onNavigate }) {
                 dan siswa fokus penuh pada materi, hemat kuota, dan nyaman di laptop maupun HP.
               </p>
 
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
+              <div className="grid grid-cols-2 sm:w-fit items-center gap-2.5 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => onNavigate?.('/kelas/server')}
@@ -256,6 +256,14 @@ export default function BrandLandingPage({ onNavigate }) {
                 >
                   <span>MASUK KELAS</span>
                   <ChevronRightIcon size={16} className="shrink-0" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.('/jadwal')}
+                  className="col-span-2 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#E5EEFF] hover:bg-[#D6E5FF] text-[#0043D1] text-[13px] sm:text-[14.5px] font-bold transition cursor-pointer"
+                >
+                  <span>Lihat Jadwal Kelas Gratis</span>
+                  <ChevronRightIcon size={16} />
                 </button>
               </div>
 
