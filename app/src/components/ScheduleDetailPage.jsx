@@ -62,6 +62,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
 
   // Owner edit modal state
   const [editOpen, setEditOpen] = useState(false);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
   const [editClassName, setEditClassName] = useState('');
   const [editTeacherName, setEditTeacherName] = useState('');
   const [editMaterial, setEditMaterial] = useState('');
@@ -398,51 +399,27 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 </button>
 
                 {schedule.isOwner && (
-                  <button
-                    type="button"
-                    onClick={openEditModal}
-                    className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
-                  >
-                    <PencilIcon size={14} />
-                    <span>Edit Jadwal</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setParticipantsOpen(true)}
+                      className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <UsersIcon size={15} />
+                      <span>Lihat Partisipan</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openEditModal}
+                      className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <PencilIcon size={14} />
+                      <span>Edit Jadwal</span>
+                    </button>
+                  </>
                 )}
               </div>
             </section>
-
-            {/* Owner-only Interested List */}
-            {schedule.isOwner && Array.isArray(schedule.interested) && (
-              <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-3 text-left">
-                <h2 className="text-[15px] font-bold text-[#121824]">
-                  Daftar Peserta Tertarik ({schedule.interested.length})
-                </h2>
-                {schedule.interested.length === 0 ? (
-                  <p className="text-[12.5px] text-[#64748B]">
-                    Belum ada yang menekan Tertarik.
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {schedule.interested.map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-[12.5px] flex flex-col gap-0.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#121824]">{p.name}</span>
-                          <span className="text-[11px] font-semibold text-[#526075]">
-                            {p.hasAccount ? 'Akun Sementara' : 'Tanpa Akun'}
-                            {p.phone ? ` • ${p.phone}` : ''}
-                          </span>
-                        </div>
-                        {p.comment && (
-                          <p className="text-[#475569]">{p.comment}</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
 
             {/* Public Anonymous Comments */}
             <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-4 text-left">
@@ -525,6 +502,66 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           </>
         )}
       </main>
+
+      {/* Lihat Partisipan Large Dialog */}
+      {participantsOpen && schedule?.isOwner && (
+        <div
+          onClick={() => setParticipantsOpen(false)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl w-full max-w-[600px] max-h-[82vh] flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(18,24,36,0.24)] text-left"
+          >
+            <div className="px-6 py-4 border-b border-[var(--bb-border)] flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2 className="text-[17px] font-bold text-[#121824]">
+                  Daftar Peserta Tertarik ({(schedule.interested || []).length})
+                </h2>
+                <p className="text-[12px] text-[#64748B]">
+                  {schedule.className} • Kode {schedule.roomCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setParticipantsOpen(false)}
+                aria-label="Tutup"
+                className="w-8 h-8 rounded-lg text-[#526075] hover:bg-[#F3F5F8] inline-flex items-center justify-center cursor-pointer"
+              >
+                <XIcon size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 space-y-2.5">
+              {(schedule.interested || []).length === 0 ? (
+                <p className="text-[13px] text-[#64748B] py-6 text-center">
+                  Belum ada yang menekan Tertarik.
+                </p>
+              ) : (
+                (schedule.interested || []).map((p, idx) => (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl bg-[#F8FAFC] border border-[var(--bb-border)] px-4 py-3 text-[13px] flex flex-col gap-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#121824]">
+                        {idx + 1}. {p.name}
+                      </span>
+                      <span className="text-[11.5px] font-semibold text-[#526075]">
+                        {p.hasAccount ? 'Akun Sementara' : 'Tanpa Akun'}
+                        {p.phone ? ` • ${p.phone}` : ''}
+                      </span>
+                    </div>
+                    {p.comment && (
+                      <p className="text-[12.5px] text-[#475569]">{p.comment}</p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Owner Edit Modal */}
       {editOpen && (
