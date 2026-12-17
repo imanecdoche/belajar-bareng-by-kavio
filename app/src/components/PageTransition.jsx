@@ -85,11 +85,10 @@ function SkeletonLayout({ mode }) {
             </div>
           </div>
         </div>
-        <div className="max-w-[720px] mx-auto p-5 space-y-5">
-          <i className="hidden md:block h-12" />
-          <div className="bg-white rounded-2xl p-5 space-y-4">
-            <i className="h-4 w-36" /><i className="h-10" /><i className="h-10" />
-          </div>
+        <i className="hidden md:block h-12 max-w-[680px] mx-auto mt-5" />
+        <div className="schedule-band mt-5 py-5 space-y-4">
+          <i className="h-4 w-36" /><i className="h-20" />
+          <div className="flex gap-3"><i className="size-9" /><i className="w-2/5 h-4" /></div>
         </div>
       </>
     );

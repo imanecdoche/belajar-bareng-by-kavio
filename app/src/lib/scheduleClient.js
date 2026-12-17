@@ -30,9 +30,28 @@ export async function createScheduledClass(payload) {
   return data.schedule;
 }
 
+let viewerId;
+function commentHeaders() {
+  if (!viewerId) {
+    try { viewerId = localStorage.getItem('bb_comment_viewer'); } catch {}
+    if (!/^[a-f0-9]{32}$/.test(viewerId || '')) {
+      viewerId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem('bb_comment_viewer', viewerId); } catch {}
+    }
+  }
+  return { 'X-Comment-Viewer': viewerId };
+}
+
+export function setCommentLike(id, commentId, liked) {
+  return apiFetch(`/api/schedules/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}/like`, {
+    method: 'POST', headers: commentHeaders(), body: JSON.stringify({ liked }),
+  });
+}
+
 export async function fetchScheduleDetail(id) {
   const data = await apiFetch(`/api/schedules/${encodeURIComponent(id)}`, {
     method: 'GET',
+    headers: commentHeaders(),
   });
   return data.schedule;
 }

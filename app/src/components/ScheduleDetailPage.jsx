@@ -1,5 +1,5 @@
 import { usePageLoading } from './PageTransition';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Heart, MessageCircle, UserRound } from 'lucide-react';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import {
   CalendarIcon,
@@ -20,6 +20,7 @@ import {
   updateScheduledClass,
   registerScheduleInterest,
   postScheduleComment,
+  setCommentLike,
   deleteScheduleComment,
   subscribeToPushNotifications,
   registerScheduleReminder,
@@ -60,14 +61,15 @@ function CommentForm({ scheduleId, parentId = null, name, setName, onPost }) {
   };
 
   return (
-    <form onSubmit={handlePostComment} className="space-y-2.5 scroll-mb-36" ref={formRef}>
+    <form onSubmit={handlePostComment} className="comment-form scroll-mb-36" ref={formRef}>
       <input
         type="text"
         maxLength={50}
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="Nama (opsional, default: Anonim)"
-        className="bb-input h-10 px-3.5 text-[13px] text-left"
+        aria-label="Nama (opsional)"
+        className="w-full h-8 text-[13px] font-semibold outline-none"
       />
       <div className="flex items-center gap-2">
         <input
@@ -77,13 +79,13 @@ function CommentForm({ scheduleId, parentId = null, name, setName, onPost }) {
           value={cmtText}
           onChange={(e) => setCmtText(e.target.value)}
           placeholder={parentId ? "Tulis balasan..." : "Tulis pertanyaan atau komentar..."}
-          className="bb-input h-10 px-3.5 text-[13px] text-left flex-1 min-w-0"
+          className="h-10 text-[14px] text-left flex-1 min-w-0 outline-none"
         />
         <button
           type="submit"
           disabled={cmtSubmitting || !cmtText.trim()}
           aria-label={parentId ? "Kirim balasan" : "Kirim komentar"}
-          className="w-10 h-10 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition disabled:opacity-40"
+          className="size-9 rounded-full bg-[#0052FF] hover:bg-[#0043D1] text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition disabled:opacity-40"
         >
           <SendIcon size={15} />
         </button>
@@ -99,8 +101,23 @@ const commentTime = new Intl.DateTimeFormat('id-ID', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
-function CommentThread({ scheduleId, comments, isOwner, disabled, onDelete, onPost, name, setName }) {
+function CommentThread({ scheduleId, comments, isOwner, disabled, onDelete, onPost, onLike, name, setName }) {
   const [replyId, setReplyId] = useState(null);
+  const [pending, setPending] = useState({});
+  const [likeError, setLikeError] = useState(null);
+  async function toggleLike(c) {
+    if (pending[c.id]) return;
+    setLikeError(null);
+    setPending(prev => ({ ...prev, [c.id]: { liked: !c.liked, likeCount: (c.likeCount || 0) + (c.liked ? -1 : 1) } }));
+    try {
+      const result = await setCommentLike(scheduleId, c.id, !c.liked);
+      onLike(c.id, result);
+    } catch {
+      setLikeError(c.id);
+    } finally {
+      setPending(prev => ({ ...prev, [c.id]: null }));
+    }
+  }
   const children = new Map();
   const byId = new Map(comments.map(c => [c.id, c]));
   for (const c of comments) {
@@ -113,12 +130,16 @@ function CommentThread({ scheduleId, comments, isOwner, disabled, onDelete, onPo
     const parent = byId.get(c.parentId);
     const replies = children.get(c.id);
     const replying = replyId === c.id;
+    const { liked = false, likeCount = 0 } = pending[c.id] || c;
     return (
-      <li key={c.id} className="relative pt-2">
-        <div id={c.id} className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
+      <li key={c.id} className="relative pt-4">
+        <div id={c.id} className="comment-body relative text-[14px] text-[#121824] [overflow-wrap:anywhere]">
+          <span className="comment-avatar" aria-hidden="true">
+            {c.authorName && c.authorName !== 'Anonim' ? Array.from(c.authorName)[0].toUpperCase() : <UserRound size={18} />}
+          </span>
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <strong className="text-xs text-[#121824]">{c.authorName || 'Anonim'}</strong>
+              <strong className="text-[13px]">{c.authorName || 'Anonim'}</strong>
               <time className="text-[11px] text-[#64748B]" dateTime={new Date(c.createdAt).toISOString()}>
                 {commentTime.format(c.createdAt)}
               </time>
@@ -137,13 +158,23 @@ function CommentThread({ scheduleId, comments, isOwner, disabled, onDelete, onPo
               Membalas {parent.authorName} · {parent.text.slice(0, 36)}{parent.text.length > 36 ? '…' : ''}
             </button>
           )}
-          <p className="mt-1">{c.text}</p>
-          {!disabled && (
-            <button type="button" aria-expanded={replying} className="pt-1.5 text-xs font-bold text-[#0052FF] cursor-pointer"
-              onClick={() => setReplyId(replying ? null : c.id)}>
-              {replying ? 'Batal' : 'Balas'}
+          <p className="mt-0.5">{c.text}</p>
+          <div className="flex items-center gap-4 mt-1 text-xs text-[#445167]">
+            <button type="button" aria-label={liked ? 'Batal suka' : 'Suka'} aria-pressed={liked}
+              className="comment-like" disabled={disabled || !!pending[c.id]} onClick={() => toggleLike(c)}>
+              <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
+              {likeCount > 0 && <span>{likeCount}</span>}
             </button>
-          )}
+            {!disabled && (
+              <button type="button" aria-label={replying ? 'Batal' : 'Balas'} aria-expanded={replying}
+                className="inline-flex gap-1.5 items-center min-h-8 min-w-8 hover:text-[#0052FF] cursor-pointer"
+                onClick={() => setReplyId(replying ? null : c.id)}>
+                <MessageCircle size={18} />
+                {replying ? 'Batal' : replies?.length}
+              </button>
+            )}
+          </div>
+          {likeError === c.id && <p role="alert" className="text-xs text-red-600">Gagal menyimpan suka. Coba lagi.</p>}
         </div>
         {!disabled && replying && (
           <CommentForm scheduleId={scheduleId} parentId={c.id} name={name} setName={setName}
@@ -157,7 +188,7 @@ function CommentThread({ scheduleId, comments, isOwner, disabled, onDelete, onPo
       </li>
     );
   }
-  return <ol>{(children.get(null) || []).map(c => renderComment(c))}</ol>;
+  return <ol className="comment-feed">{(children.get(null) || []).map(c => renderComment(c))}</ol>;
 }
 
 function formatCountdownParts(targetMs, nowMs) {
@@ -178,6 +209,19 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [copiedLink, setCopiedLink] = useState(false);
+  const [joining, setJoining] = useState(false);
+  useEffect(() => {
+    if (!joining) return;
+    if (schedule?.status !== 'live') {
+      setJoining(false);
+      return;
+    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(() => {
+      onNavigate?.(`/kelas/client?room=${encodeURIComponent(schedule.roomCode)}`);
+    }, reduced ? 120 : 480);
+    return () => clearTimeout(timer);
+  }, [joining, schedule?.status, schedule?.roomCode, onNavigate]);
   const [reminder, setReminder] = useState('');
   const [reminderError, setReminderError] = useState('');
 
@@ -606,12 +650,11 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
               <button
                 type="button"
                 disabled={schedule.status !== 'live'}
-                onClick={() =>
-                  onNavigate?.(`/kelas/client?room=${encodeURIComponent(schedule.roomCode)}`)
-                }
+                aria-busy={joining}
+                onClick={() => setJoining(true)}
                 className="w-full h-12 rounded-2xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)]"
               >
-                <span>MASUK KELAS</span>
+                <span>{joining ? 'MEMBUKA KELAS…' : 'MASUK KELAS'}</span>
                 <ArrowRightIcon size={17} />
               </button>
               <p className="text-[13px] font-semibold text-[#475569] font-sans">
@@ -622,7 +665,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
             </div>
 
             {/* Public Anonymous Comments */}
-            <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-4 text-left">
+            <section className="schedule-band py-5 sm:py-6 space-y-4 text-left">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-bold text-[#121824]">
                   Komentar Publik ({(schedule.comments || []).length})
@@ -644,6 +687,9 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   </p>
                 ) : (
                   <CommentThread scheduleId={scheduleId} comments={schedule.comments} isOwner={schedule.isOwner}
+                    onLike={(id, result) => setSchedule(prev => prev && ({
+                      ...prev, comments: prev.comments.map(c => c.id === id ? { ...c, ...result } : c),
+                    }))}
                     disabled={schedule.commentsDisabled} onDelete={handleDeleteComment}
                     name={cmtName} setName={setCmtName} onPost={handleCommentPosted} />
                 )}

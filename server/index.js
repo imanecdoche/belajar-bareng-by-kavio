@@ -22,6 +22,7 @@ import {
   addInterest,
   registerScheduleReminder,
   addScheduleComment,
+  setScheduleCommentLike,
   deleteScheduleComment,
   dispatchDueScheduleNotifications,
 } from './scheduleStore.js';
@@ -337,7 +338,7 @@ function sendHttpJson(res, status, payload) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Comment-Viewer',
   });
   res.end(JSON.stringify(payload));
 }
@@ -357,7 +358,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Comment-Viewer',
     });
     res.end();
     return;
@@ -519,7 +520,7 @@ const server = http.createServer(async (req, res) => {
         req.socket?.remoteAddress ||
         ''
     ).trim();
-    const schedule = getPublicScheduleById(scheduleMatch[1], viewer, viewerIp);
+    const schedule = getPublicScheduleById(scheduleMatch[1], viewer, viewerIp, req.headers['x-comment-viewer']);
     if (!schedule) {
       sendHttpJson(res, 404, { error: 'Jadwal kelas tidak ditemukan.' });
       return;
@@ -601,6 +602,18 @@ const server = http.createServer(async (req, res) => {
       sendHttpJson(res, 201, { comment });
     } catch (err) {
       sendHttpJson(res, 400, { error: err?.message || 'Gagal mengirim komentar.' });
+    }
+    return;
+  }
+
+  const likeMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)\/comments\/([a-z0-9-]+)\/like$/i);
+  if (likeMatch && req.method === 'POST') {
+    try {
+      const { liked } = await readRequestJson(req);
+      const result = setScheduleCommentLike(likeMatch[1], likeMatch[2], req.headers['x-comment-viewer'], liked);
+      sendHttpJson(res, 200, result);
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err.message || 'Gagal menyimpan suka.' });
     }
     return;
   }

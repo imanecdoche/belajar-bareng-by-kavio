@@ -107,7 +107,13 @@ export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
     }));
 }
 
-export function getPublicScheduleById(id, viewerUser = null, viewerIp = '') {
+function commentViewerKey(id, viewer) {
+  if (!/^[a-f0-9]{32}$/.test(viewer || '')) return null;
+  return crypto.createHash('sha256').update(id + ':' + viewer).digest('hex');
+}
+
+export function getPublicScheduleById(id, viewerUser = null, viewerIp = '', viewer = '') {
+  const viewerKey = commentViewerKey(id, viewer);
   const db = loadSchedules();
   const found = db.schedules.find((s) => s.id === id);
   if (!found) return null;
@@ -137,7 +143,10 @@ export function getPublicScheduleById(id, viewerUser = null, viewerIp = '') {
     scheduleHistory: Array.isArray(found.scheduleHistory) ? found.scheduleHistory : [],
     interestedCount: Array.isArray(found.interested) ? found.interested.length : 0,
     myInterestName: matchedInterest ? matchedInterest.name : '',
-    comments: Array.isArray(found.comments) ? found.comments : [],
+    comments: (found.comments || []).map(c => {
+      const likes = db.commentLikes?.[c.id] || [];
+      return { ...c, likeCount: likes.length, liked: !!viewerKey && likes.includes(viewerKey) };
+    }),
     createdAt: found.createdAt,
     isOwner: Boolean(isOwner),
   };
@@ -271,6 +280,7 @@ export function deleteSchedule(id, teacherUser) {
   if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
 
   db.schedules.splice(idx, 1);
+  for (const c of target.comments || []) delete db.commentLikes?.[c.id];
   if (db.reminders) db.reminders = db.reminders.filter(r => r.scheduleId !== id);
   saveSchedules(db);
   return { ok: true };
@@ -343,6 +353,26 @@ export function addInterest(
   };
 }
 
+export function setScheduleCommentLike(id, commentId, viewer, liked) {
+  const key = commentViewerKey(id, viewer);
+  if (!key || typeof liked !== 'boolean') throw new Error('Permintaan suka tidak valid.');
+  const db = loadSchedules();
+  const target = db.schedules.find(s => s.id === id);
+  if (!target?.comments?.some(c => c.id === commentId)) throw new Error('Komentar tidak ditemukan.');
+  if (target.commentsDisabled) throw new Error('Komentar dinonaktifkan oleh pengajar.');
+  // Store viewer hashes outside schedule objects returned by the API.
+  db.commentLikes ??= {};
+  const likes = new Set(db.commentLikes[commentId]);
+  if (likes.has(key) !== liked) {
+    if (liked) likes.add(key);
+    else likes.delete(key);
+    if (likes.size) db.commentLikes[commentId] = [...likes];
+    else delete db.commentLikes[commentId];
+    saveSchedules(db);
+  }
+  return { liked, likeCount: likes.size };
+}
+
 export function addScheduleComment(id, { authorName = '', text = '', parentId = null }) {
   const cleanText = String(text || '').trim().slice(0, 500);
   if (!cleanText) throw new Error('Komentar tidak boleh kosong.');
@@ -369,7 +399,7 @@ export function addScheduleComment(id, { authorName = '', text = '', parentId = 
 
   target.comments.push(comment);
   if (target.comments.length > 200) {
-    target.comments = target.comments.slice(-200);
+    for (const c of target.comments.splice(0, target.comments.length - 200)) delete db.commentLikes?.[c.id];
   }
   saveSchedules(db);
   return comment;
@@ -385,6 +415,7 @@ export function deleteScheduleComment(id, commentId, teacherUser) {
       String(target.teacherEmail || '').toLowerCase();
   if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
 
+  if (target.comments?.some(c => c.id === commentId)) delete db.commentLikes?.[commentId];
   target.comments = (target.comments || []).filter((c) => c.id !== commentId);
   saveSchedules(db);
   return { ok: true };
