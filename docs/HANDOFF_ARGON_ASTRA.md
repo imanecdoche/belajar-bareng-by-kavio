@@ -136,7 +136,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 
 ### Kelas Terjadwal (baru)
 - Guru menjadwalkan kelas dari wizard (tanggal tidak boleh lampau, jam AM/PM). Halaman `/jadwal` berisi daftar, Mulai Sekarang, Copy Link, hapus.
-- Halaman publik `/jadwal/:id`: info kelas, kapasitas (siapa cepat dia dapat), satu tombol **MASUK KELAS** (di desktop setelah info kelas, di HP tetap di bawah layar bersama hitung mundur) (nonaktif sampai guru mulai, polling 12 detik), countdown `DD:HH:MM:SS` font sans-serif, tombol **Tertarik**, Simpan Link, kalender `.ics`, komentar publik anonim.
+- Halaman publik `/jadwal/:id`: info kelas, kapasitas (siapa cepat dia dapat), satu tombol **MASUK KELAS** (di desktop setelah info kelas, di HP tetap di bawah layar bersama hitung mundur) (nonaktif sampai guru mulai, polling 12 detik), countdown `DD:HH:MM:SS` font sans-serif, tombol **Tertarik**, Simpan Link, kalender `.ics`, komentar publik anonim. Empat tombol aksi di kartu detail sama lebar, satu baris penuh di desktop dan dua kolom di HP.
 - **Tertarik:** pilihan akun sementara (nama, no HP, PIN 4 digit, izin push) atau tanpa akun (nama, komentar). Field opsional "Dari mana kamu tahu soal kelas ini?". Cegah duplikat berdasarkan IP (`cf-connecting-ip`/`x-forwarded-for`) dan no HP. Setelah sukses muncul dialog "Yeay!! Sampai ketemu di kelas!" dengan tombol Selesai dan Cari Tau.
 - **Hak akses:** tombol Tertarik, Edit Jadwal, dan daftar detail partisipan hanya sesuai peran. Pemilik jadwal (atau admin) melihat nama, no HP, jenis akun, sumber tahu. Publik hanya melihat "Peserta #n". Pemilik bisa edit nama kelas, pengajar, materi, kapasitas, jadwal (riwayat perubahan tampil), **tidak bisa** ubah kode kelas. Komentar bisa dihapus pemilik.
 - Web Push pengingat 1 jam sebelum kelas (VAPID, `dispatchDueScheduleNotifications` tiap 30 detik).
@@ -252,7 +252,8 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
-| 2026-12-17 | `fix(schedule): keep one join button pinned on mobile` | Astra | Hapus duplikat di bawah komentar dan tetapkan posisi tombol beserta hitung mundur di HP. File ScheduleDetailPage.jsx dan index.css | Build dan cap sync Android lolos. Chrome dengan data simulasi 390×844, 844×390, 1024×728 menunjukkan satu tombol, posisi tetap di HP saat digulir dan komentar terakhir terlihat. Belum diuji di HP fisik atau masuk kelas nyata. |
+| 2026-12-17 | `fix(schedule): distribute action buttons evenly across the card` | Astra | Grid aksi detail jadwal empat kolom di desktop dan dua di HP (ScheduleDetailPage.jsx, index.css) | Build dan cap sync Android lolos. Chrome dengan data simulasi pemilik dan pengunjung pada lebar 320, 390, 844 (HP mendatar), 859 dan 1280 px menunjukkan lebar tombol sama tanpa luapan. Belum diuji di HP fisik. |
+| 2026-12-17 | `f1fb522` | Astra | Hapus duplikat di bawah komentar dan tetapkan posisi tombol beserta hitung mundur di HP. File ScheduleDetailPage.jsx dan index.css | Build dan cap sync Android lolos. Chrome dengan data simulasi 390×844, 844×390, 1024×728 menunjukkan satu tombol, posisi tetap di HP saat digulir dan komentar terakhir terlihat. Belum diuji di HP fisik atau masuk kelas nyata. |
 | 2026-12-17 | `d781f4b` | Argon | Tombol besar MASUK KELAS (disabled sebelum live) dan countdown DD:HH:MM:SS sans-serif di `/jadwal/:id`, polling status 12 detik | Belum diuji saat guru menekan Mulai Sekarang |
 | 2026-12-17 | `6a913c8` | Argon | Ikon resmi SeaBank dan Blu, nama pemilik rekening di akordion transfer | |
 | 2026-12-17 | `2edebf8`, `cf80cc3` | Argon | Halaman `/endclassprom`, rating bintang gradasi glow, checkbox promo admin di dialog Akhiri Kelas | Umpan balik belum disimpan server |

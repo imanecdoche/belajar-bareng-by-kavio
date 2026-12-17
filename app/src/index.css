@@ -356,6 +356,10 @@
 }
 
 @media (width < 768px), (pointer: coarse) and (height < 540px) and (orientation: landscape) {
+  .schedule-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .schedule-detail:has(.schedule-join) {
     padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
   }

@@ -383,7 +383,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <div className="schedule-actions grid grid-cols-4 gap-2.5 pt-2">
                 {!schedule.isOwner && (
                   <button
                     type="button"
@@ -395,7 +395,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                       setIntError('');
                       setInterestOpen(true);
                     }}
-                    className={`h-10 px-4 rounded-xl text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer transition ${
+                    className={`min-h-10 px-1 justify-center rounded-xl text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer transition ${
                       intDone || alreadyJoinedName
                         ? 'bg-[#ECFDF5] text-[#059669]'
                         : 'bg-[#0052FF] hover:bg-[#0043D1] text-white'
@@ -409,7 +409,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 <button
                   type="button"
                   onClick={handleCopyLink}
-                  className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-10 px-1 justify-center rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                 >
                   {copiedLink ? (
                     <CheckIcon size={15} className="text-[#059669]" />
@@ -422,7 +422,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 <button
                   type="button"
                   onClick={() => downloadScheduleIcs(schedule)}
-                  className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-10 px-1 justify-center rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                 >
                   <CalendarIcon size={15} />
                   <span>Kalender (.ics)</span>
@@ -431,7 +431,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 <button
                   type="button"
                   onClick={() => setParticipantsOpen(true)}
-                  className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-10 px-1 justify-center rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                 >
                   <UsersIcon size={15} />
                   <span>Lihat Partisipan</span>
@@ -441,7 +441,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   <button
                     type="button"
                     onClick={openEditModal}
-                    className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                    className="min-h-10 px-1 justify-center rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                   >
                     <PencilIcon size={14} />
                     <span>Edit Jadwal</span>
