@@ -24,16 +24,15 @@ import {
   formatScheduleDateTime,
 } from '../lib/scheduleClient';
 
-function formatCountdown(targetMs, nowMs) {
-  const diff = targetMs - nowMs;
-  if (diff <= 0) return 'Waktunya dimulai';
-  const totalMin = Math.floor(diff / 60_000);
-  const days = Math.floor(totalMin / (60 * 24));
-  const hours = Math.floor((totalMin % (60 * 24)) / 60);
-  const mins = totalMin % 60;
-  if (days > 0) return `Dimulai dalam ${days} hari ${hours} jam`;
-  if (hours > 0) return `Dimulai dalam ${hours} jam ${mins} menit`;
-  return `Dimulai dalam ${Math.max(1, mins)} menit`;
+function formatCountdownParts(targetMs, nowMs) {
+  const diff = Math.max(0, targetMs - nowMs);
+  const totalSec = Math.floor(diff / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(days)}:${pad(hours)}:${pad(mins)}:${pad(secs)}`;
 }
 
 export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
@@ -112,9 +111,21 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   }, [loadDetail]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!scheduleId || schedule?.status === 'live') return;
+    const poller = setInterval(() => {
+      fetchScheduleDetail(scheduleId)
+        .then((data) => {
+          if (data) setSchedule(data);
+        })
+        .catch(() => {});
+    }, 12_000);
+    return () => clearInterval(poller);
+  }, [scheduleId, schedule?.status]);
 
   const handleCopyLink = async () => {
     try {
@@ -315,9 +326,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <p className="text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#0052FF]">
-                    {schedule.status === 'live'
-                      ? 'Sedang Berlangsung'
-                      : formatCountdown(schedule.scheduledAt, now)}
+                    {schedule.status === 'live' ? 'Sedang Berlangsung' : 'Kelas Terjadwal'}
                   </p>
                   <h1 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#121824]">
                     {schedule.className}
@@ -375,19 +384,6 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
               )}
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                {schedule.status === 'live' && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onNavigate?.(`/kelas/client?room=${encodeURIComponent(schedule.roomCode)}`)
-                    }
-                    className="bb-btn-primary h-10 px-5 text-[13px] font-bold"
-                  >
-                    <span>Masuk Kelas</span>
-                    <ArrowRightIcon size={15} />
-                  </button>
-                )}
-
                 {!schedule.isOwner && (
                   <button
                     type="button"
@@ -453,6 +449,26 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 )}
               </div>
             </section>
+
+            {/* Primary Join CTA & Live Countdown */}
+            <div className="space-y-2 text-center">
+              <button
+                type="button"
+                disabled={schedule.status !== 'live'}
+                onClick={() =>
+                  onNavigate?.(`/kelas/client?room=${encodeURIComponent(schedule.roomCode)}`)
+                }
+                className="w-full h-12 rounded-2xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)]"
+              >
+                <span>MASUK KELAS</span>
+                <ArrowRightIcon size={17} />
+              </button>
+              <p className="text-[13px] font-semibold text-[#475569] font-sans">
+                {schedule.status === 'live'
+                  ? 'Kelas sudah dimulai! Klik tombol di atas untuk langsung masuk.'
+                  : `Kelas dimulai dalam: ${formatCountdownParts(schedule.scheduledAt, now)}`}
+              </p>
+            </div>
 
             {/* Public Anonymous Comments */}
             <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-4 text-left">
@@ -532,6 +548,26 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 )}
               </div>
             </section>
+
+            {/* Primary Join CTA & Live Countdown */}
+            <div className="space-y-2 text-center">
+              <button
+                type="button"
+                disabled={schedule.status !== 'live'}
+                onClick={() =>
+                  onNavigate?.(`/kelas/client?room=${encodeURIComponent(schedule.roomCode)}`)
+                }
+                className="w-full h-12 rounded-2xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)]"
+              >
+                <span>MASUK KELAS</span>
+                <ArrowRightIcon size={17} />
+              </button>
+              <p className="text-[13px] font-semibold text-[#475569] font-sans">
+                {schedule.status === 'live'
+                  ? 'Kelas sudah dimulai! Klik tombol di atas untuk langsung masuk.'
+                  : `Kelas dimulai dalam: ${formatCountdownParts(schedule.scheduledAt, now)}`}
+              </p>
+            </div>
           </>
         )}
       </main>
