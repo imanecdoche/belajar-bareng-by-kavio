@@ -126,6 +126,8 @@ export function getPublicScheduleById(id, viewerUser = null) {
     scheduledAt: found.scheduledAt,
     status: found.status || 'scheduled',
     commentsDisabled: Boolean(found.commentsDisabled),
+    maxParticipants: Number(found.settings?.maxParticipants || 0),
+    scheduleHistory: Array.isArray(found.scheduleHistory) ? found.scheduleHistory : [],
     interestedCount: Array.isArray(found.interested) ? found.interested.length : 0,
     comments: Array.isArray(found.comments) ? found.comments : [],
     createdAt: found.createdAt,
@@ -208,6 +210,35 @@ export function updateSchedule(id, teacherUser, patch = {}) {
   }
   if (typeof patch.commentsDisabled === 'boolean') {
     target.commentsDisabled = patch.commentsDisabled;
+  }
+  if (typeof patch.className === 'string' && patch.className.trim()) {
+    target.className = patch.className.trim().slice(0, 100);
+  }
+  if (typeof patch.teacherName === 'string' && patch.teacherName.trim()) {
+    target.teacherName = patch.teacherName.trim().slice(0, 60);
+  }
+  if (typeof patch.material === 'string') {
+    target.material = patch.material.trim().slice(0, 240);
+  }
+  if (patch.maxParticipants !== undefined) {
+    const mp = Math.max(0, Math.floor(Number(patch.maxParticipants) || 0));
+    target.settings = { ...(target.settings || {}), maxParticipants: mp };
+  }
+  if (patch.scheduledAt !== undefined) {
+    const nextTs = Number(patch.scheduledAt);
+    if (!Number.isFinite(nextTs) || nextTs < Date.now() - 60_000) {
+      return { error: 'Waktu jadwal baru tidak boleh di masa lalu.', status: 400 };
+    }
+    if (nextTs !== target.scheduledAt) {
+      target.scheduleHistory = Array.isArray(target.scheduleHistory) ? target.scheduleHistory : [];
+      target.scheduleHistory.push({
+        from: target.scheduledAt,
+        to: nextTs,
+        changedAt: Date.now(),
+      });
+      target.scheduledAt = nextTs;
+      target.notified1h = false;
+    }
   }
   saveSchedules(db);
   return { schedule: target };

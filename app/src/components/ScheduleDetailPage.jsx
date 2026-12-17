@@ -11,9 +11,11 @@ import {
   ArrowRightIcon,
   XIcon,
   UsersIcon,
+  PencilIcon,
 } from './icons';
 import {
   fetchScheduleDetail,
+  updateScheduledClass,
   registerScheduleInterest,
   postScheduleComment,
   deleteScheduleComment,
@@ -57,6 +59,19 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [cmtText, setCmtText] = useState('');
   const [cmtSubmitting, setCmtSubmitting] = useState(false);
   const [cmtError, setCmtError] = useState('');
+
+  // Owner edit modal state
+  const [editOpen, setEditOpen] = useState(false);
+  const [editClassName, setEditClassName] = useState('');
+  const [editTeacherName, setEditTeacherName] = useState('');
+  const [editMaterial, setEditMaterial] = useState('');
+  const [editMaxParticipants, setEditMaxParticipants] = useState('0');
+  const [editDate, setEditDate] = useState('');
+  const [editHour, setEditHour] = useState('07');
+  const [editMinute, setEditMinute] = useState('00');
+  const [editAmPm, setEditAmPm] = useState('PM');
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState('');
 
   const loadDetail = useCallback(async () => {
     if (!scheduleId) return;
@@ -162,6 +177,57 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     }
   };
 
+  const openEditModal = () => {
+    if (!schedule) return;
+    setEditClassName(schedule.className || '');
+    setEditTeacherName(schedule.teacherName || '');
+    setEditMaterial(schedule.material || '');
+    setEditMaxParticipants(String(schedule.maxParticipants || 0));
+    const d = new Date(schedule.scheduledAt || Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    setEditDate(`${y}-${m}-${day}`);
+    const h24 = d.getHours();
+    const ap = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    setEditHour(String(h12).padStart(2, '0'));
+    setEditMinute(String(Math.floor(d.getMinutes() / 15) * 15).padStart(2, '0'));
+    setEditAmPm(ap);
+    setEditError('');
+    setEditOpen(true);
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (editSubmitting) return;
+    setEditError('');
+    let h24 = Number(editHour) % 12;
+    if (editAmPm === 'PM') h24 += 12;
+    const [yr, mo, dy] = String(editDate || '').split('-').map(Number);
+    const targetDate = new Date(yr, (mo || 1) - 1, dy || 1, h24, Number(editMinute) || 0, 0, 0);
+    if (Number.isNaN(targetDate.getTime()) || targetDate.getTime() < Date.now()) {
+      setEditError('Waktu jadwal baru tidak boleh di masa lalu.');
+      return;
+    }
+    setEditSubmitting(true);
+    try {
+      await updateScheduledClass(scheduleId, {
+        className: editClassName.trim(),
+        teacherName: editTeacherName.trim(),
+        material: editMaterial.trim(),
+        maxParticipants: Math.max(0, Math.floor(Number(editMaxParticipants) || 0)),
+        scheduledAt: targetDate.getTime(),
+      });
+      await loadDetail();
+      setEditOpen(false);
+    } catch (err) {
+      setEditError(err?.message || 'Gagal menyimpan perubahan jadwal.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] px-5 py-5 sm:px-8 sm:py-7">
       <header className="w-full max-w-[960px] mx-auto flex items-center justify-between gap-3 pb-6 sm:pb-8">
@@ -248,7 +314,32 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                     </span>
                   </div>
                 )}
+                <div className="flex items-center gap-2.5">
+                  <UsersIcon size={16} className="text-[#526075] shrink-0" />
+                  <span>
+                    Kapasitas:{' '}
+                    <strong className="text-[#121824]">
+                      {schedule.maxParticipants > 0
+                        ? `${schedule.maxParticipants} Partisipan`
+                        : 'Tidak terbatas'}
+                    </strong>
+                    {schedule.maxParticipants > 0 && (
+                      <span className="text-[#64748B]"> (siapa cepat dia dapat)</span>
+                    )}
+                  </span>
+                </div>
               </div>
+
+              {Array.isArray(schedule.scheduleHistory) && schedule.scheduleHistory.length > 0 && (
+                <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 text-[12px] text-[#92400E] space-y-1">
+                  {schedule.scheduleHistory.slice(-2).map((h, idx) => (
+                    <p key={idx}>
+                      Jadwal diubah dari <strong>{formatScheduleDateTime(h.from)}</strong> ke{' '}
+                      <strong>{formatScheduleDateTime(h.to)}</strong>
+                    </p>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 {schedule.status === 'live' && (
@@ -305,8 +396,53 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   <CalendarIcon size={15} />
                   <span>Kalender (.ics)</span>
                 </button>
+
+                {schedule.isOwner && (
+                  <button
+                    type="button"
+                    onClick={openEditModal}
+                    className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <PencilIcon size={14} />
+                    <span>Edit Jadwal</span>
+                  </button>
+                )}
               </div>
             </section>
+
+            {/* Owner-only Interested List */}
+            {schedule.isOwner && Array.isArray(schedule.interested) && (
+              <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-3 text-left">
+                <h2 className="text-[15px] font-bold text-[#121824]">
+                  Daftar Peserta Tertarik ({schedule.interested.length})
+                </h2>
+                {schedule.interested.length === 0 ? (
+                  <p className="text-[12.5px] text-[#64748B]">
+                    Belum ada yang menekan Tertarik.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto">
+                    {schedule.interested.map((p) => (
+                      <div
+                        key={p.id}
+                        className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-[12.5px] flex flex-col gap-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#121824]">{p.name}</span>
+                          <span className="text-[11px] font-semibold text-[#526075]">
+                            {p.hasAccount ? 'Akun Sementara' : 'Tanpa Akun'}
+                            {p.phone ? ` • ${p.phone}` : ''}
+                          </span>
+                        </div>
+                        {p.comment && (
+                          <p className="text-[#475569]">{p.comment}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Public Anonymous Comments */}
             <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-4 text-left">
@@ -389,6 +525,152 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           </>
         )}
       </main>
+
+      {/* Owner Edit Modal */}
+      {editOpen && (
+        <div
+          onClick={() => setEditOpen(false)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-[420px] p-5 space-y-4 shadow-[0_20px_60px_rgba(18,24,36,0.22)] text-left max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-bold text-[#121824]">Edit Jadwal Kelas</h2>
+              <button
+                type="button"
+                onClick={() => setEditOpen(false)}
+                aria-label="Tutup"
+                className="w-8 h-8 rounded-lg text-[#526075] hover:bg-[#F3F5F8] inline-flex items-center justify-center cursor-pointer"
+              >
+                <XIcon size={15} />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="space-y-3 text-left">
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Kode Kelas (Tidak dapat diubah)
+                </label>
+                <input
+                  type="text"
+                  disabled
+                  value={schedule?.roomCode || ''}
+                  className="bb-input h-10 px-3 font-mono font-bold text-[13px] text-left opacity-60 cursor-not-allowed"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Nama Kelas / Room
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editClassName}
+                  onChange={(e) => setEditClassName(e.target.value)}
+                  className="bb-input h-10 px-3 text-[13px] text-left"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Nama Pengajar
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editTeacherName}
+                  onChange={(e) => setEditTeacherName(e.target.value)}
+                  className="bb-input h-10 px-3 text-[13px] text-left"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Materi
+                </label>
+                <input
+                  type="text"
+                  value={editMaterial}
+                  onChange={(e) => setEditMaterial(e.target.value)}
+                  className="bb-input h-10 px-3 text-[13px] text-left"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Kapasitas Maksimal (0 = Tidak terbatas)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editMaxParticipants}
+                  onChange={(e) => setEditMaxParticipants(e.target.value)}
+                  className="bb-input h-10 px-3 text-[13px] text-left"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Tanggal
+                </label>
+                <input
+                  type="date"
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="bb-input h-10 px-3 text-[13px] text-left"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#526075] mb-1 text-left">
+                  Jam (AM / PM)
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={editHour}
+                    onChange={(e) => setEditHour(e.target.value)}
+                    className="bb-input h-10 px-2.5 text-[13px] font-mono font-semibold flex-1 min-w-0"
+                  >
+                    {['01','02','03','04','05','06','07','08','09','10','11','12'].map((h) => (
+                      <option key={h} value={h}>{h}</option>
+                    ))}
+                  </select>
+                  <span className="font-mono font-bold text-[#526075]">:</span>
+                  <select
+                    value={editMinute}
+                    onChange={(e) => setEditMinute(e.target.value)}
+                    className="bb-input h-10 px-2.5 text-[13px] font-mono font-semibold flex-1 min-w-0"
+                  >
+                    {['00','15','30','45'].map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                  <div className="flex rounded-xl bg-[#F4F7FA] p-0.5 shrink-0">
+                    {['AM', 'PM'].map((ap) => (
+                      <button
+                        key={ap}
+                        type="button"
+                        onClick={() => setEditAmPm(ap)}
+                        className={`h-8 px-2.5 rounded-lg text-[12px] font-bold cursor-pointer transition ${
+                          editAmPm === ap ? 'bg-[#121824] text-white' : 'text-[#526075]'
+                        }`}
+                      >
+                        {ap}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              {editError && <p className="text-[12px] text-[#EF4444]">{editError}</p>}
+              <button
+                type="submit"
+                disabled={editSubmitting}
+                className="bb-btn-primary w-full h-10 text-[13px] font-bold"
+              >
+                {editSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Tertarik Modal */}
       {interestOpen && (
