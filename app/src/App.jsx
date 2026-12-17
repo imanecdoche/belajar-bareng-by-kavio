@@ -7,6 +7,7 @@ import ClientWorkspace from './components/ClientWorkspace';
 import AdminDashboard from './components/AdminDashboard';
 import ScheduledClassesPage from './components/ScheduledClassesPage';
 import ScheduleDetailPage from './components/ScheduleDetailPage';
+import EndClassPromPage from './components/EndClassPromPage';
 import {
   getStoredToken,
   getStoredUser,
@@ -61,6 +62,9 @@ function parseAppRoute() {
   }
   if (rawPath === '/admin' || rawPath.startsWith('/admin/')) {
     return { mode: 'admin', room: '' };
+  }
+  if (rawPath === '/endclassprom' || rawPath.startsWith('/endclassprom/')) {
+    return { mode: 'endclassprom', room: '' };
   }
   if (rawPath === '/jadwal') {
     return { mode: 'schedules', room: '', scheduleId: '' };
@@ -181,6 +185,8 @@ export default function App() {
       document.title = 'Kelas Terjadwal — Belajar Bareng by Kavio Academy';
     } else if (route.mode === 'schedule-detail') {
       document.title = 'Detail Kelas Terjadwal — Belajar Bareng by Kavio Academy';
+    } else if (route.mode === 'endclassprom') {
+      document.title = 'Umpan Balik Kelas — Belajar Bareng by Kavio Academy';
     } else {
       document.title = 'Belajar Bareng by Kavio Academy';
     }
@@ -343,6 +349,12 @@ export default function App() {
         if (sessionRef.current?.role === 'client') {
           voice.destroy();
           rt.disconnect();
+          if (msg.showPromo) {
+            releaseMobileLandscape();
+            setSession(null);
+            navigateTo('/endclassprom');
+            return;
+          }
           setClassEndedModal({
             title: 'Kelas Berakhir',
             message: msg.message || 'Sesi belajar telah diakhiri oleh pengajar.',
@@ -766,10 +778,10 @@ export default function App() {
     realtimeRef.current?.send({ type: 'blank:feedback', blankId, status, reason });
   }, []);
 
-  const handleLeaveOrEnd = useCallback(({ endRoom = true } = {}) => {
+  const handleLeaveOrEnd = useCallback(({ endRoom = true, showPromo = false } = {}) => {
     const isServer = sessionRef.current?.role === 'server';
     if (isServer && endRoom) {
-      realtimeRef.current?.send({ type: 'room:end' });
+      realtimeRef.current?.send({ type: 'room:end', showPromo: Boolean(showPromo) });
     }
     voiceRef.current?.destroy();
     const finishDisconnect = () => {
@@ -866,6 +878,10 @@ export default function App() {
     );
   }
 
+  if (!session && route.mode === 'endclassprom') {
+    return <EndClassPromPage onNavigate={navigateTo} />;
+  }
+
   if (!session) {
     return (
       <LandingScreen
@@ -901,6 +917,7 @@ export default function App() {
         teacherName={session.name}
         startedAt={session.startedAt}
         hostPlan={session.hostPlan || authUser?.plan || 'free'}
+        isAdmin={authUser?.role === 'admin'}
         notifications={notifications}
         studentPointers={Object.values(studentPointers)}
         allStudentsMuted={allStudentsMuted}
@@ -921,7 +938,7 @@ export default function App() {
         micNotice={micNotice}
         localAudioLevel={localAudioLevel}
         onToggleMic={handleToggleMic}
-        onEndSession={() => handleLeaveOrEnd({ endRoom: true })}
+        onEndSession={(opts) => handleLeaveOrEnd({ endRoom: true, showPromo: Boolean(opts?.showPromo) })}
         onLeaveSession={() => handleLeaveOrEnd({ endRoom: false })}
         blankStates={blankStates}
         selfPeerId={selfPeerId}

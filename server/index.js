@@ -887,6 +887,7 @@ wss.on('connection', (ws) => {
           type: 'room:ended',
           roomCode: room.code,
           endedBy: peer.name,
+          showPromo: Boolean(msg.showPromo),
           message: 'Sesi belajar telah diakhiri oleh pengajar.',
         },
         peer.peerId
