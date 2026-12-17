@@ -116,7 +116,7 @@ export default function ClientWorkspace({
       onBlankLock?.(activeBlankRef.current.blankId, false);
       setActiveBlank(null);
     }
-  }, [activeSlideIndex, onBlankLock]);
+  }, [currentSlide.id, onBlankLock]);
 
   useEffect(() => {
     if (activeBlank && blankInputRef.current) {

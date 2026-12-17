@@ -1,3 +1,5 @@
+import SlideManager from './SlideManager';
+import { insertSlide, moveSlide } from '../lib/slideOrder';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   MousePointerIcon,
@@ -678,17 +680,16 @@ export default function ServerWorkspace({
     setSelectedIds([]);
   };
 
-  const handleAddSlide = () => {
-    const prevSnap = snapshotRef.current;
-    setUndoStack((u) => [...u.slice(-29), prevSnap]);
-    const nextSlides = [...prevSnap.slides, createEmptySlide(prevSnap.slides.length + 1)];
-    pushBoardSync({
-      ...prevSnap,
-      slides: nextSlides,
-      activeSlideIndex: nextSlides.length - 1,
-    });
+  const changeSlides = (nextSnapshot) => {
+    setUndoStack(history => [...history.slice(-29), snapshotRef.current]);
+    setRedoStack([]);
     setSelectedIds([]);
+    pushBoardSync(nextSnapshot);
   };
+
+  const handleAddSlide = () => changeSlides(insertSlide(snapshotRef.current, false));
+  const handleDuplicateSlide = () => changeSlides(insertSlide(snapshotRef.current, true));
+  const handleMoveSlide = (from, to) => changeSlides(moveSlide(snapshotRef.current, from, to));
 
   const handleSwitchSlide = (nextIdx) => {
     const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx));
@@ -1815,9 +1816,8 @@ export default function ServerWorkspace({
               >
                 <ChevronLeftIcon size={15} />
               </button>
-              <span className="font-mono text-[12px] font-semibold px-1 tabular-nums whitespace-nowrap">
-                {activeSlideIndex + 1}/{slides.length}
-              </span>
+              <SlideManager slides={slides} active={activeSlideIndex} onSelect={handleSwitchSlide}
+                onMove={handleMoveSlide} />
               <button
                 type="button"
                 disabled={activeSlideIndex >= slides.length - 1}
@@ -1827,6 +1827,10 @@ export default function ServerWorkspace({
                 <ChevronRightIcon size={15} />
               </button>
               <div className="w-px h-4 bg-black/10 mx-0.5" />
+              <button type="button" title="Duplikat halaman" aria-label="Duplikat halaman"
+                onClick={handleDuplicateSlide} className="size-7 grid place-items-center rounded-xl hover:bg-black/5 cursor-pointer">
+                <CopyIcon size={15} />
+              </button>
               <button
                 type="button"
                 onClick={handleAddSlide}
@@ -2144,9 +2148,8 @@ export default function ServerWorkspace({
           >
             <ChevronLeftIcon size={16} />
           </button>
-          <span className="font-mono text-[12px] font-semibold px-1.5 tabular-nums whitespace-nowrap">
-            {activeSlideIndex + 1}/{slides.length}
-          </span>
+          <SlideManager slides={slides} active={activeSlideIndex} onSelect={handleSwitchSlide}
+            onMove={handleMoveSlide} />
           <button
             type="button"
             disabled={activeSlideIndex >= slides.length - 1}
@@ -2156,6 +2159,10 @@ export default function ServerWorkspace({
             <ChevronRightIcon size={16} />
           </button>
           <div className="w-px h-5 bg-[var(--bb-border-strong)] mx-0.5" />
+          <button type="button" title="Duplikat halaman" aria-label="Duplikat halaman"
+            onClick={handleDuplicateSlide} className="size-8 grid place-items-center rounded-xl hover:bg-black/5 cursor-pointer">
+            <CopyIcon size={16} />
+          </button>
           <button
             type="button"
             onClick={handleAddSlide}
