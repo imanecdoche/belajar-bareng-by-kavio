@@ -491,7 +491,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
             event.preventDefault();
             onNavigate('/jadwal');
           }}
-          className="group inline-flex items-center gap-1 -ml-1 py-2 text-[13px] font-semibold text-[#0052FF] hover:text-[#0043D1]">
+          className="schedule-back group relative inline-flex items-center gap-1 overflow-hidden rounded-full bg-[#0052FF] pl-3 pr-4 py-2 text-[13px] font-semibold text-white hover:bg-[#0043D1] focus-visible:outline-offset-2">
           <ChevronLeft size={17} strokeWidth={2.4} className="motion-safe:transition-transform group-hover:-translate-x-0.5" />
           Lihat Jadwal Lainnya
         </a>
