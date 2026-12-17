@@ -390,6 +390,34 @@
 }
 
 @media (width < 768px), (pointer: coarse) and (height < 540px) and (orientation: landscape) {
+  .schedule-card-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .schedule-card-actions > div {
+    display: contents;
+  }
+
+  .schedule-card-actions button {
+    width: 100%;
+    height: 2.5rem;
+    justify-content: center;
+  }
+
+  .schedule-card-actions button:not(.bb-btn-primary) span {
+    display: none;
+  }
+
+  .schedule-card-actions button:not(.bb-btn-primary) svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .schedule-card-actions .bb-btn-primary {
+    grid-column: 1 / -1;
+  }
+
   .schedule-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

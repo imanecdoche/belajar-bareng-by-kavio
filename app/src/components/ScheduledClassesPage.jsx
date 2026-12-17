@@ -193,9 +193,12 @@ export default function ScheduledClassesPage({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="schedule-card-actions flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
+                      aria-label={`${interestedList.length} tertarik`}
+                      title={`${interestedList.length} tertarik`}
+                      aria-expanded={isExpanded}
                       onClick={() =>
                         setExpandedInterestId(isExpanded ? '' : item.id)
                       }
@@ -218,6 +221,8 @@ export default function ScheduledClassesPage({
                       <button
                         type="button"
                         onClick={() => handleCopyLink(item.id)}
+                        aria-label={copiedId === item.id ? 'Tersalin' : 'Salin tautan'}
+                        title={copiedId === item.id ? 'Tersalin' : 'Salin tautan'}
                         className="h-9 px-3 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                       >
                         {copiedId === item.id ? (
