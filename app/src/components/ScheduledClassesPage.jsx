@@ -242,7 +242,7 @@ export default function ScheduledClassesPage({
             alt="Belajar Bareng"
             className="w-8 h-8 object-contain shrink-0 select-none"
           />
-          <span className="text-[14px] sm:text-[15px] font-extrabold tracking-[0.04em] text-[#121824] whitespace-nowrap">
+          <span className="text-[14px] sm:text-[15px] font-extrabold tracking-[0.04em] text-[#121824] truncate">
             BELAJAR BARENG
           </span>
         </div>
@@ -251,10 +251,13 @@ export default function ScheduledClassesPage({
           {canManage && <button
             type="button"
             onClick={() => onNavigate?.('/kelas/server')}
-            className="h-9 px-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+            aria-label="Buat Jadwal"
+            className="group h-9 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[12.5px] font-bold inline-grid grid-cols-[0fr_36px] hover:grid-cols-[1fr_36px] focus-visible:grid-cols-[1fr_36px] items-center cursor-pointer motion-safe:transition-[grid-template-columns,background-color] motion-safe:duration-300 ease-out"
           >
-            <PlusIcon size={15} />
-            <span>Buat Jadwal</span>
+            <span className="overflow-hidden whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity">
+              <span className="pl-3.5">Buat Jadwal</span>
+            </span>
+            <span className="grid place-items-center"><PlusIcon size={17} /></span>
           </button>}
           <button
             type="button"
