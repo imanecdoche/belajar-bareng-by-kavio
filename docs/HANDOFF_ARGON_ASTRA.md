@@ -156,7 +156,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 ### Lain-lain
 Landing page marketing (`BrandLandingPage.jsx`) dengan tombol Lihat Jadwal Kelas Gratis di bawah Buka/Masuk Kelas menuju `/jadwal` (daftar publik; alat administrasi khusus pengajar/admin), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
 
-Pratinjau kelas di beranda menampilkan simulasi Simple Present dengan sakelar Bedah Kalimat, anotasi akhiran -s dan tombol jawaban latihan. Tinggi papan mengikuti isi agar latihan terlihat utuh di HP. Gaya lokal di `lessonPreview.css`.
+Pratinjau beranda (`LessonPreview.jsx`, `lessonPreview.css`) memasangkan monitor guru dan HP siswa mendatar. Tujuh pasang tangkapan layar di `app/public/class-preview/` berasal dari ServerWorkspace (1440×900) dan ClientWorkspace (896×414) dengan data contoh Simple Present. Ambil ulang PNG saat UI kelas berubah. Panah mengganti pasangan gambar, klik perangkat membuka dialog, klik gambar untuk ukuran asli. Kontrol kelas di dalam gambar bersifat statis. Beranda tidak membuka sesi kelas untuk pratinjau.
 
 ---
 
@@ -268,6 +268,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 | 2026-12-17 | `pending` | Astra | Kartu publik hanya menampilkan satu tombol Lihat Detail; pencarian, filter waktu, dan pengurutan tersedia untuk semua pengunjung. | Build dan diff check perlu dijalankan; belum uji HP fisik. |
 | 2026-12-17 | `fix(schedule): style room code as plain text` | Astra | ScheduledClassesPage.jsx memakai teks sans-serif tebal tanpa kotak untuk kode room di kartu jadwal. | Build dan sinkronisasi Android lolos. Belum diuji di browser atau HP fisik. |
 | 2026-12-17 | `feat(landing): redesign interactive classroom preview` | Astra | BrandLandingPage.jsx dan lessonPreview.css, papan responsif dengan anotasi dan latihan Simple Present. | Build dan cap sync Android lolos. Cek visual Chrome 390 dan 1440 px, papan utuh. Belum uji klik atau HP fisik. |
+| 2026-12-17 | `feat(landing): showcase teacher and student screens in device mockups` | Astra | BrandLandingPage, LessonPreview, CSS dan 14 PNG. Galeri papan, kaca pembesar, kuis, chat, peserta, pengaturan dan ekspor menggantikan latihan interaktif. | Build dan cap sync lolos. Chrome 320–1440 px, navigasi tujuh pasang gambar, buka, zoom dan tutup dialog diuji sebelum penyesuaian kecil posisi HP dan selektor tombol tutup. Belum uji HP fisik. |
 | 2026-12-17 | `9172626` | Astra | BrandLandingPage.jsx, Lihat Jadwal Kelas Gratis menuju /jadwal. | Chrome 440 dan 1280 px, posisi, lebar dan navigasi lolos. Build dan cap sync lolos. Belum di HP fisik. Daftar masih khusus pengajar. |
 | 2026-12-17 | `dc6fad3` | Astra | ScheduleDetailPage.jsx dan index.css, pill biru dan kilau berkala. | Build, cap sync dan Chrome 440/1280 px lolos untuk konfigurasi animasi, reduced motion dan navigasi. Belum uji HP fisik. |
 | 2026-12-17 | `196255a` | Astra | ScheduledClassesPage.jsx, scheduleClient.js, index.js dan scheduleStore.js. Tawaran otomatis dan Web Push jadwal baru. | Build, cap sync, node --check, restart 4080, health dan penolakan input kosong lolos. Uji Chrome lokal dengan izin dan pengiriman simulasi, Nanti saja, izin diblokir, izin baru dan lama, deduplikasi dan URL tujuan. Belum uji pengiriman nyata atau HP fisik. |

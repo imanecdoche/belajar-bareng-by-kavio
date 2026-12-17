@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { AudioLines } from 'lucide-react';
-import './lessonPreview.css';
+import LessonPreview from './LessonPreview';
 import {
   MonitorIcon,
   SmartphoneIcon,
@@ -13,7 +11,6 @@ import {
   LockIcon,
   RecordCircleIcon,
   CheckIcon,
-  UsersIcon,
   XIcon,
   MessageSquareIcon,
   SendIcon,
@@ -51,12 +48,6 @@ const CAPABILITIES = [
     title: 'Rekam Kelas & Simpan Materi',
     desc: 'Rekam jalannya papan beserta suara penjelasan, simpan materi untuk dipakai ulang, atau bagikan catatan kelas dalam format PDF dan PNG.',
   },
-];
-
-const GRAMMAR_PHRASES = [
-  { text: 'She', role: 'Subject' },
-  { text: 'play', role: 'Verb' },
-  { text: 'tennis.', role: 'Object' },
 ];
 
 const MEET_ZOOM_PAIN = [
@@ -125,9 +116,6 @@ const OTHER_SUBJECTS = [
 ];
 
 export default function BrandLandingPage({ onNavigate }) {
-  const [showGrammar, setShowGrammar] = useState(true);
-  const [showAnswer, setShowAnswer] = useState(true);
-
   return (
     <div className="min-h-screen w-full bg-[#F4F7FA] text-[#121824] flex flex-col">
       {/* Top Navigation Bar */}
@@ -278,67 +266,7 @@ export default function BrandLandingPage({ onNavigate }) {
             </div>
 
             <div className="lg:col-span-7 min-w-0">
-              <section aria-label="Pratinjau kelas bahasa Inggris" className="lesson-preview">
-                <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-white/10 text-[13px]">
-                  <div className="flex items-center gap-2.5">
-                    <AudioLines size={20} className="text-[#5ee5bd]" aria-hidden="true" />
-                    <strong>Kak Fatih</strong>
-                    <span className="hidden sm:inline text-[#b4c1d4]">· English Grammar</span>
-                  </div>
-                  <span className="inline-flex items-center gap-2 text-[#cbd5e1]">
-                    <UsersIcon size={16} /> 14 siswa
-                  </span>
-                </div>
-
-                <div className="lesson-board">
-                  <h2 className="font-semibold tracking-tight text-[#d8e4f5]">Simple Present Tense</h2>
-                  <div className="lesson-example" id="lesson-example" data-grammar={showGrammar}>
-                    {GRAMMAR_PHRASES.map(({ text, role }) => (
-                      <span key={role} className="lesson-phrase">
-                        <span>
-                          {text}
-                          {role === 'Verb' && (
-                            <span className="relative">s
-                              <svg aria-hidden="true" className="lesson-ink" viewBox="0 0 122 72" fill="none"
-                                stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                                <path pathLength="1" d="M27 38C11 32 1 45 6 59C11 73 34 67 31 49Q30 39 21 36" />
-                                <path pathLength="1" d="M73 13Q52 6 34 34M36 23L33 35L46 32" />
-                                <path pathLength="1" d="M91 9L89 21M84 15L97 14M115 12C112 8 101 14 106 16S116 19 110 22Q106 24 102 22" />
-                              </svg>
-                            </span>
-                          )}
-                        </span>
-                        <span className="lesson-role" aria-hidden={!showGrammar}>{role}</span>
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="lesson-practice">
-                    <p className="text-[#b4c1d4] text-[13px] font-semibold mb-2">Latihan</p>
-                    <div className="flex items-center gap-[0.4em] font-semibold">
-                      He
-                      <button type="button" className="lesson-answer" aria-expanded={showAnswer}
-                        aria-label={showAnswer ? 'Sembunyikan jawaban plays' : 'Tampilkan jawaban'}
-                        onClick={() => setShowAnswer(value => !value)}>
-                        {showAnswer ? <>plays <CheckIcon size={17} /></> : '•••'}
-                      </button>
-                      chess.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 px-5 sm:px-6 py-2 border-t border-white/10">
-                  <button type="button" role="switch" aria-checked={showGrammar} aria-controls="lesson-example"
-                    onClick={() => setShowGrammar(value => !value)}
-                    className="lesson-switch group inline-flex items-center gap-2.5 min-h-11 text-[13px] font-semibold cursor-pointer">
-                    <span className="w-8 h-5 p-[3px] rounded-full bg-slate-600 group-aria-checked:bg-[#0052ff] motion-safe:transition-colors">
-                      <span className="block size-3.5 rounded-full bg-white group-aria-checked:translate-x-3 motion-safe:transition-transform" />
-                    </span>
-                    Bedah Kalimat
-                  </button>
-                  <span className="text-xs font-medium text-[#b4c1d4]">Halaman 1 / 4</span>
-                </div>
-              </section>
+              <LessonPreview />
             </div>
           </div>
         </section>
