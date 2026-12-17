@@ -184,7 +184,8 @@ export default function ScheduledClassesPage({
     return () => clearInterval(timer);
   }, []);
 
-  const signedIn = !!authUser;
+  const signedIn = authUser?.role === 'admin' || authUser?.role === 'teacher';
+  const canManage = signedIn;
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -247,7 +248,7 @@ export default function ScheduledClassesPage({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {authUser && <button
+          {canManage && <button
             type="button"
             onClick={() => onNavigate?.('/kelas/server')}
             className="h-9 px-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
@@ -277,7 +278,7 @@ export default function ScheduledClassesPage({
           </span>
         </div>
 
-        {authUser && (
+        {canManage && (
           <div className="schedule-tools grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_160px_174px] gap-2">
             <div className="schedule-control col-span-2 sm:col-span-1">
               <Search size={17} className="shrink-0 motion-safe:transition-transform" />
@@ -350,8 +351,8 @@ export default function ScheduledClassesPage({
                   <div className="schedule-card-actions flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
-                      aria-label={`${interestedList.length} tertarik`}
-                      title={`${interestedList.length} tertarik`}
+                      aria-label={`${canManage ? interestedList.length : (item.interestedCount || 0)} tertarik`}
+                      title={`${canManage ? interestedList.length : (item.interestedCount || 0)} tertarik`}
                       aria-expanded={isExpanded}
                       onClick={() =>
                         setExpandedInterestId(isExpanded ? '' : item.id)
@@ -359,14 +360,14 @@ export default function ScheduledClassesPage({
                       className="h-9 px-3 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                     >
                       <UsersIcon size={14} />
-                      <span>{interestedList.length} tertarik</span>
+                      <span>{canManage ? interestedList.length : (item.interestedCount || 0)} tertarik</span>
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {!authUser && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="w-9 h-9 rounded-xl bg-[#F4F7FA] text-[#526075] inline-flex items-center justify-center cursor-pointer" aria-label="Buka detail">
+                      {!canManage && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="w-9 h-9 rounded-xl bg-[#F4F7FA] text-[#526075] inline-flex items-center justify-center cursor-pointer" aria-label="Buka detail">
                         <ArrowUpRightIcon size={15} />
                       </button>}
-                      {authUser && <>
+                      {canManage && <>
                       <button
                         type="button"
                         onClick={() => onNavigate?.(`/jadwal/${item.id}`)}
@@ -399,17 +400,17 @@ export default function ScheduledClassesPage({
                       >
                         <TrashIcon size={15} />
                       </button></>}
-                      {!authUser && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="bb-btn-primary h-9 px-4 text-[12.5px] font-bold whitespace-nowrap">
+                      {!canManage && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="bb-btn-primary h-9 px-4 text-[12.5px] font-bold whitespace-nowrap">
                         Lihat Detail <ArrowRightIcon size={14} />
                       </button>}
-                      <button
+                      {canManage && <button
                         type="button"
                         onClick={() => handleStartNow(item)}
                         className="bb-btn-primary h-9 px-4 text-[12.5px] font-bold whitespace-nowrap"
                       >
                         <span>Mulai Sekarang</span>
                         <ArrowRightIcon size={14} />
-                      </button>
+                      </button>}
                     </div>
                   </div>
 

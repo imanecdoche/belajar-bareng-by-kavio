@@ -154,7 +154,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 - Di dialog "Keluar atau Akhiri Kelas?" hanya **admin** melihat "Tampilkan promosi setelah kelas berakhir". Pilihan selalu kosong saat dialog dibuka. Hanya "Akhiri Kelas untuk Semua" mengirim `showPromo` di `room:end`. Server memeriksa peran pengajar dari sesi terautentikasi saat membuka kelas dan meneruskan pilihan admin di `room:ended`. Bila dicentang, siswa diarahkan ke `/endclassprom`. Keluar sementara tidak menampilkan promosi.
 
 ### Lain-lain
-Landing page marketing (`BrandLandingPage.jsx`) dengan tombol Lihat Jadwal Kelas Gratis di bawah Buka/Masuk Kelas menuju `/jadwal` (daftar khusus pengajar), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
+Landing page marketing (`BrandLandingPage.jsx`) dengan tombol Lihat Jadwal Kelas Gratis di bawah Buka/Masuk Kelas menuju `/jadwal` (daftar publik; alat administrasi khusus pengajar/admin), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
 
 ---
 
@@ -262,6 +262,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
 | 2026-12-17 | `feat(schedule): expose public schedule list with gated teacher tools` | Astra | Endpoint GET `/api/schedules/public` hanya field publik, ScheduledClassesPage memuat endpoint ini tanpa akun dan menampilkan Lihat Detail. Buat/Mulai/Hapus/Copy/partisipan tetap untuk pengajar/admin. | Endpoint publik, node --check, restart 4080, health, build, cap sync, Chrome tanpa akun dengan dua jadwal dan kontrol admin tersembunyi lolos. Belum uji akun non-guru tersimpan atau HP fisik. |
+| 2026-12-17 | `pending` | Astra | ScheduledClassesPage.jsx membatasi endpoint guru dan kontrol Buat/Mulai/Copy/Hapus berdasarkan role `teacher`/`admin`; pengunjung dan akun non-guru memakai daftar publik dengan `interestedCount` yang benar. | Build lolos. `npx cap sync android` gagal di lingkungan ini karena Node ENOMEM (`uv_os_get_passwd`); uji browser dan commit masih perlu dilakukan. |
 | 2026-12-17 | `9172626` | Astra | BrandLandingPage.jsx, Lihat Jadwal Kelas Gratis menuju /jadwal. | Chrome 440 dan 1280 px, posisi, lebar dan navigasi lolos. Build dan cap sync lolos. Belum di HP fisik. Daftar masih khusus pengajar. |
 | 2026-12-17 | `dc6fad3` | Astra | ScheduleDetailPage.jsx dan index.css, pill biru dan kilau berkala. | Build, cap sync dan Chrome 440/1280 px lolos untuk konfigurasi animasi, reduced motion dan navigasi. Belum uji HP fisik. |
 | 2026-12-17 | `196255a` | Astra | ScheduledClassesPage.jsx, scheduleClient.js, index.js dan scheduleStore.js. Tawaran otomatis dan Web Push jadwal baru. | Build, cap sync, node --check, restart 4080, health dan penolakan input kosong lolos. Uji Chrome lokal dengan izin dan pengiriman simulasi, Nanti saja, izin diblokir, izin baru dan lama, deduplikasi dan URL tujuan. Belum uji pengiriman nyata atau HP fisik. |
