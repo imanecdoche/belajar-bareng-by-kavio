@@ -93,9 +93,12 @@ export async function subscribeToPushNotifications() {
   ) {
     return null;
   }
-  const permission = await Notification.requestPermission();
+  const permission = Notification.permission === 'default'
+    ? await Notification.requestPermission()
+    : Notification.permission;
   if (permission !== 'granted') return null;
 
+  await navigator.serviceWorker.register(import.meta.env.DEV ? '/sw.js?pushOnly' : '/sw.js');
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = await apiFetch('/api/push/vapid-public-key', { method: 'GET' });
   if (!publicKey) return null;
@@ -110,37 +113,11 @@ export async function subscribeToPushNotifications() {
   return sub.toJSON();
 }
 
-export function downloadScheduleIcs(schedule) {
-  if (!schedule?.scheduledAt) return;
-  const start = new Date(schedule.scheduledAt);
-  const end = new Date(schedule.scheduledAt + 60 * 60 * 1000);
-  const fmt = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const detailUrl = `${window.location.origin}/jadwal/${schedule.id}`;
-  const ics = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Kavio Academy//Belajar Bareng//ID',
-    'BEGIN:VEVENT',
-    `UID:${schedule.id}@bbkavio.vercel.app`,
-    `DTSTAMP:${fmt(new Date())}`,
-    `DTSTART:${fmt(start)}`,
-    `DTEND:${fmt(end)}`,
-    `SUMMARY:${(schedule.className || 'Kelas Belajar Bareng').replace(/\n/g, ' ')}`,
-    `DESCRIPTION:Pengajar: ${schedule.teacherName || '-'} | Kode Kelas: ${schedule.roomCode || '-'} | Link: ${detailUrl}`,
-    `URL:${detailUrl}`,
-    'END:VEVENT',
-    'END:VCALENDAR',
-  ].join('\r\n');
-
-  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `Jadwal_${schedule.roomCode || schedule.id}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
+export function registerScheduleReminder(id, subscription) {
+  return apiFetch(`/api/schedules/${encodeURIComponent(id)}/reminders`, {
+    method: 'POST',
+    body: JSON.stringify({ subscription }),
+  });
 }
 
 export function formatScheduleDateTime(ts) {

@@ -1,4 +1,5 @@
 const CACHE_NAME = 'bbkavio-pwa-v3';
+const pushOnly = new URL(self.location.href).searchParams.has('pushOnly');
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -11,6 +12,7 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
+  if (pushOnly) return self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
   );
@@ -18,6 +20,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  if (pushOnly) return event.waitUntil(self.clients.claim());
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
@@ -27,6 +30,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (pushOnly) return;
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);

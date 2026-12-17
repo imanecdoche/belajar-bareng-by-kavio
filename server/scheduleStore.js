@@ -59,7 +59,7 @@ function loadSchedules() {
   try {
     const parsed = JSON.parse(fs.readFileSync(SCHEDULES_FILE, 'utf8'));
     if (Array.isArray(parsed?.schedules)) {
-      return { schedules: parsed.schedules };
+      return parsed;
     }
   } catch {
     // ignore corrupt file
@@ -271,6 +271,7 @@ export function deleteSchedule(id, teacherUser) {
   if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
 
   db.schedules.splice(idx, 1);
+  if (db.reminders) db.reminders = db.reminders.filter(r => r.scheduleId !== id);
   saveSchedules(db);
   return { ok: true };
 }
@@ -342,7 +343,7 @@ export function addInterest(
   };
 }
 
-export function addScheduleComment(id, { authorName = '', text = '' }) {
+export function addScheduleComment(id, { authorName = '', text = '', parentId = null }) {
   const cleanText = String(text || '').trim().slice(0, 500);
   if (!cleanText) throw new Error('Komentar tidak boleh kosong.');
 
@@ -353,14 +354,19 @@ export function addScheduleComment(id, { authorName = '', text = '' }) {
     throw new Error('Komentar untuk kelas ini sedang dinonaktifkan oleh pengajar.');
   }
 
+  target.comments = target.comments || [];
+  if (parentId !== null && !target.comments.some((c) => c.id === parentId)) {
+    throw new Error('Komentar yang dibalas sudah tidak tersedia.');
+  }
+
   const comment = {
+    parentId,
     id: `cmt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     authorName: String(authorName || '').trim().slice(0, 50) || 'Anonim',
     text: cleanText,
     createdAt: Date.now(),
   };
 
-  target.comments = target.comments || [];
   target.comments.push(comment);
   if (target.comments.length > 200) {
     target.comments = target.comments.slice(-200);
@@ -384,33 +390,80 @@ export function deleteScheduleComment(id, commentId, teacherUser) {
   return { ok: true };
 }
 
+function validSubscription(sub) {
+  try {
+    const url = new URL(sub.endpoint);
+    const host = url.hostname;
+    const allowed = host === 'fcm.googleapis.com' || host === 'updates.push.services.mozilla.com'
+      || host === 'web.push.apple.com' || host.endsWith('.push.apple.com')
+      || host.endsWith('.notify.windows.com');
+    if (!allowed || url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+    const { auth, p256dh } = sub.keys;
+    if (typeof auth !== 'string' || typeof p256dh !== 'string' ||
+        Buffer.from(auth, 'base64url').length !== 16) return false;
+    crypto.ECDH.convertKey(Buffer.from(p256dh, 'base64url'), 'prime256v1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function registerScheduleReminder(id, subscription) {
+  const db = loadSchedules();
+  const schedule = db.schedules.find(s => s.id === id);
+  if (!schedule || schedule.status !== 'scheduled' || schedule.scheduledAt <= Date.now()) {
+    throw new Error('Pengingat hanya tersedia sebelum kelas dimulai.');
+  }
+  if (!validSubscription(subscription)) throw new Error('Langganan notifikasi tidak valid.');
+  // Keep private subscriptions out of schedule objects returned to teachers.
+  db.reminders ??= [];
+  const { endpoint, keys: { p256dh, auth } } = subscription;
+  const existing = db.reminders.find(r => r.scheduleId === id && r.subscription.endpoint === endpoint);
+  const entry = existing || { scheduleId: id };
+  entry.subscription = { endpoint, keys: { p256dh, auth } };
+  if (!existing) {
+    if (schedule.notified1h && schedule.interested?.some(p => p.pushSubscription?.endpoint === endpoint)) {
+      entry.sentFor = schedule.scheduledAt;
+    }
+    db.reminders.push(entry);
+  }
+  saveSchedules(db);
+}
+
 export async function dispatchDueScheduleNotifications() {
   getVapidKeys();
   const db = loadSchedules();
   const now = Date.now();
+  const deliveries = [];
   let changed = false;
 
   for (const s of db.schedules) {
-    if (s.status !== 'scheduled' || s.notified1h) continue;
-    const diff = (s.scheduledAt || 0) - now;
-    if (diff > 0 && diff <= 3600_000) {
+    const diff = s.scheduledAt - now;
+    if (s.status !== 'scheduled' || !(diff > 0 && diff <= 3600_000)) continue;
+    const subscribers = new Map();
+    if (!s.notified1h) {
       s.notified1h = true;
       changed = true;
-      const subscribers = (s.interested || []).filter((p) => p.pushSubscription);
-      const payload = JSON.stringify({
-        title: `Kelas "${s.className}" dimulai 1 jam lagi!`,
-        body: `Pengajar: ${s.teacherName} • Kode: ${s.roomCode}`,
-        url: `/jadwal/${s.id}`,
-      });
-      await Promise.all(
-        subscribers.map((sub) =>
-          webpush.sendNotification(sub.pushSubscription, payload).catch(() => {})
-        )
-      );
+      for (const { pushSubscription: sub } of s.interested || []) {
+        if (validSubscription(sub)) subscribers.set(sub.endpoint, sub);
+      }
     }
+    for (const entry of db.reminders || []) {
+      if (entry.scheduleId !== s.id || entry.sentFor === s.scheduledAt) continue;
+      subscribers.set(entry.subscription.endpoint, entry.subscription);
+      entry.sentFor = s.scheduledAt;
+      changed = true;
+    }
+    const minutes = Math.ceil(diff / 60000);
+    const payload = JSON.stringify({
+      title: `Kelas "${s.className}" dimulai ${minutes === 60 ? '1 jam' : minutes + ' menit'} lagi!`,
+      body: `Pengajar: ${s.teacherName} • Kode: ${s.roomCode}`,
+      url: `/jadwal/${s.id}`,
+    });
+    for (const sub of subscribers.values()) deliveries.push({ sub, payload });
   }
 
-  if (changed) {
-    saveSchedules(db);
-  }
+  // Persist before waiting for network I/O so new comments are never overwritten.
+  if (changed) saveSchedules(db);
+  await Promise.allSettled(deliveries.map(async ({ sub, payload }) => webpush.sendNotification(sub, payload)));
 }

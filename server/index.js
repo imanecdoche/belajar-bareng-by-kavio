@@ -20,6 +20,7 @@ import {
   updateSchedule,
   deleteSchedule,
   addInterest,
+  registerScheduleReminder,
   addScheduleComment,
   deleteScheduleComment,
   dispatchDueScheduleNotifications,
@@ -576,6 +577,18 @@ const server = http.createServer(async (req, res) => {
       sendHttpJson(res, result.alreadyRegistered ? 200 : 201, result);
     } catch (err) {
       sendHttpJson(res, 400, { error: err?.message || 'Gagal mendaftarkan ketertarikan.' });
+    }
+    return;
+  }
+
+  const reminderMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)\/reminders$/);
+  if (reminderMatch && req.method === 'POST') {
+    try {
+      const { subscription } = await readRequestJson(req);
+      registerScheduleReminder(reminderMatch[1], subscription);
+      sendHttpJson(res, 200, { ok: true });
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err.message || 'Pengingat gagal diaktifkan.' });
     }
     return;
   }

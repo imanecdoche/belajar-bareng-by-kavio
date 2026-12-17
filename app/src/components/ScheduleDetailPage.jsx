@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import {
   CalendarIcon,
   ClockIcon,
@@ -20,9 +20,143 @@ import {
   postScheduleComment,
   deleteScheduleComment,
   subscribeToPushNotifications,
-  downloadScheduleIcs,
+  registerScheduleReminder,
   formatScheduleDateTime,
 } from '../lib/scheduleClient';
+
+function CommentForm({ scheduleId, parentId = null, name, setName, onPost }) {
+  const [cmtText, setCmtText] = useState('');
+  const [cmtSubmitting, setCmtSubmitting] = useState(false);
+  const [cmtError, setCmtError] = useState('');
+
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (parentId) {
+      formRef.current.querySelector('input[required]').focus({ preventScroll: true });
+      formRef.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [parentId]);
+
+  const handlePostComment = async (e) => {
+    e.preventDefault();
+    if (cmtSubmitting || !cmtText.trim()) return;
+    setCmtError('');
+    setCmtSubmitting(true);
+    try {
+      const comment = await postScheduleComment(scheduleId, {
+        parentId,
+        authorName: name.trim() || 'Anonim',
+        text: cmtText.trim(),
+      });
+      onPost(comment);
+      setCmtText('');
+    } catch (err) {
+      setCmtError(err?.message || 'Gagal mengirim komentar.');
+    } finally {
+      setCmtSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handlePostComment} className="space-y-2.5 scroll-mb-36" ref={formRef}>
+      <input
+        type="text"
+        maxLength={50}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Nama (opsional, default: Anonim)"
+        className="bb-input h-10 px-3.5 text-[13px] text-left"
+      />
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          required
+          maxLength={500}
+          value={cmtText}
+          onChange={(e) => setCmtText(e.target.value)}
+          placeholder={parentId ? "Tulis balasan..." : "Tulis pertanyaan atau komentar..."}
+          className="bb-input h-10 px-3.5 text-[13px] text-left flex-1 min-w-0"
+        />
+        <button
+          type="submit"
+          disabled={cmtSubmitting || !cmtText.trim()}
+          aria-label={parentId ? "Kirim balasan" : "Kirim komentar"}
+          className="w-10 h-10 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition disabled:opacity-40"
+        >
+          <SendIcon size={15} />
+        </button>
+      </div>
+      {cmtError && (
+        <p className="text-[12px] text-[#EF4444]">{cmtError}</p>
+      )}
+    </form>
+  );
+}
+
+const commentTime = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+function CommentThread({ scheduleId, comments, isOwner, disabled, onDelete, onPost, name, setName }) {
+  const [replyId, setReplyId] = useState(null);
+  const children = new Map();
+  const byId = new Map(comments.map(c => [c.id, c]));
+  for (const c of comments) {
+    const parent = byId.has(c.parentId) ? c.parentId : null;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(c);
+  }
+
+  function renderComment(c, depth = 0) {
+    const parent = byId.get(c.parentId);
+    const replies = children.get(c.id);
+    const replying = replyId === c.id;
+    return (
+      <li key={c.id} className="relative pt-2">
+        <div id={c.id} className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <strong className="text-xs text-[#121824]">{c.authorName || 'Anonim'}</strong>
+              <time className="text-[11px] text-[#64748B]" dateTime={new Date(c.createdAt).toISOString()}>
+                {commentTime.format(c.createdAt)}
+              </time>
+            </div>
+            {isOwner && (
+              <button type="button" onClick={() => onDelete(c.id)} aria-label="Hapus komentar"
+                className="shrink-0 p-1 -m-1 text-[#64748B] hover:text-[#EF4444] cursor-pointer">
+                <TrashIcon size={14} />
+              </button>
+            )}
+          </div>
+          {c.parentId && !parent && <p className="text-xs text-[#64748B]">Komentar asal tidak tersedia.</p>}
+          {depth > 3 && parent && (
+            <button type="button" className="text-xs text-[#526075] text-left cursor-pointer hover:underline"
+              onClick={() => document.getElementById(parent.id)?.scrollIntoView({ block: 'center' })}>
+              Membalas {parent.authorName} · {parent.text.slice(0, 36)}{parent.text.length > 36 ? '…' : ''}
+            </button>
+          )}
+          <p className="mt-1">{c.text}</p>
+          {!disabled && (
+            <button type="button" aria-expanded={replying} className="pt-1.5 text-xs font-bold text-[#0052FF] cursor-pointer"
+              onClick={() => setReplyId(replying ? null : c.id)}>
+              {replying ? 'Batal' : 'Balas'}
+            </button>
+          )}
+        </div>
+        {!disabled && replying && (
+          <CommentForm scheduleId={scheduleId} parentId={c.id} name={name} setName={setName}
+            onPost={comment => { onPost(comment); setReplyId(null); }} />
+        )}
+        {replies && (
+          <ol className={depth < 3 ? 'comment-replies' : ''}>
+            {replies.map(child => renderComment(child, depth + 1))}
+          </ol>
+        )}
+      </li>
+    );
+  }
+  return <ol>{(children.get(null) || []).map(c => renderComment(c))}</ol>;
+}
 
 function formatCountdownParts(targetMs, nowMs) {
   const diff = Math.max(0, targetMs - nowMs);
@@ -41,6 +175,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [copiedLink, setCopiedLink] = useState(false);
+  const [reminder, setReminder] = useState('');
+  const [reminderError, setReminderError] = useState('');
 
   // Interest modal state
   const [interestOpen, setInterestOpen] = useState(false);
@@ -65,10 +201,6 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
 
   // Public comment state
   const [cmtName, setCmtName] = useState('');
-  const [cmtText, setCmtText] = useState('');
-  const [cmtSubmitting, setCmtSubmitting] = useState(false);
-  const [cmtError, setCmtError] = useState('');
-
   // Owner edit modal state
   const [editOpen, setEditOpen] = useState(false);
   const [participantsOpen, setParticipantsOpen] = useState(false);
@@ -116,7 +248,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   }, []);
 
   useEffect(() => {
-    if (!scheduleId || schedule?.status === 'live') return;
+    if (!scheduleId) return;
     const poller = setInterval(() => {
       fetchScheduleDetail(scheduleId)
         .then((data) => {
@@ -125,7 +257,25 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         .catch(() => {});
     }, 12_000);
     return () => clearInterval(poller);
-  }, [scheduleId, schedule?.status]);
+  }, [scheduleId]);
+
+  const handleReminder = async () => {
+    setReminder('pending');
+    setReminderError('');
+    try {
+      const subscription = await subscribeToPushNotifications();
+      if (!subscription) {
+        throw new Error(window.Notification?.permission === 'denied'
+          ? 'Notifikasi diblokir. Izinkan notifikasi di pengaturan situs, lalu coba lagi.'
+          : 'Izin notifikasi belum diberikan atau browser ini belum mendukung notifikasi.');
+      }
+      await registerScheduleReminder(scheduleId, subscription);
+      setReminder('active');
+    } catch (err) {
+      setReminder('');
+      setReminderError(err.message || 'Pengingat gagal diaktifkan. Silakan coba lagi.');
+    }
+  };
 
   const handleCopyLink = async () => {
     try {
@@ -184,25 +334,11 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     }
   };
 
-  const handlePostComment = async (e) => {
-    e.preventDefault();
-    if (cmtSubmitting || !cmtText.trim()) return;
-    setCmtError('');
-    setCmtSubmitting(true);
-    try {
-      const comment = await postScheduleComment(scheduleId, {
-        authorName: cmtName.trim() || 'Anonim',
-        text: cmtText.trim(),
-      });
-      setSchedule((prev) =>
-        prev ? { ...prev, comments: [...(prev.comments || []), comment] } : prev
-      );
-      setCmtText('');
-    } catch (err) {
-      setCmtError(err?.message || 'Gagal mengirim komentar.');
-    } finally {
-      setCmtSubmitting(false);
-    }
+  const handleCommentPosted = (comment) => {
+    setSchedule(prev => {
+      if (!prev || prev.comments?.some(c => c.id === comment.id)) return prev;
+      return { ...prev, comments: [...(prev.comments || []), comment].slice(-200) };
+    });
   };
 
   const handleDeleteComment = async (commentId) => {
@@ -273,8 +409,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] px-5 py-5 sm:px-8 sm:py-7">
-      <header className="w-full max-w-[960px] mx-auto flex items-center justify-between gap-3 pb-6 sm:pb-8">
+    <div className="min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] pb-5 sm:pb-7">
+      <header className="schedule-band flex items-center justify-between gap-3 pt-5 pb-6 sm:pt-7 sm:pb-8">
         <button
           type="button"
           onClick={() => onNavigate?.('/')}
@@ -283,10 +419,11 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           <img
             src="/logomark.svg"
             alt="Belajar Bareng"
-            className="w-8 h-8 object-contain shrink-0 select-none"
+            className="size-11 sm:size-12 object-contain shrink-0 select-none"
           />
-          <span className="text-[14px] sm:text-[15px] font-extrabold tracking-[0.04em] text-[#121824] whitespace-nowrap">
-            BELAJAR BARENG
+          <span className="flex flex-col items-start gap-1 leading-tight text-[#121824]">
+            <span className="text-[16px] sm:text-[19px] font-extrabold tracking-[0.02em] whitespace-nowrap">BELAJAR BARENG</span>
+            <span className="text-xs sm:text-[13px] font-semibold text-[#526075]">by Kavio Academy</span>
           </span>
         </button>
 
@@ -295,13 +432,13 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           onClick={() => onNavigate?.('/kelas')}
           title="Portal Kelas"
           aria-label="Portal Kelas"
-          className="w-9 h-9 rounded-xl bg-white border border-[var(--bb-border)] text-[#121824] hover:bg-[#F1F5F9] inline-flex items-center justify-center cursor-pointer transition"
+          className="size-11 sm:size-12 shrink-0 rounded-xl bg-white border border-[var(--bb-border)] text-[#121824] hover:bg-[#F1F5F9] inline-flex items-center justify-center cursor-pointer transition"
         >
-          <HomeIcon size={16} />
+          <HomeIcon size={22} />
         </button>
       </header>
 
-      <main className="w-full max-w-[680px] mx-auto space-y-5 text-left schedule-detail">
+      <main className="w-full space-y-5 text-left schedule-detail">
         {loading ? (
           <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] text-[13px] text-[#64748B]">
             Memuat detail kelas...
@@ -321,8 +458,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           </div>
         ) : (
           <>
-            {/* Class Detail Card */}
-            <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[var(--bb-border)] space-y-4 text-left">
+            <section className="schedule-band pb-5 sm:pb-7 space-y-4 text-left [overflow-wrap:anywhere]">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <p className="text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#0052FF]">
@@ -332,9 +468,10 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                     {schedule.className}
                   </h1>
                 </div>
-                <span className="font-mono text-[14px] font-bold px-3 py-1.5 rounded-xl bg-[#F4F7FA] text-[#121824] shrink-0">
-                  {schedule.roomCode}
-                </span>
+                <div className="shrink-0 space-y-1">
+                  <p className="text-[11.5px] font-semibold text-[#526075]">Kode Kelas:</p>
+                  <p className="text-[21px] sm:text-[24px] font-extrabold tracking-wide text-[#121824]">{schedule.roomCode}</p>
+                </div>
               </div>
 
               <div className="space-y-2 text-[13.5px] text-[#334155] pt-1">
@@ -365,9 +502,6 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                         ? `${schedule.maxParticipants} Partisipan`
                         : 'Tidak terbatas'}
                     </strong>
-                    {schedule.maxParticipants > 0 && (
-                      <span className="text-[#64748B]"> (siapa cepat dia dapat)</span>
-                    )}
                   </span>
                 </div>
               </div>
@@ -421,11 +555,12 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
 
                 <button
                   type="button"
-                  onClick={() => downloadScheduleIcs(schedule)}
+                  onClick={handleReminder}
+                  disabled={!!reminder || schedule.status !== 'scheduled' || schedule.scheduledAt <= now}
                   className="min-h-10 px-1 justify-center rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                 >
-                  <CalendarIcon size={15} />
-                  <span>Kalender (.ics)</span>
+                  {reminder === 'active' ? <CheckIcon size={15} /> : <BellIcon size={15} />}
+                  <span>{reminder === 'active' ? 'Pengingat Aktif' : reminder === 'pending' ? 'Mengaktifkan…' : 'Ingatkan Saya'}</span>
                 </button>
 
                 <button
@@ -448,6 +583,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   </button>
                 )}
               </div>
+              {reminderError && <p role="alert" className="text-xs text-[#DC2626]">{reminderError}</p>}
             </section>
 
             {/* Primary Join CTA & Live Countdown */}
@@ -479,36 +615,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
               </div>
 
               {!schedule.commentsDisabled ? (
-                <form onSubmit={handlePostComment} className="space-y-2.5">
-                  <input
-                    type="text"
-                    value={cmtName}
-                    onChange={(e) => setCmtName(e.target.value)}
-                    placeholder="Nama (opsional, default: Anonim)"
-                    className="bb-input h-10 px-3.5 text-[13px] text-left"
-                  />
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      required
-                      value={cmtText}
-                      onChange={(e) => setCmtText(e.target.value)}
-                      placeholder="Tulis pertanyaan atau komentar..."
-                      className="bb-input h-10 px-3.5 text-[13px] text-left flex-1 min-w-0"
-                    />
-                    <button
-                      type="submit"
-                      disabled={cmtSubmitting || !cmtText.trim()}
-                      aria-label="Kirim komentar"
-                      className="w-10 h-10 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition disabled:opacity-40"
-                    >
-                      <SendIcon size={15} />
-                    </button>
-                  </div>
-                  {cmtError && (
-                    <p className="text-[12px] text-[#EF4444]">{cmtError}</p>
-                  )}
-                </form>
+                <CommentForm scheduleId={scheduleId} name={cmtName} setName={setCmtName} onPost={handleCommentPosted} />
               ) : (
                 <p className="text-[12.5px] text-[#64748B]">
                   Komentar dinonaktifkan oleh pengajar.
@@ -521,30 +628,9 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                     Belum ada komentar. Jadilah yang pertama bertanya!
                   </p>
                 ) : (
-                  (schedule.comments || []).map((c) => (
-                    <div
-                      key={c.id}
-                      className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 flex items-start justify-between gap-2"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-[12px] font-bold text-[#121824]">
-                          {c.authorName || 'Anonim'}
-                        </p>
-                        <p className="text-[13px] text-[#334155] break-words">{c.text}</p>
-                      </div>
-                      {schedule.isOwner && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteComment(c.id)}
-                          title="Hapus komentar"
-                          aria-label="Hapus komentar"
-                          className="w-7 h-7 rounded-lg text-[#64748B] hover:text-[#EF4444] inline-flex items-center justify-center shrink-0 cursor-pointer"
-                        >
-                          <TrashIcon size={13} />
-                        </button>
-                      )}
-                    </div>
-                  ))
+                  <CommentThread scheduleId={scheduleId} comments={schedule.comments} isOwner={schedule.isOwner}
+                    disabled={schedule.commentsDisabled} onDelete={handleDeleteComment}
+                    name={cmtName} setName={setCmtName} onPost={handleCommentPosted} />
                 )}
               </div>
             </section>

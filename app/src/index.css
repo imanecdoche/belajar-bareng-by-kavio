@@ -355,6 +355,40 @@
   z-index: 20;
 }
 
+.schedule-band {
+  background: white;
+  padding-inline: max(1.25rem, (100% - 960px) / 2);
+}
+
+.schedule-detail > :not(.schedule-band) {
+  max-width: min(680px, 100% - 2.5rem);
+  margin-inline: auto;
+}
+
+.comment-replies {
+  margin-left: clamp(16px, 4vw, 28px);
+}
+
+.comment-replies > li::before,
+.comment-replies > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 0;
+  border-left: 1.5px solid #bdcbe0;
+}
+
+.comment-replies > li::before {
+  width: 12px;
+  height: 26px;
+  border-bottom: 1.5px solid #bdcbe0;
+  border-bottom-left-radius: 10px;
+}
+
+.comment-replies > li:not(:last-child)::after {
+  bottom: 0;
+}
+
 @media (width < 768px), (pointer: coarse) and (height < 540px) and (orientation: landscape) {
   .schedule-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -364,8 +398,9 @@
     padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
   }
 
-  .schedule-join {
+  .schedule-detail > .schedule-join {
     position: fixed;
+    max-width: none;
     inset: auto 0 0;
     z-index: 20;
     margin: 0;

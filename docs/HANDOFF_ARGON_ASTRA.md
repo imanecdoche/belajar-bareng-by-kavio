@@ -136,10 +136,11 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 
 ### Kelas Terjadwal (baru)
 - Guru menjadwalkan kelas dari wizard (tanggal tidak boleh lampau, jam AM/PM). Halaman `/jadwal` berisi daftar, Mulai Sekarang, Copy Link, hapus.
-- Halaman publik `/jadwal/:id`: info kelas, kapasitas (siapa cepat dia dapat), satu tombol **MASUK KELAS** (di desktop setelah info kelas, di HP tetap di bawah layar bersama hitung mundur) (nonaktif sampai guru mulai, polling 12 detik), countdown `DD:HH:MM:SS` font sans-serif, tombol **Tertarik**, Simpan Link, kalender `.ics`, komentar publik anonim. Empat tombol aksi di kartu detail sama lebar, satu baris penuh di desktop dan dua kolom di HP.
+- Halaman publik `/jadwal/:id`: header dan detail menyatu dengan latar putih selebar layar, logo dan tombol Home diperbesar, teks by Kavio Academy, kode kelas tebal sans-serif tanpa kotak di bawah label kecil, kapasitas, satu tombol **MASUK KELAS** (di desktop setelah info kelas, di HP tetap di bawah layar bersama hitung mundur) (nonaktif sampai guru mulai, polling 12 detik), countdown `DD:HH:MM:SS` font sans-serif, tombol **Tertarik**, Simpan Link, **Ingatkan Saya**, komentar publik anonim. Empat tombol aksi di kartu detail sama lebar, satu baris penuh di desktop dan dua kolom di HP.
 - **Tertarik:** pilihan akun sementara (nama, no HP, PIN 4 digit, izin push) atau tanpa akun (nama, komentar). Field opsional "Dari mana kamu tahu soal kelas ini?". Cegah duplikat berdasarkan IP (`cf-connecting-ip`/`x-forwarded-for`) dan no HP. Setelah sukses muncul dialog "Yeay!! Sampai ketemu di kelas!" dengan tombol Selesai dan Cari Tau.
 - **Hak akses:** tombol Tertarik, Edit Jadwal, dan daftar detail partisipan hanya sesuai peran. Pemilik jadwal (atau admin) melihat nama, no HP, jenis akun, sumber tahu. Publik hanya melihat "Peserta #n". Pemilik bisa edit nama kelas, pengajar, materi, kapasitas, jadwal (riwayat perubahan tampil), **tidak bisa** ubah kode kelas. Komentar bisa dihapus pemilik.
-- Web Push pengingat 1 jam sebelum kelas (VAPID, `dispatchDueScheduleNotifications` tiap 30 detik).
+- **Balas** tersedia untuk semua selama komentar aktif. POST /api/schedules/:id/comments menerima parentId opsional yang harus ada pada jadwal yang sama. Komentar lama tetap tampil. Tanggal dan jam lokal dari createdAt. Garis penghubung sampai tiga tingkat, setelah itu ada kutipan yang menuju komentar asal. Balasan tetap terlihat bila induk dihapus atau keluar dari batas 200 komentar. Detail dimuat ulang tiap 12 detik termasuk saat live.
+- **Ingatkan Saya** menggantikan unduhan kalender. Tombol meminta izin Web Push bila belum diputuskan. POST /api/schedules/:id/reminders menyimpan langganan terpisah dari daftar Tertarik. VAPID, pemeriksaan tiap 30 detik, satu jam sebelum kelas atau pada pemeriksaan berikutnya jika mendaftar lebih dekat ke waktu mulai. Dedup berdasarkan endpoint per jadwal. Di localhost service worker memakai mode pushOnly tanpa cache. Pengiriman belum punya mekanisme coba ulang.
 
 ### Setelah kelas: `/endclassprom`
 - Alur 4 langkah: rating bintang dan umpan balik, ajakan mendukung (nada halus, bukan meminta-minta), opsi QRIS (dialog gambar + download) atau transfer bank (akordion: SeaBank, Bank Jago, Blu by BCA Digital; a.n. Fatih Farhat Asshidiq; tombol copy), lalu halaman Terima Kasih ke landing.
@@ -192,7 +193,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 - Field, input, dan label **rata kiri**. Aksi sekunder berupa **tombol ikon saja** bila diminta.
 - Floating bar **selalu di atas dan tidak pernah offset**, ukuran tidak ikut zoom papan.
 - Hindari layout shifting: pakai posisi/tinggi tetap pada wizard dan dialog.
-- Warna brand: Primary `#0052FF`, Navy `#121824`, Cyan `#00D2FF`, latar `#F4F7FA`. Font **Plus Jakarta Sans**. Mono (`JetBrains Mono`) hanya untuk kode kelas. **Countdown jangan monospace**.
+- Warna brand: Primary `#0052FF`, Navy `#121824`, Cyan `#00D2FF`, latar `#F4F7FA`. Font **Plus Jakarta Sans**. Mono (`JetBrains Mono`) hanya untuk kode kelas di luar detail jadwal. Di detail jadwal gunakan sans-serif. **Countdown jangan monospace**.
 - Semua popup, menu, panel kontekstual menutup saat klik di luar (click-on-blur).
 - Semua teks UI berbahasa Indonesia.
 - Seleksi teks bawaan browser dan shortcut browser dimatikan. Jangan mengaktifkannya kembali.
@@ -205,7 +206,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 2. `web-push` di ESM: pakai `import * as webpush from 'web-push'`, bukan default import.
 3. Cloudflare Quick Tunnel mengganti URL setiap restart dan kadang DNS-nya lambat dikenali (beberapa menit). Tunnel tidak punya jaminan uptime.
 4. Service Worker bisa menyajikan HTML lama. Naikkan `CACHE_NAME` di `sw.js` saat ada perubahan besar. Jangan men-cache `/api` dan `/ws`.
-5. Beberapa API browser berbeda di iOS Safari (Web Push hanya jalan bila PWA terpasang). Jadwal punya fallback `.ics`.
+5. Beberapa API browser berbeda di iOS Safari (Web Push hanya jalan bila PWA terpasang). Tombol kalender di detail sudah diganti pengingat Web Push.
 6. Ukuran file besar: `ServerWorkspace.jsx` (~2900 baris), `BoardStage.jsx`, `index.js` server (~1300 baris). Edit dengan hati-hati, pecah bila memungkinkan.
 
 ---
@@ -252,7 +253,8 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
-| 2026-12-17 | `fix(schedule): distribute action buttons evenly across the card` | Astra | Grid aksi detail jadwal empat kolom di desktop dan dua di HP (ScheduleDetailPage.jsx, index.css) | Build dan cap sync Android lolos. Chrome dengan data simulasi pemilik dan pengunjung pada lebar 320, 390, 844 (HP mendatar), 859 dan 1280 px menunjukkan lebar tombol sama tanpa luapan. Belum diuji di HP fisik. |
+| 2026-12-17 | `feat(schedule): add threaded replies and push reminders to full-width details` | Astra | Header dan info kelas putih penuh, balasan dan waktu, Ingatkan Saya. ScheduleDetailPage.jsx, index.css, scheduleClient.js, sw.js, index.js, scheduleStore.js | Build, cap sync, node --check, restart 4080, health dan GET detail lolos. Chrome + server uji terpisah pada 320/390/844/859 px, balas 5 tingkat, muat ulang, komentar ditutup, induk tidak valid dan penghapusan induk. Izin dan pengiriman push disimulasikan termasuk deduplikasi. Belum uji perangkat fisik atau pengiriman nyata. |
+| 2026-12-17 | `ef0205c` | Astra | Grid aksi detail jadwal empat kolom di desktop dan dua di HP (ScheduleDetailPage.jsx, index.css) | Build dan cap sync Android lolos. Chrome dengan data simulasi pemilik dan pengunjung pada lebar 320, 390, 844 (HP mendatar), 859 dan 1280 px menunjukkan lebar tombol sama tanpa luapan. Belum diuji di HP fisik. |
 | 2026-12-17 | `f1fb522` | Astra | Hapus duplikat di bawah komentar dan tetapkan posisi tombol beserta hitung mundur di HP. File ScheduleDetailPage.jsx dan index.css | Build dan cap sync Android lolos. Chrome dengan data simulasi 390×844, 844×390, 1024×728 menunjukkan satu tombol, posisi tetap di HP saat digulir dan komentar terakhir terlihat. Belum diuji di HP fisik atau masuk kelas nyata. |
 | 2026-12-17 | `d781f4b` | Argon | Tombol besar MASUK KELAS (disabled sebelum live) dan countdown DD:HH:MM:SS sans-serif di `/jadwal/:id`, polling status 12 detik | Belum diuji saat guru menekan Mulai Sekarang |
 | 2026-12-17 | `6a913c8` | Argon | Ikon resmi SeaBank dan Blu, nama pemilik rekening di akordion transfer | |
