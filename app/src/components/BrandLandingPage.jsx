@@ -3,6 +3,7 @@ import {
   MonitorIcon,
   SmartphoneIcon,
   ArrowRightIcon,
+  ChevronRightIcon,
   MicIcon,
   TypeIcon,
   BlocksIcon,
@@ -243,17 +244,18 @@ export default function BrandLandingPage({ onNavigate }) {
                 <button
                   type="button"
                   onClick={() => onNavigate?.('/kelas/server')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[13px] sm:text-[14.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[13px] sm:text-[14.5px] font-bold tracking-[0.02em] transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <span>Buka Kelas (Guru)</span>
-                  <ArrowRightIcon size={15} className="shrink-0" />
+                  <span>BUKA KELAS</span>
+                  <ChevronRightIcon size={16} className="shrink-0" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate?.('/kelas/client')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-white hover:bg-[#E2E8F0] text-[#121824] text-[13px] sm:text-[14.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-white hover:bg-[#E2E8F0] text-[#121824] text-[13px] sm:text-[14.5px] font-bold tracking-[0.02em] transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <span>Masuk Kelas (Siswa)</span>
+                  <span>MASUK KELAS</span>
+                  <ChevronRightIcon size={16} className="shrink-0" />
                 </button>
               </div>
 
