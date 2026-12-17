@@ -427,25 +427,24 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   <span>Kalender (.ics)</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setParticipantsOpen(true)}
+                  className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <UsersIcon size={15} />
+                  <span>Lihat Partisipan</span>
+                </button>
+
                 {schedule.isOwner && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setParticipantsOpen(true)}
-                      className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
-                    >
-                      <UsersIcon size={15} />
-                      <span>Lihat Partisipan</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openEditModal}
-                      className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
-                    >
-                      <PencilIcon size={14} />
-                      <span>Edit Jadwal</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={openEditModal}
+                    className="h-10 px-3.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <PencilIcon size={14} />
+                    <span>Edit Jadwal</span>
+                  </button>
                 )}
               </div>
             </section>
@@ -533,7 +532,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       </main>
 
       {/* Lihat Partisipan Large Dialog */}
-      {participantsOpen && schedule?.isOwner && (
+      {participantsOpen && schedule && (
         <div
           onClick={() => setParticipantsOpen(false)}
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -574,12 +573,16 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-[#121824]">
-                        {idx + 1}. {p.name}
+                        {schedule.isOwner
+                          ? `${idx + 1}. ${p.name}`
+                          : `Peserta #${idx + 1}`}
                       </span>
-                      <span className="text-[11.5px] font-semibold text-[#526075]">
-                        {p.hasAccount ? 'Akun Sementara' : 'Tanpa Akun'}
-                        {p.phone ? ` • ${p.phone}` : ''}
-                      </span>
+                      {schedule.isOwner && (
+                        <span className="text-[11.5px] font-semibold text-[#526075]">
+                          {p.hasAccount ? 'Akun Sementara' : 'Tanpa Akun'}
+                          {p.phone ? ` • ${p.phone}` : ''}
+                        </span>
+                      )}
                     </div>
                     {p.comment && (
                       <p className="text-[12.5px] text-[#475569]">{p.comment}</p>

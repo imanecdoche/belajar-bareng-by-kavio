@@ -151,6 +151,12 @@ export function getPublicScheduleById(id, viewerUser = null, viewerIp = '') {
       hasPush: Boolean(p.pushSubscription),
       createdAt: p.createdAt,
     }));
+  } else {
+    base.interested = (found.interested || []).map((p) => ({
+      id: p.id,
+      comment: p.comment || '',
+      createdAt: p.createdAt,
+    }));
   }
 
   return base;
