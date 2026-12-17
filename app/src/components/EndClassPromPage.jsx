@@ -253,7 +253,10 @@ export default function EndClassPromPage({ onNavigate }) {
                 </button>
 
                 {bankOpen && (
-                  <div className="px-4 pb-4 pt-1 space-y-2.5 border-t border-[var(--bb-border)]">
+                  <div className="px-4 pb-4 pt-2.5 space-y-2.5 border-t border-[var(--bb-border)]">
+                    <p className="text-[12px] text-[#526075]">
+                      Rekening a.n. <strong className="text-[#121824]">Fatih Farhat Asshidiq</strong>
+                    </p>
                     {BANK_ACCOUNTS.map((bank) => (
                       <div
                         key={bank.id}
