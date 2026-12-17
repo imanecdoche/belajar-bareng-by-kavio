@@ -106,7 +106,7 @@ export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
     }));
 }
 
-export function getPublicScheduleById(id, viewerUser = null) {
+export function getPublicScheduleById(id, viewerUser = null, viewerIp = '') {
   const db = loadSchedules();
   const found = db.schedules.find((s) => s.id === id);
   if (!found) return null;
@@ -116,6 +116,12 @@ export function getPublicScheduleById(id, viewerUser = null) {
     (viewerUser.role === 'admin' ||
       String(viewerUser.email || '').toLowerCase() ===
         String(found.teacherEmail || '').toLowerCase());
+
+  const cleanIp = String(viewerIp || '').trim();
+  const matchedInterest =
+    cleanIp && Array.isArray(found.interested)
+      ? found.interested.find((p) => p.ip && p.ip === cleanIp)
+      : null;
 
   const base = {
     id: found.id,
@@ -129,6 +135,7 @@ export function getPublicScheduleById(id, viewerUser = null) {
     maxParticipants: Number(found.settings?.maxParticipants || 0),
     scheduleHistory: Array.isArray(found.scheduleHistory) ? found.scheduleHistory : [],
     interestedCount: Array.isArray(found.interested) ? found.interested.length : 0,
+    myInterestName: matchedInterest ? matchedInterest.name : '',
     comments: Array.isArray(found.comments) ? found.comments : [],
     createdAt: found.createdAt,
     isOwner: Boolean(isOwner),
@@ -262,7 +269,7 @@ export function deleteSchedule(id, teacherUser) {
 
 export function addInterest(
   id,
-  { name, phone = '', pin = '', comment = '', hasAccount = false, pushSubscription = null }
+  { name, phone = '', pin = '', comment = '', hasAccount = false, pushSubscription = null, ip = '' }
 ) {
   const cleanName = String(name || '').trim().slice(0, 60);
   if (!cleanName) throw new Error('Nama wajib diisi.');
@@ -271,8 +278,24 @@ export function addInterest(
   const target = db.schedules.find((s) => s.id === id);
   if (!target) throw new Error('Jadwal tidak ditemukan.');
 
+  const cleanIp = String(ip || '').trim();
+  const cleanPhone = hasAccount ? String(phone || '').trim().slice(0, 24) : '';
+  target.interested = target.interested || [];
+
+  const existing = target.interested.find(
+    (p) =>
+      (cleanIp && p.ip && p.ip === cleanIp) ||
+      (cleanPhone && p.phone && p.phone === cleanPhone)
+  );
+  if (existing) {
+    return {
+      alreadyRegistered: true,
+      existingName: existing.name,
+      interestedCount: target.interested.length,
+    };
+  }
+
   if (hasAccount) {
-    const cleanPhone = String(phone || '').trim().slice(0, 24);
     const cleanPin = String(pin || '').trim();
     if (!cleanPhone) throw new Error('Nomor HP wajib diisi untuk akun sementara.');
     if (!/^\d{4}$/.test(cleanPin)) throw new Error('PIN harus 4 digit angka.');
@@ -281,19 +304,21 @@ export function addInterest(
   const entry = {
     id: `int-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     name: cleanName,
-    phone: hasAccount ? String(phone || '').trim().slice(0, 24) : '',
+    phone: cleanPhone,
     hasAccount: Boolean(hasAccount),
     pinHash: hasAccount ? hashPassword(String(pin).trim()) : '',
     comment: String(comment || '').trim().slice(0, 240),
+    ip: cleanIp,
     pushSubscription: pushSubscription || null,
     createdAt: Date.now(),
   };
 
-  target.interested = target.interested || [];
   target.interested.push(entry);
   saveSchedules(db);
 
   return {
+    alreadyRegistered: false,
+    existingName: entry.name,
     interestedCount: target.interested.length,
     entryId: entry.id,
   };

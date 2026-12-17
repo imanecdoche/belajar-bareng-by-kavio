@@ -53,6 +53,14 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [intSubmitting, setIntSubmitting] = useState(false);
   const [intError, setIntError] = useState('');
   const [intDone, setIntDone] = useState(false);
+  const [alreadyJoinedName, setAlreadyJoinedName] = useState(() => {
+    try {
+      return localStorage.getItem(`bb_interest_${scheduleId}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [alreadyJoinedModalOpen, setAlreadyJoinedModalOpen] = useState(false);
 
   // Public comment state
   const [cmtName, setCmtName] = useState('');
@@ -81,6 +89,15 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     try {
       const data = await fetchScheduleDetail(scheduleId);
       setSchedule(data);
+      if (data?.myInterestName) {
+        setAlreadyJoinedName(data.myInterestName);
+        setIntDone(true);
+        try {
+          localStorage.setItem(`bb_interest_${scheduleId}`, data.myInterestName);
+        } catch {
+          // ignore
+        }
+      }
     } catch (err) {
       setError(err?.message || 'Jadwal kelas tidak ditemukan.');
     } finally {
@@ -132,8 +149,18 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       setSchedule((prev) =>
         prev ? { ...prev, interestedCount: res.interestedCount } : prev
       );
+      const registeredName = res.existingName || intName.trim();
+      setAlreadyJoinedName(registeredName);
+      try {
+        localStorage.setItem(`bb_interest_${scheduleId}`, registeredName);
+      } catch {
+        // ignore
+      }
       setIntDone(true);
       setInterestOpen(false);
+      if (res.alreadyRegistered) {
+        setAlreadyJoinedModalOpen(true);
+      }
     } catch (err) {
       setIntError(err?.message || 'Gagal mengirim.');
     } finally {
@@ -356,25 +383,27 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIntError('');
-                    setInterestOpen(true);
-                  }}
-                  className={`h-10 px-4 rounded-xl text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer transition ${
-                    intDone
-                      ? 'bg-[#ECFDF5] text-[#059669]'
-                      : 'bg-[#0052FF] hover:bg-[#0043D1] text-white'
-                  }`}
-                >
-                  <BellIcon size={15} />
-                  <span>
-                    {intDone
-                      ? `Tertarik (${schedule.interestedCount || 0})`
-                      : `Tertarik (${schedule.interestedCount || 0})`}
-                  </span>
-                </button>
+                {!schedule.isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (alreadyJoinedName) {
+                        setAlreadyJoinedModalOpen(true);
+                        return;
+                      }
+                      setIntError('');
+                      setInterestOpen(true);
+                    }}
+                    className={`h-10 px-4 rounded-xl text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer transition ${
+                      intDone || alreadyJoinedName
+                        ? 'bg-[#ECFDF5] text-[#059669]'
+                        : 'bg-[#0052FF] hover:bg-[#0043D1] text-white'
+                    }`}
+                  >
+                    <BellIcon size={15} />
+                    <span>Tertarik ({schedule.interestedCount || 0})</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -705,6 +734,35 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 {editSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Already Joined Dialog */}
+      {alreadyJoinedModalOpen && (
+        <div
+          onClick={() => setAlreadyJoinedModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-[360px] p-5 space-y-4 shadow-[0_20px_60px_rgba(18,24,36,0.22)] text-left"
+          >
+            <div className="space-y-1.5">
+              <h2 className="text-[16px] font-bold text-[#121824]">Sudah Terdaftar</h2>
+              <p className="text-[13.5px] text-[#334155]">
+                Kamu sudah bergabung sebagai <strong className="text-[#121824]">{alreadyJoinedName}</strong>.
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setAlreadyJoinedModalOpen(false)}
+                className="bb-btn-primary h-9 px-4 text-[13px] font-bold"
+              >
+                Mengerti
+              </button>
+            </div>
           </div>
         </div>
       )}

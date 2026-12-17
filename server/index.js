@@ -512,7 +512,13 @@ const server = http.createServer(async (req, res) => {
   const scheduleMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)$/);
   if (scheduleMatch && req.method === 'GET') {
     const viewer = getBearerUser(req);
-    const schedule = getPublicScheduleById(scheduleMatch[1], viewer);
+    const viewerIp = String(
+      req.headers['cf-connecting-ip'] ||
+        String(req.headers['x-forwarded-for'] || '').split(',')[0] ||
+        req.socket?.remoteAddress ||
+        ''
+    ).trim();
+    const schedule = getPublicScheduleById(scheduleMatch[1], viewer, viewerIp);
     if (!schedule) {
       sendHttpJson(res, 404, { error: 'Jadwal kelas tidak ditemukan.' });
       return;
@@ -560,8 +566,14 @@ const server = http.createServer(async (req, res) => {
   if (interestMatch && req.method === 'POST') {
     try {
       const body = await readRequestJson(req);
-      const result = addInterest(interestMatch[1], body);
-      sendHttpJson(res, 201, result);
+      const clientIp = String(
+        req.headers['cf-connecting-ip'] ||
+          String(req.headers['x-forwarded-for'] || '').split(',')[0] ||
+          req.socket?.remoteAddress ||
+          ''
+      ).trim();
+      const result = addInterest(interestMatch[1], { ...body, ip: clientIp });
+      sendHttpJson(res, result.alreadyRegistered ? 200 : 201, result);
     } catch (err) {
       sendHttpJson(res, 400, { error: err?.message || 'Gagal mendaftarkan ketertarikan.' });
     }
