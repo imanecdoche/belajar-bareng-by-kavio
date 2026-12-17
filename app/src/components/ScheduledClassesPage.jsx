@@ -14,6 +14,7 @@ import {
 } from './icons';
 import {
   fetchTeacherSchedules,
+  enableScheduleAlerts,
   updateScheduledClass,
   deleteScheduledClass,
   formatScheduleDateTime,
@@ -82,6 +83,81 @@ function selectSchedules(items, search, period, order, now) {
     if (pastA !== pastB) return pastA ? 1 : -1;
     return pastA ? b.scheduledAt - a.scheduledAt : a.scheduledAt - b.scheduledAt;
   });
+}
+
+const alertKey = 'bb_new_schedule_alerts';
+
+function ScheduleAlertOffer() {
+  const [open, setOpen] = useState(() => {
+    if (!window.Notification || !navigator.serviceWorker || !window.PushManager ||
+        Notification.permission === 'denied') return false;
+    try {
+      return !sessionStorage.getItem(alertKey) &&
+        !(Notification.permission === 'granted' && localStorage.getItem(alertKey));
+    } catch { return true; }
+  });
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const dialog = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = dialog.current;
+    // The navigation overlay makes the page inert until the initial load completes.
+    const show = () => {
+      if (!el.closest('[inert]')) el.showModal();
+    };
+    const observer = new MutationObserver(show);
+    const parent = el.closest('[inert]');
+    if (parent) observer.observe(parent, { attributes: true, attributeFilter: ['inert'] });
+    else show();
+    return () => { observer.disconnect(); el.close(); };
+  }, [open]);
+
+  function dismiss() {
+    try { sessionStorage.setItem(alertKey, 'later'); } catch {}
+    setOpen(false);
+  }
+
+  async function enable() {
+    setPending(true);
+    try {
+      if (await enableScheduleAlerts()) {
+        try { localStorage.setItem(alertKey, 'active'); } catch {}
+        setOpen(false);
+      } else {
+        setMessage(Notification.permission === 'denied'
+          ? 'Notifikasi diblokir. Izinkan notifikasi di pengaturan situs untuk mengaktifkannya.'
+          : 'Izin belum diberikan. Kamu bisa mencoba lagi nanti.');
+      }
+    } catch {
+      setMessage('Notifikasi belum aktif. Periksa koneksi dan coba lagi.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!open) return null;
+  return (
+    <dialog ref={dialog} aria-labelledby="schedule-offer-title"
+      className="m-auto w-[min(380px,calc(100%-32px))] rounded-3xl bg-white text-left backdrop:bg-black/35 backdrop:backdrop-blur-[2px]"
+      onCancel={dismiss} onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>
+      <div className="p-6">
+        <h2 id="schedule-offer-title" className="text-lg font-extrabold text-[#121824]">Mau dikabari saat ada kelas baru?</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#526075]">
+          Kami akan mengirim notifikasi ke browser ini setiap kali ada jadwal baru. Ketuk notifikasinya untuk melihat detail kelas.
+        </p>
+        {message && <p role="alert" className="mt-3 text-sm text-[#B42318]">{message}</p>}
+        <button type="button" disabled={pending || Notification.permission === 'denied'}
+          onClick={enable} className="bb-btn-primary mt-5 w-full h-11 text-sm font-bold">
+          {pending ? 'Mengaktifkan…' : 'Ya, ingatkan saya'}
+        </button>
+        <button type="button" onClick={dismiss} className="w-full mt-2 h-10 text-sm font-semibold text-[#526075] cursor-pointer">
+          Nanti saja
+        </button>
+      </div>
+    </dialog>
+  );
 }
 
 export default function ScheduledClassesPage({
@@ -391,6 +467,7 @@ export default function ScheduledClassesPage({
           </div>
         )}
       </main>
+      <ScheduleAlertOffer />
     </div>
   );
 }

@@ -132,6 +132,15 @@ export async function subscribeToPushNotifications() {
   return sub.toJSON();
 }
 
+export async function enableScheduleAlerts() {
+  const subscription = await subscribeToPushNotifications();
+  if (!subscription) return false;
+  const data = await apiFetch('/api/push/new-schedules', {
+    method: 'POST', body: JSON.stringify({ subscription }),
+  });
+  return data.ok === true;
+}
+
 export function registerScheduleReminder(id, subscription) {
   return apiFetch(`/api/schedules/${encodeURIComponent(id)}/reminders`, {
     method: 'POST',

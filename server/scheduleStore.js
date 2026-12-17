@@ -215,6 +215,9 @@ export function createSchedule({
 
   db.schedules.push(record);
   saveSchedules(db);
+  if (db.scheduleAlerts?.length) {
+    notifyNewSchedule(record, db.scheduleAlerts).catch(() => console.warn('New schedule notification failed'));
+  }
   return record;
 }
 
@@ -436,6 +439,37 @@ function validSubscription(sub) {
     return true;
   } catch {
     return false;
+  }
+}
+
+export function registerScheduleAlerts(subscription) {
+  if (!validSubscription(subscription)) throw new Error('Langganan tidak valid.');
+  const db = loadSchedules();
+  const { endpoint, keys: { auth, p256dh } } = subscription;
+  db.scheduleAlerts = (db.scheduleAlerts || []).filter(sub => sub.endpoint !== endpoint);
+  db.scheduleAlerts.push({ endpoint, keys: { auth, p256dh } });
+  saveSchedules(db);
+}
+
+async function notifyNewSchedule(schedule, subscribers) {
+  getVapidKeys();
+  const payload = JSON.stringify({
+    title: 'Jadwal kelas baru di Belajar Bareng',
+    body: schedule.className,
+    url: `/jadwal/${schedule.id}`,
+  });
+  const expired = new Set();
+  await Promise.allSettled(subscribers.map(async sub => {
+    try {
+      await webpush.sendNotification(sub, payload);
+    } catch (err) {
+      if ([404, 410].includes(err.statusCode)) expired.add(sub.endpoint);
+    }
+  }));
+  if (expired.size) {
+    const current = loadSchedules();
+    current.scheduleAlerts = (current.scheduleAlerts || []).filter(sub => !expired.has(sub.endpoint));
+    saveSchedules(current);
   }
 }
 

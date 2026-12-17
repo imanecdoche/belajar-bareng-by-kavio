@@ -21,6 +21,7 @@ import {
   deleteSchedule,
   addInterest,
   registerScheduleReminder,
+  registerScheduleAlerts,
   addScheduleComment,
   setScheduleCommentLike,
   deleteScheduleComment,
@@ -471,6 +472,17 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/push/vapid-public-key' && req.method === 'GET') {
     const { publicKey } = getVapidKeys();
     sendHttpJson(res, 200, { publicKey });
+    return;
+  }
+
+  if (urlPath === '/api/push/new-schedules' && req.method === 'POST') {
+    try {
+      const { subscription } = await readRequestJson(req);
+      registerScheduleAlerts(subscription);
+      sendHttpJson(res, 200, { ok: true });
+    } catch {
+      sendHttpJson(res, 400, { error: 'Notifikasi jadwal baru belum bisa diaktifkan.' });
+    }
     return;
   }
 
