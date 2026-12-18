@@ -291,13 +291,23 @@ function scheduleNoHostClose(room) {
   }, NO_HOST_TIMEOUT_MS);
 }
 
-function broadcastRoster(room) {
+function sendRosterNow(room) {
   broadcastRoom(room, {
     type: 'room:roster',
     peers: getRoomRoster(room),
     hostConnected: Boolean(room.hostPeerId && room.peers.has(room.hostPeerId)),
     allStudentsMuted: Boolean(room.allStudentsMuted),
   });
+}
+
+// Joining many students at once should produce one fresh roster frame, not a
+// queue of nearly identical rosters for every intermediate join.
+function broadcastRoster(room) {
+  if (!room || room.rosterTimer) return;
+  room.rosterTimer = setTimeout(() => {
+    room.rosterTimer = null;
+    if (rooms.get(room.code) === room) sendRosterNow(room);
+  }, 75);
 }
 
 function leaveCurrentRoom(peer) {
