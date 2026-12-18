@@ -295,6 +295,7 @@ export default function App() {
           setTeacherSpeakingLevel(lvl);
         }
       },
+      shouldTrackRemoteAudioLevel: () => sessionRef.current?.role === 'client',
     });
 
     realtimeRef.current = rt;

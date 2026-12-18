@@ -32,11 +32,15 @@ function tuneAudioSender(sender) {
  * Audio-Only WebRTC P2P manager. Strictly never requests camera/video.
  */
 export class VoiceAudioManager {
-  constructor(realtimeClient, { onStatus, onRemoteAudioLevel, onLocalAudioLevel } = {}) {
+  constructor(
+    realtimeClient,
+    { onStatus, onRemoteAudioLevel, onLocalAudioLevel, shouldTrackRemoteAudioLevel } = {}
+  ) {
     this.rt = realtimeClient;
     this.onStatus = onStatus || (() => {});
     this.onRemoteAudioLevel = onRemoteAudioLevel || (() => {});
     this.onLocalAudioLevel = onLocalAudioLevel || (() => {});
+    this.shouldTrackRemoteAudioLevel = shouldTrackRemoteAudioLevel || (() => true);
     this.localStream = null;
     this.peers = new Map(); // remotePeerId -> RTCPeerConnection
     this.initiatedPeers = new Set();
@@ -267,6 +271,7 @@ export class VoiceAudioManager {
       audioEl.play().catch(() => {});
 
       try {
+        if (!this.shouldTrackRemoteAudioLevel()) return;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
           this.audioCtx = this.audioCtx || new AudioCtx();
