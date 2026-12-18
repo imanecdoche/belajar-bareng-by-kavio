@@ -83,6 +83,7 @@ export default function ClientWorkspace({
   const [lockedToast, setLockedToast] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState(null);
   const [chatToast, setChatToast] = useState(null);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
 
   const userExitedFullscreenRef = useRef(false);
   const lastPointSentRef = useRef(0);
@@ -346,11 +347,13 @@ export default function ClientWorkspace({
         if (panelOpen) setPanelOpen(false);
         if (chatOpen) setChatOpen(false);
         if (downloadMenuOpen) setDownloadMenuOpen(false);
+        if (participantsOpen) setParticipantsOpen(false);
       }}
       onPointerDown={() => {
         if (panelOpen) setPanelOpen(false);
         if (chatOpen) setChatOpen(false);
         if (downloadMenuOpen) setDownloadMenuOpen(false);
+        if (participantsOpen) setParticipantsOpen(false);
       }}
       style={{ backgroundColor: boardTheme === 'dark' ? '#0c1018' : 'var(--bb-bg-app)' }}
       className={
@@ -361,10 +364,50 @@ export default function ClientWorkspace({
     >
       {/* Full-Bleed 16:9 Mirroring Board */}
       <main className="w-full h-full relative">
-        <div className="pointer-events-none absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            setParticipantsOpen((open) => !open);
+            setPanelOpen(false);
+            setChatOpen(false);
+          }}
+          aria-expanded={participantsOpen}
+          aria-label="Lihat daftar peserta"
+          className="absolute top-3 left-3 z-40 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)] cursor-pointer hover:bg-white transition"
+        >
           <UsersIcon size={13} />
           <span>{participantCount} peserta</span>
-        </div>
+        </button>
+        {participantsOpen && (
+          <div
+            onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            className="absolute top-12 left-3 z-50 w-[min(290px,calc(100vw-24px))] max-h-[min(60vh,360px)] overflow-y-auto rounded-2xl bg-white p-3 shadow-[0_14px_40px_rgba(18,24,36,0.20)]"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--bb-border)]">
+              <strong className="text-[13px] text-[#121824]">Peserta ({participantCount})</strong>
+              <span className="text-[11px] text-[#64748B]">Status mic</span>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {peers.map((peer) => {
+                const teacher = peer.role === 'server';
+                return (
+                  <div key={peer.peerId} className="flex items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-2.5 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[12.5px] font-semibold text-[#121824]">{peer.name || (teacher ? 'Guru' : 'Peserta')}</p>
+                      <p className="text-[10.5px] text-[#64748B]">{teacher ? 'Pengajar' : 'Peserta'}</p>
+                    </div>
+                    <span className={`inline-flex shrink-0 items-center gap-1 text-[10.5px] font-semibold ${peer.micMuted ? 'text-[#64748B]' : 'text-[#059669]'}`}>
+                      {peer.micMuted ? <MicOffIcon size={13} /> : <MicIcon size={13} />}
+                      {peer.micMuted ? 'Mati' : 'Aktif'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <BoardStage
           slide={currentSlide}
           boardTheme={boardTheme}
