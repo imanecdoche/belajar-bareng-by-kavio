@@ -299,6 +299,8 @@ export default function App() {
         }
       },
       shouldTrackRemoteAudioLevel: () => sessionRef.current?.role === 'client',
+      // The teacher relays each student's incoming audio to every other
+      // participant over the already-established teacher links.
       shouldForwardRemoteAudio: () => sessionRef.current?.role === 'server',
     });
 
@@ -458,8 +460,8 @@ export default function App() {
           name: sessionRef.current?.pendingName || (msg.role === 'server' ? 'Kak Fatih' : 'Siswa'),
         });
 
-        // Keep audio star-shaped: each student connects only to the teacher.
-        // Full-mesh audio grows quadratically and becomes unstable above a small class.
+        // Keep the teacher link for speaking indicators, then add deterministic
+        // student-to-student links so every participant can hear one another.
         if (msg.role === 'client') {
           requestMobileLandscape();
           hostPeerIdRef.current = msg.hostPeerId || null;
@@ -490,9 +492,8 @@ export default function App() {
         if (typeof msg.allStudentsMuted === 'boolean') {
           setAllStudentsMuted(msg.allStudentsMuted);
         }
-        // Students keep one audio connection to the teacher. The teacher
-        // relays student tracks back to the other participants, avoiding a
-        // full student-to-student mesh while still enabling group audio.
+        // Keep one audio connection per student to the teacher. The teacher
+        // relays incoming student tracks to the other student connections.
         if (sessionRef.current?.role === 'client') {
           const host = roster.find((p) => p?.role === 'server');
           if (host?.peerId) {
