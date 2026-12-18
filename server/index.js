@@ -22,6 +22,7 @@ import {
   createSchedule,
   updateSchedule,
   markScheduleLiveByRoomCode,
+  markScheduleEndedByRoomCode,
   deleteSchedule,
   addInterest,
   registerScheduleReminder,
@@ -274,6 +275,7 @@ function scheduleNoHostClose(room) {
       current.noHostTimer = null;
       return;
     }
+    markScheduleEndedByRoomCode(current.code, current.hostEmail);
     broadcastRoom(current, {
       type: 'room:ended',
       message: 'Kelas berakhir otomatis karena tidak ada pengajar selama 5 menit.',
@@ -1013,6 +1015,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'room:end') {
       if (peer.role !== 'server') return;
+      markScheduleEndedByRoomCode(room.code, room.hostEmail);
       if (room.emptyTimer) {
         clearTimeout(room.emptyTimer);
         room.emptyTimer = null;

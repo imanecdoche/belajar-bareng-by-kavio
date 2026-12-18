@@ -310,6 +310,28 @@ export function markScheduleLiveByRoomCode(roomCode, teacherUser = null) {
   return target;
 }
 
+export function markScheduleEndedByRoomCode(roomCode, teacherEmail = '') {
+  const normalizedCode = String(roomCode || '').trim().toUpperCase();
+  if (!normalizedCode) return null;
+  const db = loadSchedules();
+  const target = db.schedules.find((schedule) =>
+    String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  );
+  if (!target) return null;
+
+  const normalizedEmail = String(teacherEmail || '').trim().toLowerCase();
+  if (normalizedEmail && normalizedEmail !== String(target.teacherEmail || '').toLowerCase()) {
+    return null;
+  }
+
+  if (target.status !== 'ended') {
+    target.status = 'ended';
+    target.endedAt = Date.now();
+    saveSchedules(db);
+  }
+  return target;
+}
+
 export function deleteSchedule(id, teacherUser) {
   const db = loadSchedules();
   const idx = db.schedules.findIndex((s) => s.id === id);

@@ -688,14 +688,20 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 disabled={schedule.status !== 'live'}
                 aria-busy={joining}
                 onClick={() => setJoining(true)}
-                className="w-full h-12 rounded-2xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)]"
+                className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)] ${
+                  schedule.status === 'ended'
+                    ? 'bg-[#94A3B8] disabled:opacity-100 shadow-none'
+                    : 'bg-[#0052FF] hover:bg-[#0043D1] disabled:opacity-45'
+                }`}
               >
-                <span>{joining ? 'MEMBUKA KELAS…' : 'MASUK KELAS'}</span>
-                <ArrowRightIcon size={17} />
+                <span>{joining ? 'MEMBUKA KELAS…' : schedule.status === 'ended' ? 'KELAS BERAKHIR' : 'MASUK KELAS'}</span>
+                {schedule.status !== 'ended' && <ArrowRightIcon size={17} />}
               </button>
               <p className="text-[13px] font-semibold text-[#475569] font-sans">
                 {schedule.status === 'live'
                   ? 'Kelas sudah dimulai! Klik tombol di atas untuk langsung masuk.'
+                  : schedule.status === 'ended'
+                    ? 'Kelas ini sudah berakhir.'
                   : `Kelas dimulai dalam: ${formatCountdownParts(schedule.scheduledAt, now)}`}
               </p>
             </div>
