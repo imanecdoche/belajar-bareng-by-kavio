@@ -25,6 +25,7 @@ import {
   deleteScheduleComment,
   subscribeToPushNotifications,
   registerScheduleReminder,
+  sendScheduleDiscordAnnouncement,
   formatScheduleDateTime,
 } from '../lib/scheduleClient';
 
@@ -262,6 +263,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [editAmPm, setEditAmPm] = useState('PM');
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState('');
+  const [discordSending, setDiscordSending] = useState(false);
+  const [discordStatus, setDiscordStatus] = useState('');
 
   const loadDetail = useCallback(async () => {
     if (!scheduleId) return;
@@ -456,6 +459,20 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     }
   };
 
+  const handleDiscordAnnouncement = async () => {
+    if (discordSending || !schedule?.isOwner) return;
+    setDiscordSending(true);
+    setDiscordStatus('');
+    try {
+      await sendScheduleDiscordAnnouncement(scheduleId);
+      setDiscordStatus('Pengumuman terkirim ke Discord.');
+    } catch (err) {
+      setDiscordStatus(err?.message || 'Gagal mengirim pengumuman Discord.');
+    } finally {
+      setDiscordSending(false);
+    }
+  };
+
   return (
     <div className="min-h-screen w-full flex flex-col bg-[var(--bb-bg-app)] pb-5 sm:pb-7">
       <header className="schedule-band flex items-center justify-between gap-3 pt-5 pb-3 sm:pt-7 sm:pb-4">
@@ -642,8 +659,26 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                     <span>Edit Jadwal</span>
                   </button>
                 )}
+                {schedule.isOwner && (
+                  <button
+                    type="button"
+                    onClick={handleDiscordAnnouncement}
+                    disabled={discordSending}
+                    title="Kirim pengumuman ke Discord"
+                    aria-label="Kirim pengumuman ke Discord"
+                    className="min-h-10 px-1 justify-center rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3949AB] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50 disabled:cursor-wait"
+                  >
+                    <img src="/discord.png" alt="" className="size-4 rounded-full object-cover" />
+                    <span>{discordSending ? 'Mengirim…' : 'Discord'}</span>
+                  </button>
+                )}
               </div>
               {reminderError && <p role="alert" className="text-xs text-[#DC2626]">{reminderError}</p>}
+              {discordStatus && (
+                <p role="status" className={`text-xs ${discordStatus.startsWith('Pengumuman') ? 'text-[#059669]' : 'text-[#DC2626]'}`}>
+                  {discordStatus}
+                </p>
+              )}
             </section>
 
             {/* Primary Join CTA & Live Countdown */}

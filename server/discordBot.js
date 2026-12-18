@@ -121,6 +121,52 @@ const commands = [
     .addStringOption((option) => option.setName('alasan').setDescription('Alasan tindakan.')),
 ].map((command) => command.setDefaultMemberPermissions(PermissionFlagsBits.Administrator).toJSON());
 
+const DEFAULT_DISCORD_GUILD_ID = '1583300333306908726';
+const DEFAULT_DISCORD_ANNOUNCEMENT_CHANNEL_ID = '1583323064068870144';
+const DEFAULT_DISCORD_FREE_CLASS_ROLE_ID = '1583326501829611560';
+
+export async function sendScheduleAnnouncement(schedule) {
+  const token = process.env.DISCORD_BOT_TOKEN?.trim();
+  if (!token) throw new Error('Bot Discord belum dikonfigurasi.');
+  const channelId = process.env.DISCORD_ANNOUNCEMENT_CHANNEL_ID || DEFAULT_DISCORD_ANNOUNCEMENT_CHANNEL_ID;
+  const roleId = process.env.DISCORD_FREE_CLASS_ROLE_ID || DEFAULT_DISCORD_FREE_CLASS_ROLE_ID;
+  const publicBase = process.env.PUBLIC_APP_URL || 'https://bbkavio.vercel.app';
+  const link = `${publicBase.replace(/\/$/, '')}/jadwal/${encodeURIComponent(schedule.id)}`;
+  const when = new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'full', timeStyle: 'short', timeZone: 'Asia/Jakarta',
+  }).format(new Date(schedule.scheduledAt)) + ' WIB';
+  const payload = {
+    content: `<@&${roleId}>`,
+    embeds: [{
+      title: `Kelas Gratis: ${schedule.className}`,
+      description: 'Ada kelas gratis yang bisa kamu ikuti bersama komunitas Kavio Academy.',
+      color: 0x0052ff,
+      fields: [
+        { name: 'Materi', value: schedule.material || '-', inline: true },
+        { name: 'Pengajar', value: schedule.teacherName || '-', inline: true },
+        { name: 'Jadwal', value: when, inline: false },
+        { name: 'Kapasitas', value: schedule.maxParticipants > 0 ? `${schedule.maxParticipants} peserta` : 'Tidak terbatas', inline: true },
+        { name: 'Yang tertarik', value: `${schedule.interestedCount || 0} orang`, inline: true },
+        { name: 'Kode Kelas', value: schedule.roomCode || '-', inline: true },
+      ],
+      footer: { text: 'Belajar Bareng by Kavio Academy' },
+      timestamp: new Date().toISOString(),
+    }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Buka Detail Kelas', url: link }] }],
+  };
+  const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body?.message || `Discord menolak pengumuman (${response.status}).`);
+  }
+  const message = await response.json();
+  return { messageId: message.id, channelId };
+}
+
 function isAdministrator(interaction) {
   return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
 }

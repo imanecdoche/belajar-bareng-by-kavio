@@ -2,7 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 import { WebSocketServer } from 'ws';
-import { startDiscordBot } from './discordBot.js';
+import { sendScheduleAnnouncement, startDiscordBot } from './discordBot.js';
 import {
   verifyGoogleIdToken,
   authenticateWithPassword,
@@ -589,6 +589,27 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === '/api/schedules/public' && req.method === 'GET') {
     sendHttpJson(res, 200, { schedules: listPublicSchedules() });
+    return;
+  }
+
+  const discordAnnouncementMatch = urlPath.match(/^\/api\/schedules\/([a-z0-9]+)\/discord-announcement$/);
+  if (discordAnnouncementMatch && req.method === 'POST') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Harap masuk sebagai pembuat jadwal.' });
+      return;
+    }
+    const schedule = getPublicScheduleById(discordAnnouncementMatch[1], user);
+    if (!schedule?.isOwner) {
+      sendHttpJson(res, 403, { error: 'Hanya pembuat jadwal yang dapat mengirim pengumuman.' });
+      return;
+    }
+    try {
+      const result = await sendScheduleAnnouncement(schedule);
+      sendHttpJson(res, 200, { ok: true, ...result });
+    } catch (err) {
+      sendHttpJson(res, 502, { error: err?.message || 'Gagal mengirim pengumuman Discord.' });
+    }
     return;
   }
 

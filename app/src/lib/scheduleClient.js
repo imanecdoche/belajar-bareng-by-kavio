@@ -69,6 +69,12 @@ export async function updateScheduledClass(id, patch) {
   return data.schedule;
 }
 
+export function sendScheduleDiscordAnnouncement(id) {
+  return apiFetch(`/api/schedules/${encodeURIComponent(id)}/discord-announcement`, {
+    method: 'POST',
+  });
+}
+
 export async function deleteScheduledClass(id) {
   return apiFetch(`/api/schedules/${encodeURIComponent(id)}`, {
     method: 'DELETE',
