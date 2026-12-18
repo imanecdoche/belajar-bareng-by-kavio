@@ -42,6 +42,8 @@ export default function ClientWorkspace({
   latencyMs,
   snapshot,
   laserPoint,
+  studentPointers = [],
+  studentPointerColor = '#0052FF',
   magnifierState = null,
   micMuted,
   micAvailable,
@@ -347,7 +349,10 @@ export default function ClientWorkspace({
           rotated90={isPortraitMobile}
           studentPointMode={pointMode}
           onStudentPoint={handleStudentPoint}
-          studentPointers={localPoint ? [{ peerId: 'self', name: studentName, ...localPoint }] : []}
+          studentPointers={[
+            ...studentPointers,
+            ...(localPoint ? [{ peerId: 'self', name: studentName, color: studentPointerColor, ...localPoint }] : []),
+          ]}
           blankStates={blankStates}
           selfPeerId={selfPeerId}
           onStudentTapBlank={handleStudentTapBlank}

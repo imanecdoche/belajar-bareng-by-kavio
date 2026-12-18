@@ -44,6 +44,10 @@ const PORT = Number(process.env.PORT || 4080);
 
 // Room registry: roomCode -> { code, hostPeerId, peers: Map<peerId, Peer>, snapshot: { slides, activeSlideIndex, boardTheme, showGrid } }
 const rooms = new Map();
+const POINTER_COLORS = [
+  '#0052FF', '#E11D48', '#16A34A', '#D97706',
+  '#7C3AED', '#0891B2', '#DB2777', '#65A30D',
+];
 
 function generatePeerId() {
   return crypto.randomBytes(6).toString('hex');
@@ -229,6 +233,10 @@ function completeStudentJoin(room, peer, name) {
   peer.name = String(name || 'Siswa').trim().slice(0, 60);
   peer.handRaised = false;
   peer.micMuted = true;
+  if (!peer.pointerColor) {
+    peer.pointerColor = POINTER_COLORS[(room.pointerColorIndex || 0) % POINTER_COLORS.length];
+    room.pointerColorIndex = (room.pointerColorIndex || 0) + 1;
+  }
   room.peers.set(peer.peerId, peer);
   const currentClients = Array.from(room.peers.values()).filter((item) => item.role === 'client').length;
   room.participantCount = (room.participantCount || 0) + 1;
@@ -241,6 +249,7 @@ function completeStudentJoin(room, peer, name) {
     role: 'client',
     hostPeerId: room.hostPeerId,
     startedAt: room.startedAt,
+    pointerColor: peer.pointerColor,
     allStudentsMuted: Boolean(room.allStudentsMuted),
     settings: getPublicRoomSettings(room.settings),
     snapshot: room.snapshot,
@@ -848,6 +857,7 @@ wss.on('connection', (ws) => {
           noHostTimer: null,
           participantCount: 0,
           peakParticipants: 0,
+          pointerColorIndex: 0,
         };
         rooms.set(code, room);
       } else {
@@ -1326,6 +1336,7 @@ wss.on('connection', (ws) => {
           type: 'student:point',
           peerId: peer.peerId,
           name: peer.name,
+          color: peer.pointerColor,
           point: msg.point || null,
         },
         peer.peerId

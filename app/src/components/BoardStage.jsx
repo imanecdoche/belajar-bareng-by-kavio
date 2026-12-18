@@ -3350,12 +3350,27 @@ export default function BoardStage({
             className="pointer-events-none absolute z-30 flex items-center"
           >
             <div className="relative flex items-center justify-center">
-              <span className="absolute w-12 h-12 rounded-full bg-[#0052FF]/25 animate-ping" />
-              <span className="w-6 h-6 rounded-full bg-[#0052FF]/20 border-2 border-[#0052FF] flex items-center justify-center">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#0052FF]" />
+              <span
+                className="absolute w-12 h-12 rounded-full animate-ping"
+                style={{ backgroundColor: /^#[0-9a-f]{6}$/i.test(sp.color || '') ? `${sp.color}40` : '#0052FF40' }}
+              />
+              <span
+                className="w-6 h-6 rounded-full flex items-center justify-center"
+                style={{
+                  backgroundColor: /^#[0-9a-f]{6}$/i.test(sp.color || '') ? `${sp.color}33` : '#0052FF33',
+                  border: `2px solid ${/^#[0-9a-f]{6}$/i.test(sp.color || '') ? sp.color : '#0052FF'}`,
+                }}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: /^#[0-9a-f]{6}$/i.test(sp.color || '') ? sp.color : '#0052FF' }}
+                />
               </span>
             </div>
-            <span className="ml-2.5 px-2.5 py-1 rounded-lg bg-[#0052FF] text-white text-[14px] font-bold shadow-md whitespace-nowrap">
+            <span
+              className="ml-2.5 px-2.5 py-1 rounded-lg text-white text-[14px] font-bold shadow-md whitespace-nowrap"
+              style={{ backgroundColor: /^#[0-9a-f]{6}$/i.test(sp.color || '') ? sp.color : '#0052FF' }}
+            >
               {sp.name}
             </span>
           </div>

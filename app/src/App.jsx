@@ -96,6 +96,7 @@ export default function App() {
   const [micPermissionGranted, setMicPermissionGranted] = useState(false);
   const [showMicPermissionModal, setShowMicPermissionModal] = useState(false);
   const [studentPointers, setStudentPointers] = useState({});
+  const [studentPointerColor, setStudentPointerColor] = useState('#0052FF');
   const [blankStates, setBlankStates] = useState({});
   const [selfPeerId, setSelfPeerId] = useState(null);
 
@@ -429,6 +430,7 @@ export default function App() {
         }
         setPendingRequests(Array.isArray(msg.pendingRequests) ? msg.pendingRequests : []);
         setSelfPeerId(msg.peerId || null);
+        setStudentPointerColor(msg.pointerColor || '#0052FF');
         setBlankStates(msg.blankStates || {});
         setChatMessages(Array.isArray(msg.messages) ? msg.messages : []);
         setActivePoll(msg.activePoll || null);
@@ -558,7 +560,7 @@ export default function App() {
           }, 5000);
         }
       } else if (msg.type === 'student:point') {
-        if (sessionRef.current?.role === 'server' && msg.peerId) {
+        if (msg.peerId) {
           setStudentPointers((prev) => {
             const next = { ...prev };
             if (msg.point) {
@@ -567,6 +569,7 @@ export default function App() {
                 name: msg.name || 'Siswa',
                 x: msg.point.x,
                 y: msg.point.y,
+                color: msg.color || prev[msg.peerId]?.color || '#0052FF',
               };
             } else {
               delete next[msg.peerId];
@@ -835,6 +838,7 @@ export default function App() {
     setNotifications([]);
     setAllStudentsMuted(false);
     setStudentPointers({});
+    setStudentPointerColor('#0052FF');
     setBlankStates({});
     setChatMessages([]);
     setActivePoll(null);
@@ -1012,6 +1016,8 @@ export default function App() {
       latencyMs={latencyMs}
       snapshot={snapshot}
       laserPoint={laserPoint}
+      studentPointers={Object.values(studentPointers)}
+      studentPointerColor={studentPointerColor}
       magnifierState={magnifierState}
       micMuted={micMuted}
       micAvailable={micAvailable}
