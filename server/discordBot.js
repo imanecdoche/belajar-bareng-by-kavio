@@ -26,6 +26,10 @@ const commands = [
         .addChannelTypes(ChannelType.GuildCategory),
     ),
   new SlashCommandBuilder()
+    .setName('category-create')
+    .setDescription('Buat kategori baru.')
+    .addStringOption((option) => option.setName('nama').setDescription('Nama kategori.').setRequired(true)),
+  new SlashCommandBuilder()
     .setName('channel-delete')
     .setDescription('Hapus channel yang dipilih.')
     .addChannelOption((option) => option.setName('channel').setDescription('Channel yang dihapus.').setRequired(true)),
@@ -38,6 +42,27 @@ const commands = [
     .setName('role-delete')
     .setDescription('Hapus role yang dipilih.')
     .addRoleOption((option) => option.setName('role').setDescription('Role yang dihapus.').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('role-add')
+    .setDescription('Tambahkan role ke anggota.')
+    .addUserOption((option) => option.setName('anggota').setDescription('Anggota target.').setRequired(true))
+    .addRoleOption((option) => option.setName('role').setDescription('Role yang ditambahkan.').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('role-remove')
+    .setDescription('Hapus role dari anggota.')
+    .addUserOption((option) => option.setName('anggota').setDescription('Anggota target.').setRequired(true))
+    .addRoleOption((option) => option.setName('role').setDescription('Role yang dihapus.').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('channel-permission')
+    .setDescription('Atur izin lihat dan kirim untuk role pada channel.')
+    .addChannelOption((option) => option.setName('channel').setDescription('Channel target.').setRequired(true))
+    .addRoleOption((option) => option.setName('role').setDescription('Role target.').setRequired(true))
+    .addBooleanOption((option) => option.setName('lihat').setDescription('Boleh melihat channel.').setRequired(true))
+    .addBooleanOption((option) => option.setName('kirim').setDescription('Boleh mengirim pesan.').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('bot-nickname')
+    .setDescription('Ubah nama panggilan bot di server ini.')
+    .addStringOption((option) => option.setName('nama').setDescription('Nama panggilan baru.').setRequired(true)),
   new SlashCommandBuilder()
     .setName('member-kick')
     .setDescription('Keluarkan anggota dari server.')
@@ -113,6 +138,13 @@ export async function startDiscordBot() {
           parent: interaction.options.getChannel('kategori')?.id,
         });
         await interaction.reply({ content: `Channel dibuat: ${channel}.`, ephemeral: true });
+      } else if (interaction.commandName === 'category-create') {
+        const category = await interaction.guild.channels.create({
+          name: interaction.options.getString('nama', true),
+          type: ChannelType.GuildCategory,
+          reason: 'Dibuat oleh administrator melalui Kavio Assistant',
+        });
+        await interaction.reply({ content: `Kategori dibuat: ${category.name}.`, ephemeral: true });
       } else if (interaction.commandName === 'channel-delete') {
         const channel = interaction.options.getChannel('channel', true);
         await channel.delete('Dihapus oleh administrator melalui Kavio Assistant');
@@ -129,6 +161,23 @@ export async function startDiscordBot() {
         const role = interaction.options.getRole('role', true);
         await role.delete('Dihapus oleh administrator melalui Kavio Assistant');
         await interaction.reply({ content: 'Role dihapus.', ephemeral: true });
+      } else if (interaction.commandName === 'role-add' || interaction.commandName === 'role-remove') {
+        const member = await interaction.guild.members.fetch(interaction.options.getUser('anggota', true).id);
+        const role = interaction.options.getRole('role', true);
+        if (interaction.commandName === 'role-add') await member.roles.add(role, 'Ditambahkan oleh administrator');
+        else await member.roles.remove(role, 'Dihapus oleh administrator');
+        await interaction.reply({ content: interaction.commandName === 'role-add' ? 'Role ditambahkan.' : 'Role dihapus dari anggota.', ephemeral: true });
+      } else if (interaction.commandName === 'channel-permission') {
+        const channel = interaction.options.getChannel('channel', true);
+        const role = interaction.options.getRole('role', true);
+        await channel.permissionOverwrites.edit(role, {
+          ViewChannel: interaction.options.getBoolean('lihat', true),
+          SendMessages: interaction.options.getBoolean('kirim', true),
+        });
+        await interaction.reply({ content: 'Permission channel diperbarui.', ephemeral: true });
+      } else if (interaction.commandName === 'bot-nickname') {
+        await interaction.guild.members.me.setNickname(interaction.options.getString('nama', true), 'Diubah oleh administrator');
+        await interaction.reply({ content: 'Nama panggilan bot diperbarui.', ephemeral: true });
       } else if (interaction.commandName === 'member-kick') {
         const member = await interaction.guild.members.fetch(interaction.options.getUser('anggota', true).id);
         await member.kick(interaction.options.getString('alasan') || 'Tindakan administrator');
