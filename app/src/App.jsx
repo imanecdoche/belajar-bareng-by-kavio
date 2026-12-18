@@ -15,7 +15,7 @@ import {
   clearAuthSession,
   fetchCurrentUser,
 } from './lib/authClient';
-import { createInitialSnapshot } from './lib/boardModel';
+import { applyBoardItemsPatch, createInitialSnapshot } from './lib/boardModel';
 import { RealtimeClient } from './lib/realtimeClient';
 import { VoiceAudioManager } from './lib/voiceAudio';
 import {
@@ -137,8 +137,38 @@ export default function App() {
   const wsHandlerRef = useRef(null);
   const handRaisedRef = useRef(false);
   const hostPeerIdRef = useRef(null);
+  const snapshotRef = useRef(snapshot);
+  const pendingBoardSnapshotRef = useRef(null);
+  const boardFlushRafRef = useRef(0);
+  snapshotRef.current = snapshot;
   sessionRef.current = session;
   handRaisedRef.current = handRaised;
+
+  const applyIncomingSnapshot = useCallback((nextSnapshot) => {
+    if (!nextSnapshot) return;
+    pendingBoardSnapshotRef.current = null;
+    snapshotRef.current = nextSnapshot;
+    setSnapshot(nextSnapshot);
+  }, []);
+
+  const enqueueIncomingBoardUpdate = useCallback((update) => {
+    const base = pendingBoardSnapshotRef.current || snapshotRef.current;
+    const next = update(base);
+    pendingBoardSnapshotRef.current = next;
+    snapshotRef.current = next;
+    if (boardFlushRafRef.current) return;
+    const flush = () => {
+      boardFlushRafRef.current = 0;
+      const queued = pendingBoardSnapshotRef.current;
+      pendingBoardSnapshotRef.current = null;
+      if (queued) setSnapshot(queued);
+    };
+    boardFlushRafRef.current = requestAnimationFrame(flush);
+  }, []);
+
+  useEffect(() => () => {
+    if (boardFlushRafRef.current) cancelAnimationFrame(boardFlushRafRef.current);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', uiTheme);
@@ -402,9 +432,7 @@ export default function App() {
         setChatMessages(Array.isArray(msg.messages) ? msg.messages : []);
         setActivePoll(msg.activePoll || null);
         setIsRecording(Boolean(msg.isRecording));
-        if (msg.snapshot) {
-          setSnapshot(msg.snapshot);
-        }
+        if (msg.snapshot) applyIncomingSnapshot(msg.snapshot);
         setSession({
           role: msg.role,
           roomCode: msg.roomCode,
@@ -413,7 +441,8 @@ export default function App() {
           name: sessionRef.current?.pendingName || (msg.role === 'server' ? 'Kak Fatih' : 'Siswa'),
         });
 
-        // If student joins, lock mobile to landscape & connect audio peer to teacher + all existing students
+        // Keep audio star-shaped: each student connects only to the teacher.
+        // Full-mesh audio grows quadratically and becomes unstable above a small class.
         if (msg.role === 'client') {
           requestMobileLandscape();
           hostPeerIdRef.current = msg.hostPeerId || null;
@@ -425,16 +454,8 @@ export default function App() {
             } else {
               setShowMicPermissionModal(true);
             }
-            const targetIds = new Set(
-              (msg.peers || [])
-                .map((p) => p.peerId)
-                .filter((id) => id && id !== msg.peerId)
-            );
             if (msg.hostPeerId && msg.hostPeerId !== msg.peerId) {
-              targetIds.add(msg.hostPeerId);
-            }
-            for (const targetId of targetIds) {
-              voice.callPeer(targetId).catch(() => {});
+              voice.callPeer(msg.hostPeerId).catch(() => {});
             }
           });
         } else if (msg.role === 'server') {
@@ -452,13 +473,17 @@ export default function App() {
         if (typeof msg.allStudentsMuted === 'boolean') {
           setAllStudentsMuted(msg.allStudentsMuted);
         }
-        // Heal any missing peer-to-peer audio connections deterministically (zero glare)
-        const myId = rt.peerId;
-        if (myId) {
-          for (const p of roster) {
-            if (!p?.peerId || p.peerId === myId) continue;
-            if (!voice.hasPeer(p.peerId) && myId > p.peerId) {
-              voice.callPeer(p.peerId).catch(() => {});
+        // Heal only the student -> teacher connection. Students do not create
+        // audio connections to one another, keeping the room O(n) instead of O(n²).
+        if (sessionRef.current?.role === 'client') {
+          const host = roster.find((p) => p?.role === 'server');
+          if (host?.peerId) {
+            hostPeerIdRef.current = host.peerId;
+            for (const peerId of voice.peers.keys()) {
+              if (peerId !== host.peerId) voice.removePeer(peerId);
+            }
+            if (!voice.hasPeer(host.peerId)) {
+              voice.callPeer(host.peerId).catch(() => {});
             }
           }
         }
@@ -501,15 +526,19 @@ export default function App() {
         }
       } else if (msg.type === 'board:sync' && msg.snapshot) {
         if (sessionRef.current?.role === 'client') {
-          setSnapshot(msg.snapshot);
+          applyIncomingSnapshot(msg.snapshot);
+        }
+      } else if (msg.type === 'board:patch' && msg.patch) {
+        if (sessionRef.current?.role === 'client') {
+          enqueueIncomingBoardUpdate((prev) => applyBoardItemsPatch(prev, msg.patch));
         }
       } else if (msg.type === 'slide:change' && typeof msg.activeSlideIndex === 'number') {
         if (sessionRef.current?.role === 'client') {
-          setSnapshot((prev) => ({ ...prev, activeSlideIndex: msg.activeSlideIndex }));
+          enqueueIncomingBoardUpdate((prev) => ({ ...prev, activeSlideIndex: msg.activeSlideIndex }));
         }
       } else if (msg.type === 'theme:sync') {
         if (sessionRef.current?.role === 'client') {
-          setSnapshot((prev) => ({
+          enqueueIncomingBoardUpdate((prev) => ({
             ...prev,
             boardTheme: msg.boardTheme || prev.boardTheme,
             showGrid: typeof msg.showGrid === 'boolean' ? msg.showGrid : prev.showGrid,
@@ -627,7 +656,7 @@ export default function App() {
           ),
         };
       }
-      setSnapshot(initialSnap);
+      applyIncomingSnapshot(initialSnap);
       sessionRef.current = { pendingName: name };
       realtimeRef.current?.connectAndJoin({
         type: 'room:create',

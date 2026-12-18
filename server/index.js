@@ -70,6 +70,46 @@ function broadcastRoom(room, payload, excludePeerId = null) {
   }
 }
 
+// Pointer movement is transient. If a slow client is already backed up, drop
+// this frame and let the next delta catch up instead of adding latency.
+function broadcastBoardPatch(room, patch, excludePeerId = null) {
+  const data = JSON.stringify({ type: 'board:patch', patch });
+  for (const [peerId, peer] of room.peers.entries()) {
+    if (
+      peerId !== excludePeerId &&
+      peer.ws.readyState === 1 &&
+      peer.ws.bufferedAmount < 256 * 1024
+    ) {
+      peer.ws.send(data);
+    }
+  }
+}
+
+function applyBoardPatch(snapshot, patch) {
+  if (!snapshot || !Array.isArray(snapshot.slides) || !patch) return snapshot;
+  const slideIndex = Number(patch.slideIndex);
+  if (!Number.isInteger(slideIndex) || slideIndex < 0 || slideIndex >= snapshot.slides.length) {
+    return snapshot;
+  }
+  const slide = snapshot.slides[slideIndex];
+  const removed = new Set(Array.isArray(patch.removedIds) ? patch.removedIds : []);
+  const upserts = Array.isArray(patch.upserts) ? patch.upserts.filter((item) => item?.id) : [];
+  const upsertById = new Map(upserts.map((item) => [item.id, item]));
+  const nextItems = [];
+  const seen = new Set();
+  for (const item of Array.isArray(slide.items) ? slide.items : []) {
+    if (!item?.id || removed.has(item.id)) continue;
+    nextItems.push(upsertById.get(item.id) || item);
+    seen.add(item.id);
+  }
+  for (const item of upserts) {
+    if (!seen.has(item.id)) nextItems.push(item);
+  }
+  const slides = snapshot.slides.slice();
+  slides[slideIndex] = { ...slide, items: nextItems };
+  return { ...snapshot, slides };
+}
+
 function getRoomRoster(room) {
   const list = [];
   for (const [peerId, peer] of room.peers.entries()) {
@@ -1013,10 +1053,10 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'board:patch') {
       if (peer.role !== 'server') return;
-      if (msg.snapshot) {
-        room.snapshot = msg.snapshot;
-      }
-      broadcastRoom(room, { type: 'board:patch', patch: msg.patch }, peer.peerId);
+      const patch = msg.patch && typeof msg.patch === 'object' ? msg.patch : null;
+      if (!patch) return;
+      room.snapshot = applyBoardPatch(room.snapshot, patch);
+      broadcastBoardPatch(room, patch, peer.peerId);
       return;
     }
 

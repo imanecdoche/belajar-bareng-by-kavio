@@ -2,7 +2,7 @@
 
 > **Aturan utama dokumen ini:** Astra **wajib memperbarui dokumen ini setiap selesai mengubah aplikasi** (lihat bagian 12). Argon akan membacanya saat mengambil alih kembali, jadi dokumen ini harus selalu akurat.
 
-Terakhir diperbarui oleh **Astra**, 2026-12-17, lihat bagian 13.
+Terakhir diperbarui oleh **Astra**, 2026-12-18, lihat bagian 13.
 
 ---
 
@@ -50,7 +50,7 @@ Browser / PWA / APK Capacitor
                                           |- REST: auth, admin, jadwal, push
                                           |- JSON file store di server/data/
                                         di-expose via Cloudflare Quick Tunnel (PC Fatih)
-Audio antar peserta: WebRTC peer-to-peer (mesh), sinyalnya lewat WebSocket
+Audio kelas: WebRTC star topology melalui pengajar (sinyalnya lewat WebSocket); SFU belum dipasang.
 ```
 
 - **Frontend:** React 19, Vite 6, Tailwind CSS 4. Kode di `app/`. Tanpa router library: routing manual di `app/src/App.jsx` (`parseAppRoute`).
@@ -118,6 +118,7 @@ docs/            dokumen ini
 - Pagination guru desktop dan mobile. Tombol + dan Duplikat menyisipkan halaman setelah halaman aktif lalu membukanya. Salinan punya ID elemen, grup dan isian baru. Klik nomor untuk membuka Atur halaman, pilih judul untuk berpindah atau seret pegangan untuk mengurutkan (juga panah atas/bawah saat pegangan fokus). Urutan dikirim lewat board:sync saat dilepas, mempertahankan halaman aktif dan mendukung Undo/Redo. Nomor yang ditulis di dalam materi tetap berupa konten.
 - **Shift+U**: bedah peran kata (grammar roles) offline tanpa AI (`grammarEngine.js`).
 - **Magnifier**: tahan Z, scroll untuk zoom level, efek lensa, tersinkron ke siswa.
+- Saat guru menggeser atau mengubah objek, live board memakai `board:patch` berisi delta objek aktif, bukan snapshot semua slide. Siswa menerapkan patch per frame browser; `board:sync` tetap dipakai untuk perubahan struktural dan pemulihan snapshot.
 - Laser merah halus. Pointer siswa ("tunjuk").
 - **Placeholder isian** (`bb-blank`), benar/salah dengan penjelasan, kunci per siswa. **Quick Poll** (Pro).
 - Chat panel. Rekam kelas (papan + suara, `classRecorder.js`, Pro). Export PNG/PDF (PDF Pro). Simpan/muat materi `.kavio.json` (Pro).
@@ -198,7 +199,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 - Repo **private**. Pembayaran langganan **manual** dulu (transfer, lalu admin ubah paket di dashboard). Harga promo Pro **Rp 50.000/bulan** sampai 31 Januari 2027 (lihat landing page).
 - VPS (Spaceship) **dibatalkan**: kartu debit Fatih ditolak. Render dan HuggingFace juga dicoba dan tidak jadi. Domain `pataklogistics.com` (Hostinger) ada tetapi **tidak dipakai** untuk produk ini. Alternatif yang dibahas: domain `.my.id` murah, atau named Cloudflare Tunnel.
 - Launcher Windows native sudah dibangun sebagai WinForms single-file di `desktop/BelajarBarengLauncher`; installer berpenanda aplikasi dan versi desktop penuh masih belum dibuat. Versi guru-mobile sudah ada sebagian.
-- Audio tetap WebRTC mesh. Kapasitas praktis sekitar 15-25 peserta, di atas 30 perlu SFU (LiveKit/Mediasoup, gratis bila self-host). Belum dikerjakan.
+- Audio kelas memakai star topology WebRTC: siswa hanya terhubung ke guru, sehingga jumlah koneksi turun dari O(n²) menjadi O(n). Siswa tetap dapat mengirim mic ke guru, tetapi audio siswa tidak dirutekan langsung ke siswa lain. SFU (LiveKit/mediasoup) masih diperlukan bila kelak semua siswa harus saling mendengar atau kelas jauh lebih besar.
 
 ---
 
@@ -237,7 +238,7 @@ Urutan prioritas usulan Argon:
 5. Push notification belum diuji di perangkat nyata.
 6. Hosting backend permanen (domain sendiri + named tunnel atau VPS) supaya tidak bergantung PC Fatih menyala.
 7. Penyimpanan ke database sungguhan bila pengguna bertambah.
-8. Installer desktop (Tauri) dan rilis APK ke publik.
+8. SFU audio (LiveKit/mediasoup) bila kebutuhan bicara antarsiswa dan kelas besar sudah dipastikan; launcher native sudah tersedia, tetapi installer berpenanda dan rilis APK publik masih belum dibuat.
 9. Keamanan: tidak ada rate limiting. Komentar publik, Tertarik, dan login perlu dibatasi. Validasi input masih dasar.
 10. Pembayaran otomatis (saat ini manual).
 11. Tidak ada test otomatis. Verifikasi dilakukan manual dan lewat skrip Chrome headless sementara.
@@ -279,6 +280,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 | 2026-12-18 | `feat(board): insert, duplicate and reorder classroom slides` | Astra | ServerWorkspace, ClientWorkspace, SlideManager dan slideOrder. Sisip, salin, seret halaman dan pertahankan halaman aktif di sisi siswa. | Uji logika grup, isian dan konektor, Chrome lokal profil guru simulasi dan siswa melalui Buka/Masuk Kelas, tambah, duplikat, drag 2 ke 3, Undo/Redo, build dan cap sync lolos. Belum uji sentuhan HP fisik atau gulir daftar panjang. |
 | 2026-12-18 | `feat(board): replace exam toggle with template import` | Astra | ServerWorkspace dan slideOrder. Impor langsung dari toolbar, ID baru dan riwayat Undo. | Build, cap sync, Chrome dua tab dengan WebSocket Pro simulasi, Buka/Masuk Kelas, impor BE 18 slide dua kali, sinkronisasi siswa dan Undo lolos. Belum uji pemilih file native atau HP fisik. |
 | 2026-12-18 | `feat(desktop): add one-click Windows service launcher` | Astra | `desktop/BelajarBarengLauncher` (WinForms), `.gitignore`, dan handoff. GUI memulai backend 4080 + frontend 5174, memantau health, membuka beranda, menghentikan proses yang dimulai GUI, serta mendaftarkan autostart HKCU. | `dotnet build` dan `dotnet publish` self-contained `win-x64` lolos. Belum uji klik GUI di desktop Windows atau login ulang Windows; publish menghasilkan EXE lokal yang siap diklik. |
+| 2026-12-18 | `feat(realtime): optimize board deltas and classroom audio topology` | Astra | `App.jsx`, `ServerWorkspace.jsx`, `boardModel.js`, `server/index.js`. Live board mengirim delta objek kecil dengan frame coalescing dan backpressure; audio siswa hanya membuat koneksi ke guru. | `node --check`, build frontend, cap sync, restart 4080, `/health`, dan simulasi 1 guru + 5 siswa/120 patch lolos; p95 patch 31 ms dan 600/600 patch diterima. Payload uji sederhana 155 B delta vs 205 B snapshot; materi nyata dengan banyak slide belum diukur. Belum uji 20+ browser fisik, jaringan seluler, atau suara melalui tunnel. |
 | 2026-12-18 | `feat(schedule): invite interested visitors to WhatsApp` | Astra | ScheduleDetailPage mengganti Cari Tau dengan ajakan WhatsApp. EndClassPromPage berbagi whatsappLinks.js. | Build dan cap sync Android lolos. Belum uji pengiriman formulir atau pembukaan WhatsApp. |
 | 2026-12-17 | `9172626` | Astra | BrandLandingPage.jsx, Lihat Jadwal Kelas Gratis menuju /jadwal. | Chrome 440 dan 1280 px, posisi, lebar dan navigasi lolos. Build dan cap sync lolos. Belum di HP fisik. Daftar masih khusus pengajar. |
 | 2026-12-17 | `dc6fad3` | Astra | ScheduleDetailPage.jsx dan index.css, pill biru dan kilau berkala. | Build, cap sync dan Chrome 440/1280 px lolos untuk konfigurasi animasi, reduced motion dan navigasi. Belum uji HP fisik. |

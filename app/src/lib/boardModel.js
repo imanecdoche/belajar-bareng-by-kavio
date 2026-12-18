@@ -76,6 +76,58 @@ export function createInitialSnapshot() {
   };
 }
 
+// Live movement only needs the objects that changed on the active slide. Keeping
+// this delta separate from the full snapshot prevents every pointer event from
+// serializing all slides and all their assets.
+export function createBoardItemsPatch(previousItems = [], nextItems = [], slideIndex = 0) {
+  const previousById = new Map(previousItems.map((item) => [item?.id, item]));
+  const nextIds = new Set();
+  const upserts = [];
+
+  for (const item of nextItems) {
+    if (!item?.id) continue;
+    nextIds.add(item.id);
+    if (previousById.get(item.id) !== item) {
+      upserts.push(item);
+    }
+  }
+
+  const removedIds = previousItems
+    .map((item) => item?.id)
+    .filter((id) => id && !nextIds.has(id));
+
+  return { slideIndex, upserts, removedIds };
+}
+
+export function applyBoardItemsPatch(snapshot, patch) {
+  if (!snapshot || !patch || !Array.isArray(snapshot.slides)) return snapshot;
+  const slideIndex = Number(patch.slideIndex);
+  if (!Number.isInteger(slideIndex) || slideIndex < 0 || slideIndex >= snapshot.slides.length) {
+    return snapshot;
+  }
+
+  const slide = snapshot.slides[slideIndex];
+  const removed = new Set(Array.isArray(patch.removedIds) ? patch.removedIds : []);
+  const upserts = Array.isArray(patch.upserts) ? patch.upserts.filter((item) => item?.id) : [];
+  const byId = new Map(upserts.map((item) => [item.id, item]));
+  const nextItems = [];
+  const seen = new Set();
+
+  for (const item of Array.isArray(slide.items) ? slide.items : []) {
+    if (!item?.id || removed.has(item.id)) continue;
+    const next = byId.get(item.id) || item;
+    nextItems.push(next);
+    seen.add(item.id);
+  }
+  for (const item of upserts) {
+    if (!seen.has(item.id)) nextItems.push(item);
+  }
+
+  const slides = snapshot.slides.slice();
+  slides[slideIndex] = { ...slide, items: nextItems };
+  return { ...snapshot, slides };
+}
+
 export function makeItemId(prefix = 'item') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }

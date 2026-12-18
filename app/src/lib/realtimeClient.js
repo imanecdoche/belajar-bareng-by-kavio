@@ -215,6 +215,11 @@ export class RealtimeClient {
 
   send(payload) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      // Live board deltas are disposable. Avoid building a queue on a slow
+      // uplink; the next delta and the final board:sync will catch it up.
+      if (payload?.type === 'board:patch' && this.ws.bufferedAmount > 256 * 1024) {
+        return false;
+      }
       this.ws.send(JSON.stringify(payload));
       return true;
     }

@@ -72,6 +72,7 @@ import {
   BOARD_WIDTH,
   BOARD_HEIGHT,
   createEmptySlide,
+  createBoardItemsPatch,
   compressImageFileToDataUrl,
   makeItemId,
   getRoleTheme,
@@ -554,6 +555,7 @@ export default function ServerWorkspace({
 
   const pushBoardSync = useCallback(
     (nextSnapshot) => {
+      snapshotRef.current = nextSnapshot;
       setSnapshot(nextSnapshot);
       realtime.send({ type: 'board:sync', snapshot: nextSnapshot });
     },
@@ -581,12 +583,20 @@ export default function ServerWorkspace({
         idx === activeSlideIndex ? { ...s, items: nextItems } : s
       );
       const nextSnap = { ...prevSnap, slides: nextSlides };
+      const patch = createBoardItemsPatch(
+        prevSnap.slides?.[activeSlideIndex]?.items || [],
+        nextItems,
+        activeSlideIndex
+      );
+      snapshotRef.current = nextSnap;
       setSnapshot(nextSnap);
 
       const now = Date.now();
       if (now - lastLiveBroadcastRef.current >= 28) {
         lastLiveBroadcastRef.current = now;
-        realtime.send({ type: 'board:sync', snapshot: nextSnap });
+        if (patch.upserts.length || patch.removedIds.length) {
+          realtime.send({ type: 'board:patch', patch });
+        }
       }
     },
     [activeSlideIndex, setSnapshot, realtime]
