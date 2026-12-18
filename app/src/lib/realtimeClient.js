@@ -89,6 +89,8 @@ export class RealtimeClient {
     this.latencyMs = null;
     this.pingTimer = null;
     this.reconnectTimer = null;
+    this.reconnectAttempt = 0;
+    this.connectionGeneration = 0;
     this.manualClose = false;
     this.lastConnectPayload = null;
     this.connected = false;
@@ -112,6 +114,7 @@ export class RealtimeClient {
   async connectAndJoin(joinMessage) {
     this.manualClose = false;
     this.lastConnectPayload = joinMessage;
+    const generation = ++this.connectionGeneration;
 
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -127,15 +130,15 @@ export class RealtimeClient {
     }
 
     const url = await resolveWsUrlAsync();
-    if (this.manualClose) return;
+    if (this.manualClose || generation !== this.connectionGeneration) return;
     if (!url) {
       this.emit({ type: 'ws:timeout', url });
+      this.scheduleReconnect();
       return;
     }
     let opened = false;
     const connectTimer = setTimeout(() => {
       if (!opened && ws.readyState !== WebSocket.OPEN) {
-        this.manualClose = true;
         try {
           ws.close();
         } catch {
@@ -149,9 +152,14 @@ export class RealtimeClient {
     this.ws = ws;
 
     ws.onopen = () => {
+      if (generation !== this.connectionGeneration) {
+        try { ws.close(); } catch {}
+        return;
+      }
       opened = true;
       clearTimeout(connectTimer);
       this.connected = true;
+      this.reconnectAttempt = 0;
       this.emit({ type: 'ws:status', connected: true });
       if (this.lastConnectPayload) {
         this.send(this.lastConnectPayload);
@@ -160,6 +168,7 @@ export class RealtimeClient {
     };
 
     ws.onmessage = (e) => {
+      if (generation !== this.connectionGeneration) return;
       let msg;
       try {
         msg = JSON.parse(e.data);
@@ -183,19 +192,27 @@ export class RealtimeClient {
 
     ws.onclose = () => {
       clearTimeout(connectTimer);
+      if (generation !== this.connectionGeneration) return;
       this.connected = false;
       this.stopPing();
       this.emit({ type: 'ws:status', connected: false });
-      if (!this.manualClose && this.lastConnectPayload) {
-        this.reconnectTimer = setTimeout(() => {
-          this.connectAndJoin(this.lastConnectPayload);
-        }, 1800);
-      }
+      this.scheduleReconnect();
     };
 
     ws.onerror = () => {
+      if (generation !== this.connectionGeneration) return;
       this.emit({ type: 'ws:error' });
     };
+  }
+
+  scheduleReconnect() {
+    if (this.manualClose || !this.lastConnectPayload || this.reconnectTimer) return;
+    const attempt = this.reconnectAttempt++;
+    const delay = Math.min(10_000, 1200 * (2 ** Math.min(attempt, 3))) + Math.round(Math.random() * 350);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connectAndJoin(this.lastConnectPayload);
+    }, delay);
   }
 
   startPing() {
@@ -228,6 +245,7 @@ export class RealtimeClient {
 
   disconnect() {
     this.manualClose = true;
+    this.connectionGeneration += 1;
     this.lastConnectPayload = null;
     this.roomCode = null;
     this.stopPing();
@@ -235,6 +253,7 @@ export class RealtimeClient {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    this.reconnectAttempt = 0;
     if (this.ws) {
       try {
         this.ws.close();
