@@ -9,7 +9,11 @@ async function apiFetch(path, options = {}) {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
-  const res = await fetch(`${base}${path}`, { ...options, headers });
+  const res = await fetch(`${base}${path}`, {
+    ...options,
+    headers,
+    cache: options.method?.toUpperCase() === 'GET' ? 'no-store' : options.cache,
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data?.error || `Permintaan gagal (${res.status})`);

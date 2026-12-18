@@ -306,7 +306,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           if (data) setSchedule(data);
         })
         .catch(() => {});
-    }, 12_000);
+    }, 3_000);
     return () => clearInterval(poller);
   }, [scheduleId]);
 

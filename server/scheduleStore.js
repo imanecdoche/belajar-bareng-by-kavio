@@ -287,6 +287,29 @@ export function updateSchedule(id, teacherUser, patch = {}) {
   return { schedule: target };
 }
 
+export function markScheduleLiveByRoomCode(roomCode, teacherUser = null) {
+  const normalizedCode = String(roomCode || '').trim().toUpperCase();
+  if (!normalizedCode) return null;
+  const db = loadSchedules();
+  const target = db.schedules.find((schedule) =>
+    String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  );
+  if (!target) return null;
+
+  const isOwner =
+    teacherUser?.role === 'admin' ||
+    String(teacherUser?.email || '').toLowerCase() ===
+      String(target.teacherEmail || '').toLowerCase();
+  if (!isOwner) return null;
+
+  if (target.status !== 'live') {
+    target.status = 'live';
+    target.liveStartedAt = Date.now();
+    saveSchedules(db);
+  }
+  return target;
+}
+
 export function deleteSchedule(id, teacherUser) {
   const db = loadSchedules();
   const idx = db.schedules.findIndex((s) => s.id === id);

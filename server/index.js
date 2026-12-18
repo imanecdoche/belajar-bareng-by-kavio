@@ -21,6 +21,7 @@ import {
   getPublicScheduleById,
   createSchedule,
   updateSchedule,
+  markScheduleLiveByRoomCode,
   deleteSchedule,
   addInterest,
   registerScheduleReminder,
@@ -396,6 +397,7 @@ function readRequestJson(req) {
 function sendHttpJson(res, status, payload) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store, max-age=0',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Comment-Viewer',
@@ -864,6 +866,11 @@ wss.on('connection', (ws) => {
           room.snapshot = msg.initialSnapshot;
         }
       }
+
+      // Starting the room is the source of truth for a scheduled class. This
+      // keeps public schedule pages in sync even if the teacher entered from
+      // another route or the preliminary PATCH was delayed.
+      markScheduleLiveByRoomCode(code, teacherUser);
 
       peer.roomCode = code;
       peer.role = 'server';
