@@ -299,13 +299,18 @@ export default function App() {
         }
       },
       shouldTrackRemoteAudioLevel: () => sessionRef.current?.role === 'client',
-      // The teacher relays each student's incoming audio to every other
-      // participant over the already-established teacher links.
-      shouldForwardRemoteAudio: () => sessionRef.current?.role === 'server',
+      // Student audio is sent directly between student browsers. The teacher
+      // link remains available for speaking indicators and fallback status.
+      shouldForwardRemoteAudio: () => false,
     });
 
     realtimeRef.current = rt;
     voiceRef.current = voice;
+
+    const shouldInitiateStudentAudio = (remotePeerId) => {
+      const localPeerId = rt.peerId;
+      return Boolean(localPeerId && remotePeerId && String(localPeerId) < String(remotePeerId));
+    };
 
     wsHandlerRef.current = (msg) => {
       if (msg.type === 'ws:status') {
@@ -466,8 +471,9 @@ export default function App() {
           name: sessionRef.current?.pendingName || (msg.role === 'server' ? 'Kak Fatih' : 'Siswa'),
         });
 
-        // Keep the teacher link for speaking indicators, then add deterministic
-        // student-to-student links so every participant can hear one another.
+        // Keep the teacher link for speaking indicators, then connect each
+        // student pair directly. Only the lexicographically smaller peer ID
+        // creates the offer, preventing offer glare.
         if (msg.role === 'client') {
           requestMobileLandscape();
           hostPeerIdRef.current = msg.hostPeerId || null;
@@ -481,6 +487,15 @@ export default function App() {
             }
             if (msg.hostPeerId && msg.hostPeerId !== msg.peerId) {
               voice.callPeer(msg.hostPeerId).catch(() => {});
+            }
+            for (const participant of msg.peers || []) {
+              if (
+                participant?.role === 'client' &&
+                participant.peerId !== msg.peerId &&
+                shouldInitiateStudentAudio(participant.peerId)
+              ) {
+                voice.callPeer(participant.peerId).catch(() => {});
+              }
             }
           });
         } else if (msg.role === 'server') {
@@ -498,17 +513,27 @@ export default function App() {
         if (typeof msg.allStudentsMuted === 'boolean') {
           setAllStudentsMuted(msg.allStudentsMuted);
         }
-        // Keep one audio connection per student to the teacher. The teacher
-        // relays incoming student tracks to the other student connections.
+        // Heal the teacher link and every direct student-to-student link from
+        // the latest roster. Failed links are removed before retrying.
         if (sessionRef.current?.role === 'client') {
           const host = roster.find((p) => p?.role === 'server');
+          const desiredPeers = new Set();
           if (host?.peerId) {
             hostPeerIdRef.current = host.peerId;
-            for (const peerId of voice.peers.keys()) {
-              if (peerId !== host.peerId) voice.removePeer(peerId);
+            desiredPeers.add(host.peerId);
+          }
+          for (const participant of roster) {
+            if (participant?.role === 'client' && participant.peerId !== rt.peerId) {
+              desiredPeers.add(participant.peerId);
             }
-            if (!voice.hasPeer(host.peerId)) {
-              voice.callPeer(host.peerId).catch(() => {});
+          }
+          for (const peerId of voice.peers.keys()) {
+            if (!desiredPeers.has(peerId)) voice.removePeer(peerId);
+          }
+          for (const peerId of desiredPeers) {
+            if (peerId === rt.peerId || voice.hasPeer(peerId)) continue;
+            if (peerId === host?.peerId || shouldInitiateStudentAudio(peerId)) {
+              voice.callPeer(peerId).catch(() => {});
             }
           }
         }
@@ -528,6 +553,9 @@ export default function App() {
           if (studentNoticeTimerRef.current) clearTimeout(studentNoticeTimerRef.current);
           setStudentNotice(`${msg.name || 'Peserta'} masuk ke kelas`);
           studentNoticeTimerRef.current = setTimeout(() => setStudentNotice(''), 3200);
+          if (msg.peerId && shouldInitiateStudentAudio(msg.peerId)) {
+            voice.callPeer(msg.peerId).catch(() => {});
+          }
         } else if (sessionRef.current?.role === 'client' && msg.role === 'server' && msg.peerId) {
           hostPeerIdRef.current = msg.peerId;
           voice.callPeer(msg.peerId).catch(() => {});

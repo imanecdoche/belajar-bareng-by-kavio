@@ -50,7 +50,7 @@ Browser / PWA / APK Capacitor
                                           |- REST: auth, admin, jadwal, push
                                           |- JSON file store di server/data/
                                         di-expose via Cloudflare Quick Tunnel (PC Fatih)
-Audio kelas: WebRTC star topology melalui pengajar (sinyalnya lewat WebSocket); pengajar merelay track audio siswa ke peserta lain tanpa mesh antarsiswa. SFU belum dipasang.
+Audio kelas: WebRTC direct mesh antarsiswa (sinyalnya lewat WebSocket) dengan satu koneksi deterministik per pasangan; koneksi guru tetap dipakai untuk indikator berbicara. SFU belum dipasang.
 ```
 
 - **Frontend:** React 19, Vite 6, Tailwind CSS 4. Kode di `app/`. Tanpa router library: routing manual di `app/src/App.jsx` (`parseAppRoute`).
@@ -205,7 +205,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 - Repo **private**. Pembayaran langganan **manual** dulu (transfer, lalu admin ubah paket di dashboard). Harga promo Pro **Rp 50.000/bulan** sampai 31 Januari 2027 (lihat landing page).
 - VPS (Spaceship) **dibatalkan**: kartu debit Fatih ditolak. Render dan HuggingFace juga dicoba dan tidak jadi. Domain `pataklogistics.com` (Hostinger) ada tetapi **tidak dipakai** untuk produk ini. Alternatif yang dibahas: domain `.my.id` murah, atau named Cloudflare Tunnel.
 - Launcher Windows native sudah dibangun sebagai WinForms single-file di `desktop/BelajarBarengLauncher`; installer berpenanda aplikasi dan versi desktop penuh masih belum dibuat. Versi guru-mobile sudah ada sebagian.
-- Audio kelas memakai star topology WebRTC: setiap siswa tetap hanya terhubung ke guru, lalu guru merelay track audio siswa ke koneksi peserta lain. Jumlah koneksi tetap O(n), suara siswa dapat didengar peserta lain, dan tidak ada mesh penuh O(n²). SFU (LiveKit/mediasoup) masih diperlukan bila kelas jauh lebih besar atau relay browser guru menjadi batas.
+- Audio kelas memakai koneksi langsung WebRTC antarsiswa: satu sisi pasangan dipilih deterministik sebagai inisiator agar tidak terjadi offer ganda. Koneksi guru tetap dipertahankan untuk indikator berbicara, tetapi suara siswa tidak dirutekan melalui guru. Ini memakai O(n²) koneksi; SFU (LiveKit/mediasoup) diperlukan bila kelas jauh lebih besar.
 
 ---
 
@@ -276,7 +276,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 | --- | --- | --- | --- | --- |
 | 2026-12-18 | `pending` | Astra | Mengembalikan checkbox promosi admin pada dialog penutupan sementara. Pilihan promosi diteruskan lewat `room:paused`; feedback dapat disimpan tanpa mengubah jadwal menjadi `ended`. | `node --check` server, restart 4080, `/health` 200, dan build frontend lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji alur dua browser secara langsung. |
 | 2026-12-18 | `pending` | Astra | Memperbaiki tombol **Akhiri** yang melempar error runtime karena masih memanggil state promosi yang sudah dihapus. Tombol kembali membuka dialog penutupan sementara. | Build frontend lulus. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji klik manual di browser fisik. |
-| 2026-12-18 | `pending` | Astra | Audio siswa kembali memakai relay melalui koneksi guru, bukan koneksi langsung antarsiswa, agar semua peserta mendengar suara satu sama lain tanpa bergantung pada NAT tiap pasangan. | Build frontend dan `node --check` voiceAudio lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; backend 4080 sehat. Belum uji dua perangkat fisik/tunnel langsung. |
+| 2026-12-18 | `pending` | Astra | Audio siswa memakai koneksi langsung siswa-ke-siswa dengan inisiator deterministik per pasangan dan retry untuk koneksi yang gagal; suara tidak lagi dirutekan melalui guru. | Build frontend dan `node --check` voiceAudio lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji dua perangkat fisik/tunnel langsung. |
 | 2026-12-18 | `pending` | Astra | **Akhiri Kelas untuk Semua** menjadi penutupan sementara (`room:pause`/`room:paused`): semua peserta keluar, jadwal tetap `live`, dan guru dapat masuk lagi dengan kode yang sama. | `node --check` server, restart 4080, `/health` 200, dan build frontend lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji dua browser sampai tombol ditekan langsung. |
 | 2026-12-18 | `pending` | Astra | `voiceAudio.js` merelay track audio siswa melalui koneksi guru agar suara peserta terdengar ke peserta lain; ruang tetap live saat koneksi guru terputus dan dapat dipulihkan dengan kode yang sama. | `node --check` server, restart 4080, `/health` 200, dan build frontend lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji WebRTC nyata di dua perangkat dan belum menguji pemulihan koneksi melalui tunnel. |
 | 2026-12-18 | `0f487f3` | Astra | Kelas langsung membuat rekaman sesi internal, meneruskan `scheduleId`/`isDirect`, menerima feedback `/endclassprom`, dan mengarahkan guru ke detail analitik setelah menutup kelas. Rekaman langsung tidak muncul di daftar jadwal publik. | `node --check` server, restart port 4080, `/health` 200, build frontend, serta uji fungsi sesi langsung + feedback lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji dua browser secara langsung sampai feedback tersimpan. |

@@ -229,7 +229,7 @@ export class VoiceAudioManager {
   hasPeer(remotePeerId) {
     const pc = this.peers.get(remotePeerId);
     if (!pc) return false;
-    return pc.connectionState !== 'failed' && pc.connectionState !== 'closed';
+    return ['new', 'connecting', 'connected'].includes(pc.connectionState);
   }
 
   ensurePeerConnection(remotePeerId, { isAnswerer = false } = {}) {
@@ -391,6 +391,10 @@ export class VoiceAudioManager {
   }
 
   async callPeer(remotePeerId) {
+    const existing = this.peers.get(remotePeerId);
+    if (existing && ['failed', 'disconnected', 'closed'].includes(existing.connectionState)) {
+      this.removePeer(remotePeerId);
+    }
     const pc = this.ensurePeerConnection(remotePeerId);
     if (pc.signalingState !== 'stable') return;
     this.initiatedPeers.add(remotePeerId);
