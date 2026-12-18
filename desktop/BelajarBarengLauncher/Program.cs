@@ -10,8 +10,20 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        ApplicationConfiguration.Initialize();
-        Application.Run(new LauncherForm());
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            Application.Run(new LauncherForm());
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(
+                error.Message,
+                "Belajar Bareng Launcher",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error
+            );
+        }
     }
 }
 
@@ -132,7 +144,14 @@ internal sealed class LauncherForm : Form
 
     private static Process StartProcess(string file, string args, string workingDirectory)
     {
-        var info = new ProcessStartInfo(file, args) { WorkingDirectory = workingDirectory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo(file, args)
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false,
+        };
         return Process.Start(info) ?? throw new InvalidOperationException("Tidak dapat menjalankan " + file + ".");
     }
 
@@ -187,13 +206,29 @@ internal sealed class LauncherForm : Form
     private static string FindProjectRoot()
     {
         var configured = Environment.GetEnvironmentVariable("BELAJAR_BARENG_ROOT");
-        if (!string.IsNullOrWhiteSpace(configured) && Directory.Exists(Path.Combine(configured, "server"))) return configured;
+        if (!string.IsNullOrWhiteSpace(configured) && IsProjectRoot(configured)) return configured;
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
-            if (Directory.Exists(Path.Combine(current.FullName, "server")) && Directory.Exists(Path.Combine(current.FullName, "app"))) return current.FullName;
+            if (IsProjectRoot(current.FullName)) return current.FullName;
             current = current.Parent;
         }
-        throw new DirectoryNotFoundException("Folder proyek Belajar Bareng tidak ditemukan.");
+
+        using var picker = new FolderBrowserDialog
+        {
+            Description = "Pilih folder root proyek Belajar Bareng",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+        };
+        if (picker.ShowDialog() == DialogResult.OK && IsProjectRoot(picker.SelectedPath)) {
+            return picker.SelectedPath;
+        }
+        throw new DirectoryNotFoundException("Folder proyek Belajar Bareng tidak ditemukan. Pilih folder yang berisi folder app dan server.");
     }
+
+    private static bool IsProjectRoot(string path) =>
+        Directory.Exists(Path.Combine(path, "server")) &&
+        File.Exists(Path.Combine(path, "server", "index.js")) &&
+        Directory.Exists(Path.Combine(path, "app")) &&
+        File.Exists(Path.Combine(path, "app", "package.json"));
 }
