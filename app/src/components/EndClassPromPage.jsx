@@ -38,7 +38,7 @@ import { whatsappLinks } from '../lib/whatsappLinks';
 
 const communities = [
   ...whatsappLinks,
-  { title: 'Komunitas Discord', action: 'Segera Hadir' },
+  { title: 'Komunitas Discord', action: 'Gabung Server', url: 'https://discord.gg/eVa763mez' },
 ];
 
 export default function EndClassPromPage({ onNavigate }) {
