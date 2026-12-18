@@ -1,6 +1,6 @@
 import { createEmptySlide, makeItemId } from './boardModel.js';
 
-function copyItems(items) {
+export function copyItems(items) {
   const ids = new Map(items.map(item => [item.id, makeItemId(item.type)]));
   const groups = new Map();
   const blanks = new Map();

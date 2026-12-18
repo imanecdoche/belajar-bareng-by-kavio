@@ -1,5 +1,5 @@
 import SlideManager from './SlideManager';
-import { insertSlide, moveSlide } from '../lib/slideOrder';
+import { copyItems, insertSlide, moveSlide } from '../lib/slideOrder';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   MousePointerIcon,
@@ -937,24 +937,30 @@ export default function ServerWorkspace({
     });
   };
 
+  const openTemplatePicker = () => {
+    setMobileMenuOpen(false);
+    if (!isPro) {
+      setProModalFeature('Import Template (.kavio)');
+      return;
+    }
+    templateInputRef.current?.click();
+  };
+
   const handleImportTemplateFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
       const loaded = await parseBoardTemplateFile(file);
-      const prevSnap = snapshotRef.current;
-      setUndoStack((u) => [...u.slice(-29), prevSnap]);
-      pushBoardSync({
-        ...prevSnap,
-        boardTheme: loaded.boardTheme,
-        showGrid: loaded.showGrid,
-        slides: loaded.slides,
-        activeSlideIndex: 0,
-      });
-      setSelectedIds([]);
+      // Fresh IDs keep previous answers and locks out of a reimported lesson.
+      const slides = loaded.slides.map(slide => ({
+        ...slide,
+        id: makeItemId('slide'),
+        items: copyItems(slide.items),
+      }));
+      changeSlides({ ...snapshotRef.current, ...loaded, slides, hideErrorsForStudent: false });
     } catch {
-      // ignore invalid template file
+      window.alert('Template tidak bisa dibaca. Pilih file .kavio atau .kavio.json yang valid.');
     }
   };
 
@@ -1573,24 +1579,14 @@ export default function ServerWorkspace({
 
           <button
             type="button"
-            onClick={() =>
-              pushBoardSync({
-                ...snapshotRef.current,
-                hideErrorsForStudent: !hideErrorsForStudent,
-              })
-            }
-            title={
-              hideErrorsForStudent
-                ? 'Mode Ujian Aktif (garis merah error disembunyikan di siswa)'
-                : 'Mode Normal (garis merah error terlihat di siswa)'
-            }
-            className={`hidden sm:inline-flex items-center gap-1 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap ${
-              hideErrorsForStudent
-                ? 'bg-[#DC2626]/12 text-[#B91C1C]'
-                : 'text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5'
-            }`}
+            onClick={openTemplatePicker}
+            title="Import Template (.kavio) dan ganti materi kelas"
+            aria-label="Import Template"
+            className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap text-[var(--bb-text-secondary)] hover:text-[var(--bb-text-primary)] hover:bg-black/5"
           >
-            <span>Ujian</span>
+            <UploadIcon size={16} />
+            <span className="hidden xl:inline">Import Template</span>
+            {!isPro && <LockIcon size={12} />}
           </button>
 
           {/* Record Class Toggle (clean board + mixed audio) */}
@@ -1639,7 +1635,7 @@ export default function ServerWorkspace({
                   return next;
                 });
               }}
-              title="Simpan / Muat Materi & Export"
+              title="Simpan Materi & Export"
               className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-[12px] font-semibold cursor-pointer transition whitespace-nowrap ${
                 exportMenuOpen
                   ? 'bg-[var(--bb-primary-soft)] text-[var(--bb-primary)]'
@@ -1693,24 +1689,6 @@ export default function ServerWorkspace({
                   <span className="inline-flex items-center gap-2.5">
                     <DownloadIcon size={15} />
                     <span>Simpan Materi (.kavio)</span>
-                  </span>
-                  {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExportMenuOpen(false);
-                    if (!isPro) {
-                      setProModalFeature('Muat Materi (.kavio)');
-                      return;
-                    }
-                    templateInputRef.current?.click();
-                  }}
-                  className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <UploadIcon size={15} />
-                    <span>Muat Materi (.kavio)</span>
                   </span>
                   {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
                 </button>
@@ -2047,19 +2025,12 @@ export default function ServerWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  if (!isPro) {
-                    setProModalFeature('Muat Materi (.kavio)');
-                    return;
-                  }
-                  templateInputRef.current?.click();
-                }}
+                onClick={openTemplatePicker}
                 className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#0052FF] hover:bg-[#EEF4FF] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2.5">
                   <UploadIcon size={15} />
-                  <span>Muat Materi (.kavio)</span>
+                  <span>Import Template (.kavio)</span>
                 </span>
                 {!isPro && <LockIcon size={12} className="text-[#0052FF]" />}
               </button>
