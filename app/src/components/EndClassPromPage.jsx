@@ -37,8 +37,8 @@ const BANK_ACCOUNTS = [
 import { whatsappLinks } from '../lib/whatsappLinks';
 
 const communities = [
-  ...whatsappLinks,
-  { title: 'Komunitas Discord', action: 'Gabung Server', url: 'https://discord.gg/eVa763mez' },
+  ...whatsappLinks.map((community) => ({ ...community, icon: '/whatsapp.svg' })),
+  { title: 'Komunitas Discord', action: 'Gabung Server', url: 'https://discord.gg/eVa763mez', icon: '/discord.png' },
 ];
 
 export default function EndClassPromPage({ onNavigate }) {
@@ -127,10 +127,10 @@ export default function EndClassPromPage({ onNavigate }) {
                   <img src="/kavio-profile.png" alt="" className="size-14 rounded-full object-cover" />
                   <h2 className="text-lg font-extrabold">Kavio Academy</h2>
                 </div>
-                {communities.map(({ title, action, url }) => (
+                {communities.map(({ title, action, url, icon }) => (
                   <div key={title} className="flex items-center justify-between gap-2 border-t border-[var(--bb-border)] py-4">
                     <div className="flex items-center gap-2.5">
-                      <img src={url ? '/whatsapp.svg' : '/discord.png'} alt="" className="size-8 shrink-0 rounded-full" />
+                      <img src={icon} alt="" className="size-8 shrink-0 rounded-full object-cover" />
                       <span className="text-[13px] sm:text-[15px] font-bold">{title}</span>
                     </div>
                     {url ? (
