@@ -442,6 +442,24 @@ export function recordScheduleClassEnd(roomCode, teacherEmail = '', stats = {}) 
   return stored;
 }
 
+export function openScheduleFeedbackByRoomCode(roomCode, teacherEmail = '') {
+  const normalizedCode = String(roomCode || '').trim().toUpperCase();
+  if (!normalizedCode) return null;
+  const db = loadSchedules();
+  const target = db.schedules.find((schedule) =>
+    schedule.isDirect && String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  ) || db.schedules.find((schedule) =>
+    String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  );
+  if (!target) return null;
+  const normalizedEmail = String(teacherEmail || '').trim().toLowerCase();
+  if (normalizedEmail && normalizedEmail !== String(target.teacherEmail || '').toLowerCase()) return null;
+  target.feedbackOpen = true;
+  target.feedbackOpenedAt = Date.now();
+  saveSchedules(db);
+  return target;
+}
+
 export function addScheduleFeedbackByRoomCode(roomCode, { rating = 0, feedback = '' } = {}) {
   const normalizedCode = String(roomCode || '').trim().toUpperCase();
   const numericRating = Math.floor(Number(rating));
@@ -459,7 +477,7 @@ export function addScheduleFeedbackByRoomCode(roomCode, { rating = 0, feedback =
     String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
   );
   if (!target) return { error: 'Jadwal kelas tidak ditemukan.', status: 404 };
-  if (target.status !== 'ended') {
+  if (target.status !== 'ended' && !target.feedbackOpen) {
     return { error: 'Feedback tersedia setelah kelas berakhir.', status: 409 };
   }
   const analytics = getAnalytics(target);

@@ -24,6 +24,7 @@ import {
   updateSchedule,
   markScheduleLiveByRoomCode,
   recordScheduleClassEnd,
+  openScheduleFeedbackByRoomCode,
   addScheduleFeedbackByRoomCode,
   deleteSchedule,
   addInterest,
@@ -1051,6 +1052,10 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'room:pause') {
       if (peer.role !== 'server') return;
+      const showPromo = peer.isAdmin && msg.showPromo === true;
+      if (showPromo) {
+        openScheduleFeedbackByRoomCode(room.code, room.hostEmail);
+      }
       if (room.emptyTimer) {
         clearTimeout(room.emptyTimer);
         room.emptyTimer = null;
@@ -1064,6 +1069,7 @@ wss.on('connection', (ws) => {
         {
           type: 'room:paused',
           roomCode: room.code,
+          showPromo,
           message: 'Sesi ditutup sementara oleh pengajar. Jadwal tetap tersedia untuk masuk kembali.',
         },
         peer.peerId
@@ -1074,6 +1080,7 @@ wss.on('connection', (ws) => {
           sendJson(request.peer.ws, {
             type: 'room:paused',
             roomCode: room.code,
+            showPromo,
             message: 'Sesi ditutup sementara oleh pengajar. Jadwal tetap tersedia untuk masuk kembali.',
           });
         }

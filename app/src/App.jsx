@@ -386,6 +386,12 @@ export default function App() {
         if (sessionRef.current?.role === 'client') {
           voice.destroy();
           rt.disconnect();
+          if (msg.showPromo) {
+            releaseMobileLandscape();
+            setSession(null);
+            navigateTo(`/endclassprom?room=${encodeURIComponent(msg.roomCode || sessionRef.current?.roomCode || '')}`);
+            return;
+          }
           setClassEndedModal({
             title: 'Sesi Ditutup Sementara',
             message: msg.message || 'Sesi ditutup sementara oleh pengajar. Jadwal tetap tersedia untuk masuk kembali.',
@@ -840,7 +846,7 @@ export default function App() {
     const isServer = sessionRef.current?.role === 'server';
     const endedScheduleId = isServer && endRoom ? sessionRef.current?.scheduleId : null;
     if (isServer && endRoom) {
-      realtimeRef.current?.send({ type: 'room:pause' });
+      realtimeRef.current?.send({ type: 'room:pause', showPromo: Boolean(showPromo) });
     }
     voiceRef.current?.destroy();
     const finishDisconnect = () => {
