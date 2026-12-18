@@ -59,6 +59,17 @@ import {
 
 const LASER_TRAIL_LIFETIME_MS = 260;
 const LASER_TRAIL_MAX_POINTS = 22;
+const SVG_TYPES = new Set(['stroke', 'arrow', 'line', 'rect', 'ellipse', 'triangle', 'star']);
+
+// Clicks follow the pointer capture target. Keep them on the canvas or item
+// that owns the double-click handler. Move and up still bubble to the container.
+function captureBoardPointer(e) {
+  try {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  } catch {
+    // The pointer may already have been released.
+  }
+}
 
 export default function BoardStage({
   slide,
@@ -664,6 +675,15 @@ export default function BoardStage({
     [onCommitItems]
   );
 
+  const findSvgAt = (pt, aboveIndex = -1) => {
+    const list = itemsRef.current;
+    for (let i = list.length - 1; i > aboveIndex; i -= 1) {
+      const item = list[i];
+      if (SVG_TYPES.has(item.type) && hitTestItem(item, pt, itemNodesRef.current)) return item;
+    }
+    return null;
+  };
+
   const handleStagePointerDown = (e) => {
     if (touchGestureRef.current?.mode === 'pinch' || touchGestureRef.current?.mode === 'cooldown') return;
     if (activeTeacherBlank) setActiveTeacherBlank(null);
@@ -682,13 +702,7 @@ export default function BoardStage({
       return;
     }
 
-    if (e.pointerId !== undefined) {
-      try {
-        containerRef.current?.setPointerCapture?.(e.pointerId);
-      } catch {
-        // ignore
-      }
-    }
+    captureBoardPointer(e);
 
     if (e.button === 2) {
       e.preventDefault();
@@ -832,19 +846,7 @@ export default function BoardStage({
 
     if (tool === 'select') {
       // Check SVG items (stroke, arrow, line, rect, ellipse, triangle, star) for click-to-select/drag
-      const hitSvg = [...itemsRef.current]
-        .reverse()
-        .find(
-          (it) =>
-            (it.type === 'stroke' ||
-              it.type === 'arrow' ||
-              it.type === 'line' ||
-              it.type === 'rect' ||
-              it.type === 'ellipse' ||
-              it.type === 'triangle' ||
-              it.type === 'star') &&
-            hitTestItem(it, pt, itemNodesRef.current)
-        );
+      const hitSvg = findSvgAt(pt);
       if (hitSvg) {
         const targetIds = expandWithGroups([hitSvg.id]);
         let nextSelected;
@@ -906,17 +908,9 @@ export default function BoardStage({
   };
 
   const handleStageDoubleClick = (e) => {
-    if (readOnly || tool !== 'select') return;
-    if (e.target.closest('[data-board-item]')) return;
-    if (e.button === 2) {
-      e.preventDefault();
-      onTempEraserStart?.();
-      dragRef.current = { mode: 'erase' };
-      eraseAtPoint(toLogicalCoords(e.clientX, e.clientY));
-      return;
-    }
-
+    if (readOnly || tool !== 'select' || e.button !== 0 || e.target !== e.currentTarget) return;
     const pt = toLogicalCoords(e.clientX, e.clientY);
+    if (findSvgAt(pt)) return;
     const newText = {
       id: makeItemId('text'),
       type: 'text',
@@ -965,29 +959,10 @@ export default function BoardStage({
     }
     if (tool !== 'select') return;
     if (touchGestureRef.current?.mode === 'pinch' || touchGestureRef.current?.mode === 'cooldown') return;
-    if (e.pointerId !== undefined) {
-      try {
-        containerRef.current?.setPointerCapture?.(e.pointerId);
-      } catch {
-        // ignore
-      }
-    }
-    const clickPt = toLogicalCoords(e.clientX, e.clientY);
+    const pt = toLogicalCoords(e.clientX, e.clientY);
     const clickedIdx = itemsRef.current.findIndex((it) => it.id === item.id);
-    if (clickedIdx >= 0) {
-      const higherSvg = itemsRef.current.slice(clickedIdx + 1).some(
-        (it) =>
-          (it.type === 'stroke' ||
-            it.type === 'arrow' ||
-            it.type === 'line' ||
-            it.type === 'rect' ||
-            it.type === 'ellipse' ||
-            it.type === 'triangle' ||
-            it.type === 'star') &&
-          hitTestItem(it, clickPt, itemNodesRef.current)
-      );
-      if (higherSvg) return;
-    }
+    if (clickedIdx >= 0 && findSvgAt(pt, clickedIdx)) return;
+    captureBoardPointer(e);
     e.stopPropagation();
     const targetIds = expandWithGroups([item.id]);
     let nextSelected;
@@ -1004,7 +979,6 @@ export default function BoardStage({
     }
     onSelectIds?.(nextSelected);
 
-    const pt = toLogicalCoords(e.clientX, e.clientY);
     const selSet = new Set(nextSelected);
     let movingItems = itemsRef.current.filter((it) => selSet.has(it.id));
     if (movingItems.length === 0) return;
@@ -1449,8 +1423,8 @@ export default function BoardStage({
   const handlePointerUp = (e) => {
     if (e?.pointerId !== undefined) {
       try {
-        if (containerRef.current?.hasPointerCapture?.(e.pointerId)) {
-          containerRef.current.releasePointerCapture(e.pointerId);
+        if (e.target?.hasPointerCapture?.(e.pointerId)) {
+          e.target.releasePointerCapture(e.pointerId);
         }
       } catch {
         // ignore
@@ -1557,19 +1531,10 @@ export default function BoardStage({
   const isDark = boardTheme === 'dark';
   const boardBg = isDark ? '#121824' : '#FFFFFF';
   const gridDotColor = isDark ? 'rgba(244, 247, 250, 0.10)' : 'rgba(18, 24, 36, 0.10)';
-  const isSvgType = (t) =>
-    t === 'stroke' ||
-    t === 'arrow' ||
-    t === 'line' ||
-    t === 'rect' ||
-    t === 'ellipse' ||
-    t === 'triangle' ||
-    t === 'star';
-
   const itemIndexMap = new Map(items.map((it, idx) => [it.id, idx]));
   const svgBatches = [];
   items.forEach((it, idx) => {
-    if (!isSvgType(it.type)) return;
+    if (!SVG_TYPES.has(it.type)) return;
     const blend = it.blendMode || 'normal';
     const lastBatch = svgBatches[svgBatches.length - 1];
     const prevWasAdjacentSvg = lastBatch && lastBatch.lastIndex === idx - 1;
@@ -2293,7 +2258,7 @@ export default function BoardStage({
                   }
                 }}
                 onDoubleClick={(e) => {
-                  if (e.target.closest?.('.bb-blank, .bb-error')) return;
+                  if (isEditing || e.target.closest?.('.bb-blank, .bb-error')) return;
                   e.stopPropagation();
                   openEditorForItem(item);
                 }}
