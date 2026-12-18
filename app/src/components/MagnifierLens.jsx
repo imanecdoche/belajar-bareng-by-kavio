@@ -17,7 +17,7 @@ import {
   mapBlendMode,
   getConnectorCurve,
 } from '../lib/boardGeometry';
-import { analyzeSentenceRoles } from '../lib/grammarEngine';
+import SentenceRoles from './SentenceRoles';
 
 /**
  * Generates a radial optical barrel-distortion displacement map (PNG data URL).
@@ -341,16 +341,6 @@ export default function MagnifierLens({
             const textSize = item.fontSize || 36;
             const resizeMode = item.resizeMode || 'auto-width';
             const align = item.textAlign || 'left';
-            const roleFontSize = Math.max(10, Math.round(textSize * 0.34));
-            const roleGap = Math.max(3, Math.round(textSize * 0.1));
-            const justifyClass =
-              align === 'center'
-                ? 'justify-center'
-                : align === 'right'
-                ? 'justify-end'
-                : align === 'justify'
-                ? 'justify-between'
-                : 'justify-start';
 
             return (
               <div
@@ -372,34 +362,12 @@ export default function MagnifierLens({
                 className="absolute px-3 py-1.5 leading-snug"
               >
                 {item.showGrammarRoles ? (
-                  <div className="flex flex-col gap-2">
-                    {analyzeSentenceRoles(item.text || '').map((lineSegs, lIdx) => (
-                      <div key={lIdx} className={`flex flex-wrap items-start gap-x-[0.3em] gap-y-2 ${justifyClass}`}>
-                        {lineSegs.map((seg, sIdx) =>
-                          seg.role ? (
-                            <span key={sIdx} className="inline-flex flex-col items-center">
-                              <span className="border-b-2 border-[#16A34A] pb-[0.06em] leading-snug">
-                                {seg.text}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: `${roleFontSize}px`,
-                                  marginTop: `${roleGap}px`,
-                                }}
-                                className="font-sans font-bold text-[#15803D] leading-none whitespace-nowrap"
-                              >
-                                {seg.role}
-                              </span>
-                            </span>
-                          ) : (
-                            <span key={sIdx} className="leading-snug">
-                              {seg.text}
-                            </span>
-                          )
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  <SentenceRoles
+                    text={item.text}
+                    fontSize={textSize}
+                    align={item.textAlign}
+                    boardTheme={boardTheme}
+                  />
                 ) : (
                   <div
                     className={`bb-richtext ${resizeMode === 'fixed' ? 'h-full overflow-hidden' : ''}`}

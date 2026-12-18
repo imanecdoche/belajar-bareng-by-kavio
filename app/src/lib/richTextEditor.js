@@ -46,6 +46,31 @@ export function plainTextToHtml(text = '') {
     .join('');
 }
 
+// innerText inserts an extra newline between <p> elements. A template stores
+// one paragraph per line, including a single <br> for an intentional blank.
+export function readEditorText(editor) {
+  const text = el => {
+    if (!el.querySelector('p')) return el.innerText;
+    const lines = [];
+    let inline = '';
+    for (const node of el.childNodes) {
+      if (node.nodeType === 1 && node.matches('p, div, ol, ul, li')) {
+        if (inline) lines.push(inline);
+        inline = '';
+        const empty = node.childNodes.length === 1 && node.firstChild.nodeName === 'BR';
+        lines.push(empty ? '' : text(node));
+      } else if (node.nodeName === 'BR') {
+        inline += '\n';
+      } else {
+        inline += node.textContent || '';
+      }
+    }
+    if (inline) lines.push(inline);
+    return lines.join('\n');
+  };
+  return text(editor).replace(/\u200b/g, '');
+}
+
 const ALLOWED_TAGS = new Set([
   'B',
   'STRONG',
@@ -252,7 +277,7 @@ export function handleRichTextInput(editorEl, onSync) {
 }
 
 export function handleRichTextKeyDown(e, editorEl, onSync) {
-  if (!editorEl) return false;
+  if (!editorEl || e.isComposing || e.nativeEvent?.isComposing) return false;
 
   // Ctrl/Cmd + B / I / U
   if (e.ctrlKey || e.metaKey) {
@@ -424,6 +449,13 @@ export function handleRichTextKeyDown(e, editorEl, onSync) {
         sel.addRange(nextRange);
         return true;
       }
+    }
+
+    // An apostrophe after a word belongs to a contraction or possessive.
+    // Read across inline formatting boundaries, e.g. <b>I</b>'m.
+    if (e.key === "'" && range.collapsed) {
+      const block = getCaretContainerBlock(editorEl, node);
+      if (/[\p{L}\p{N}]$/u.test(getTextBeforeCaretInBlock(editorEl, block, range))) return false;
     }
 
     // Case D: Opening symbol (" ' ( { [) auto-pairs or wraps selected text

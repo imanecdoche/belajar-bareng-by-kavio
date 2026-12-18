@@ -4,7 +4,7 @@ import {
   getRoleTheme,
   pointsToSmoothSvgPath,
 } from './boardModel';
-import { resolveFontCss } from './richTextEditor';
+import { drawBoardText } from './boardText';
 import {
   getTrianglePoints,
   getStarPoints,
@@ -12,7 +12,6 @@ import {
   mapBlendMode,
   getConnectorCurve,
 } from './boardGeometry';
-import { analyzeSentenceRoles } from './grammarEngine';
 
 const LASER_TRAIL_LIFETIME_MS = 260;
 const LASER_TRAIL_MAX_POINTS = 22;
@@ -246,67 +245,7 @@ export class ClassRecorder {
         }
         ctx.restore();
       } else if (item.type === 'text') {
-        ctx.save();
-        const textColor =
-          item.color || (item.role === 'neutral' ? (isDark ? '#F4F7FA' : '#121824') : theme.color);
-        const fontCss = resolveFontCss(item.fontFamily || 'sans');
-        const fs = item.fontSize || 36;
-        const fw = item.fontWeight || 600;
-        const align = item.textAlign || 'left';
-        ctx.font = `${fw} ${fs}px ${fontCss}`;
-        ctx.fillStyle = textColor;
-
-        if (item.showGrammarRoles) {
-          const parsedLines = analyzeSentenceRoles(item.text || '');
-          const roleFs = Math.max(10, Math.round(fs * 0.34));
-          let curY = item.y + fs + 6;
-          for (const segs of parsedLines) {
-            let curX = item.x + 12;
-            for (const seg of segs) {
-              ctx.font = `${fw} ${fs}px ${fontCss}`;
-              ctx.fillStyle = textColor;
-              ctx.textAlign = 'left';
-              const w = ctx.measureText(seg.text).width;
-              ctx.fillText(seg.text, curX, curY);
-              if (seg.role) {
-                ctx.strokeStyle = '#16A34A';
-                ctx.lineWidth = 2.5;
-                ctx.beginPath();
-                ctx.moveTo(curX, curY + 5);
-                ctx.lineTo(curX + w, curY + 5);
-                ctx.stroke();
-
-                ctx.font = `700 ${roleFs}px "Plus Jakarta Sans", sans-serif`;
-                ctx.fillStyle = '#15803D';
-                ctx.textAlign = 'center';
-                ctx.fillText(seg.role, curX + w / 2, curY + 5 + roleFs + 4);
-              }
-              curX += w + fs * 0.3;
-            }
-            curY += fs * 1.45 + roleFs + 10;
-          }
-        } else {
-          const lines = String(item.text || '').split('\n');
-          const maxLineW = lines.reduce((m, ln) => Math.max(m, ctx.measureText(ln).width), 0);
-          const boxW =
-            (item.resizeMode || 'auto-width') === 'auto-width'
-              ? Math.max(240, maxLineW + 24)
-              : item.boxWidth || 360;
-          let drawX = item.x + 12;
-          if (align === 'center') {
-            ctx.textAlign = 'center';
-            drawX = item.x + boxW / 2;
-          } else if (align === 'right') {
-            ctx.textAlign = 'right';
-            drawX = item.x + boxW - 12;
-          } else {
-            ctx.textAlign = 'left';
-          }
-          lines.forEach((ln, idx) => {
-            ctx.fillText(ln, drawX, item.y + fs + 6 + idx * (fs * 1.35));
-          });
-        }
-        ctx.restore();
+        drawBoardText(ctx, item, boardTheme);
       }
     }
 

@@ -1223,11 +1223,17 @@ export function detectSentenceErrors(sentence = '') {
 // ---------------------------------------------------------------------------
 const ROLE_SUBJECT_PRONOUNS = new Set(['i', 'you', 'he', 'she', 'it', 'we', 'they']);
 const ROLE_OBJECT_PRONOUNS = new Set(['me', 'him', 'her', 'us', 'them']);
-const ROLE_BE_HELPERS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'been', 'being']);
+const ROLE_QUESTION_WORDS = new Set(['what', 'where', 'when', 'why', 'how', 'who', 'which', 'whose', 'whom']);
+const ROLE_BE_HELPERS = new Set([
+  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  "isn't", "aren't", "wasn't", "weren't",
+]);
 const ROLE_OTHER_HELPERS = new Set([
   'do', 'does', 'did',
   'have', 'has', 'had',
   'will', 'would', 'can', 'could', 'shall', 'should', 'may', 'might', 'must',
+  "don't", "doesn't", "didn't", "won't", "wouldn't", "can't", "couldn't",
+  "shouldn't", "mustn't", "haven't", "hasn't", "hadn't", 'cannot',
 ]);
 const ROLE_CONJUNCTIONS = new Set([
   'when', 'while', 'because', 'if', 'although', 'though', 'since',
@@ -1259,6 +1265,7 @@ const ROLE_EXTRA_ADJECTIVES = new Set([
   'red', 'blue', 'green', 'yellow', 'black', 'white', 'brown', 'pink', 'purple',
   'orange', 'gray', 'grey', 'favorite', 'favourite', 'important', 'famous',
   'popular', 'different', 'same', 'next', 'last', 'other', 'own', 'whole',
+  'worried', 'married', 'confused', 'surprised', 'asleep', 'awake',
 ]);
 const ROLE_COMMON_VERBS = new Set([
   'work', 'works', 'worked', 'working', 'play', 'plays', 'played', 'playing',
@@ -1357,28 +1364,40 @@ export function analyzeSentenceRoles(text = '') {
   const rawLines = String(text || '').split('\n');
   return rawLines.map((line) => {
     const tokens = [];
-    const re = /([A-Za-z0-9]+(?:'[A-Za-z]+)?)|([^\sA-Za-z0-9]+)/g;
+    // Keep apostrophes, names, hyphenated words and clock times intact.
+    const re = /(\d{1,2}:\d{2}(?:am|pm)?|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*)|([^\s\p{L}\p{N}]+)/giu;
     let m;
     while ((m = re.exec(line)) !== null) {
-      if (m[1]) {
-        tokens.push({ text: m[1], lower: m[1].toLowerCase(), isWord: true });
-      } else if (m[2]) {
-        tokens.push({ text: m[2], lower: m[2], isWord: false });
-      }
+      tokens.push({
+        text: m[0],
+        lower: m[0].toLowerCase().replace(/’/g, "'"),
+        isWord: Boolean(m[1]),
+        attached: m.index > 0 && !/\s/.test(line[m.index - 1]),
+      });
     }
 
     const segments = [];
     let clauseHasVerb = false;
     let prevRole = null;
+    let invertedSubjectIndex = -1;
+    let afterBe = false;
 
     let i = 0;
     while (i < tokens.length) {
       const tok = tokens[i];
       if (!tok.isWord) {
-        segments.push({ text: tok.text, role: null });
+        // The board wraps between segments. Never orphan a closing mark.
+        if (tok.attached && segments.length) {
+          segments[segments.length - 1].text += tok.text;
+        } else if (tokens[i + 1]?.attached) {
+          tokens[i + 1].text = tok.text + tokens[i + 1].text;
+        } else {
+          segments.push({ text: tok.text, role: null });
+        }
         if (/[.!?;,:]/.test(tok.text)) {
           clauseHasVerb = false;
           prevRole = null;
+          afterBe = false;
         }
         i += 1;
         continue;
@@ -1387,7 +1406,32 @@ export function analyzeSentenceRoles(text = '') {
       const lower = tok.lower;
       const nextTok = tokens[i + 1]?.isWord ? tokens[i + 1] : null;
       const next2Tok = tokens[i + 2]?.isWord ? tokens[i + 2] : null;
-      const next3Tok = tokens[i + 3]?.isWord ? tokens[i + 3] : null;
+      const clauseStart = !prevRole || prevRole === 'Conjunction' || prevRole === 'Question Word';
+      const subjectPosition = i === invertedSubjectIndex || (!clauseHasVerb && prevRole !== 'Preposition');
+
+      const nextIsHelper = nextTok && (ROLE_BE_HELPERS.has(nextTok.lower) || ROLE_OTHER_HELPERS.has(nextTok.lower));
+      if (clauseStart && ROLE_QUESTION_WORDS.has(lower) && nextIsHelper) {
+        segments.push({ text: tok.text, role: 'Question Word' });
+        prevRole = 'Question Word';
+        i += 1;
+        continue;
+      }
+
+      // A contracted pronoun already supplies both the subject and the auxiliary.
+      // Keep its original spelling on the board, including a curly apostrophe.
+      const contraction = /^(i|you|he|she|it|we|they)'(m|re|s|ve|ll|d)$/.exec(lower);
+      if (contraction) {
+        const ending = contraction[2];
+        const perfect = ending === 's' && nextTok &&
+          (nextTok.lower === 'been' || (classifyVerbForm(nextTok.lower) === 'v3' && !isLikelyAdjective(nextTok.lower)));
+        const be = ending === 'm' || ending === 're' || (ending === 's' && !perfect);
+        segments.push({ text: tok.text, role: be ? 'Subject + Be' : 'Subject + Helper' });
+        afterBe = be;
+        clauseHasVerb = true;
+        prevRole = 'Helper';
+        i += 1;
+        continue;
+      }
 
       // 0. Adverb of Time multi-word phrases
       // e.g., "since 2027", "since yesterday", "since last year", "in 2020", "on Monday", "at 7 pm", "by tomorrow"
@@ -1477,8 +1521,11 @@ export function analyzeSentenceRoles(text = '') {
       }
 
       // 1. Conjunction resets clause state
-      if (ROLE_CONJUNCTIONS.has(lower)) {
+      const demonstrative = (lower === 'this' || lower === 'that') && subjectPosition &&
+        (nextIsHelper || (i === invertedSubjectIndex && (!nextTok || ARTICLES_DETERMINERS.has(nextTok.lower))));
+      if (ROLE_CONJUNCTIONS.has(lower) && !demonstrative) {
         segments.push({ text: tok.text, role: 'Conjunction' });
+        afterBe = false;
         clauseHasVerb = false;
         prevRole = 'Conjunction';
         i += 1;
@@ -1487,13 +1534,7 @@ export function analyzeSentenceRoles(text = '') {
 
       // 2. Preposition
       if (PREPOSITIONS_NOMINAL.has(lower) || lower === 'to' || lower === 'of' || lower === 'from' || lower === 'by' || lower === 'about' || lower === 'into' || lower === 'for' || lower === 'with') {
-        // Infinitive "to + V1"
-        if (lower === 'to' && nextTok && isLikelyVerbToken(nextTok.lower) && !ARTICLES_DETERMINERS.has(nextTok.lower)) {
-          segments.push({ text: tok.text, role: 'Preposition' });
-          prevRole = 'Preposition';
-          i += 1;
-          continue;
-        }
+        afterBe = false;
         segments.push({ text: tok.text, role: 'Preposition' });
         prevRole = 'Preposition';
         i += 1;
@@ -1502,7 +1543,9 @@ export function analyzeSentenceRoles(text = '') {
 
       // 3. Helper (Be)
       if (ROLE_BE_HELPERS.has(lower)) {
+        if (clauseStart) invertedSubjectIndex = i + 1;
         segments.push({ text: tok.text, role: 'Helper (Be)' });
+        afterBe = true;
         clauseHasVerb = true;
         prevRole = 'Helper';
         i += 1;
@@ -1519,11 +1562,12 @@ export function analyzeSentenceRoles(text = '') {
             isLikelyVerbToken(nextTok.lower) ||
             nextTok.lower === 'not' ||
             (isLikelyAdverb(nextTok.lower) && next2Tok && isLikelyVerbToken(next2Tok.lower)));
-        if (isHave && !nextIsVerbOrNot) {
+        if (isHave && !clauseStart && !nextIsVerbOrNot) {
           segments.push({ text: tok.text, role: 'Main Verb' });
           clauseHasVerb = true;
           prevRole = 'Main Verb';
         } else {
+          if (clauseStart) invertedSubjectIndex = i + 1;
           segments.push({ text: tok.text, role: 'Helper' });
           clauseHasVerb = true;
           prevRole = 'Helper';
@@ -1532,28 +1576,17 @@ export function analyzeSentenceRoles(text = '') {
         continue;
       }
 
-      // 5. Contractions like don't, didn't, won't, can't, isn't, wasn't
-      if (/^(don't|doesn't|didn't|won't|wouldn't|can't|couldn't|shouldn't|mustn't|haven't|hasn't|hadn't|isn't|aren't|wasn't|weren't)$/.test(lower)) {
-        segments.push({
-          text: tok.text,
-          role: /^(isn't|aren't|wasn't|weren't)$/.test(lower) ? 'Helper (Be)' : 'Helper',
-        });
-        clauseHasVerb = true;
-        prevRole = 'Helper';
-        i += 1;
-        continue;
-      }
-
-      // 6. Subject pronouns
-      if (ROLE_SUBJECT_PRONOUNS.has(lower)) {
-        segments.push({ text: tok.text, role: clauseHasVerb && prevRole !== 'Conjunction' ? 'Object' : 'Subject' });
-        prevRole = 'Subject';
+      // Pronouns can follow the auxiliary in questions ("Are you ready?").
+      if (ROLE_SUBJECT_PRONOUNS.has(lower) || demonstrative) {
+        const role = subjectPosition ? 'Subject' : 'Object';
+        segments.push({ text: tok.text, role });
+        prevRole = role;
         i += 1;
         continue;
       }
 
       // 7. Object pronouns
-      if (ROLE_OBJECT_PRONOUNS.has(lower)) {
+      if (ROLE_OBJECT_PRONOUNS.has(lower) && !(lower === 'her' && nextTok && subjectPosition)) {
         segments.push({ text: tok.text, role: 'Object' });
         prevRole = 'Object';
         i += 1;
@@ -1561,7 +1594,8 @@ export function analyzeSentenceRoles(text = '') {
       }
 
       // 8. Determiner + Noun phrase (e.g., "my father", "a teacher", "the market")
-      if (ARTICLES_DETERMINERS.has(lower)) {
+      const possessive = lower.endsWith("'s") && nextTok && !ARTICLES_DETERMINERS.has(nextTok.lower);
+      if (ARTICLES_DETERMINERS.has(lower) || possessive) {
         const phraseTokens = [tok.text];
         let j = i + 1;
         // Include optional adjective(s) + head noun as long as next token is not a verb/helper/prep/conj
@@ -1582,20 +1616,30 @@ export function analyzeSentenceRoles(text = '') {
             break;
           }
           // Stop if we already have >= 2 words and this word looks like a main verb before clauseHasVerb
-          if (phraseTokens.length >= 2 && !clauseHasVerb && isLikelyVerbToken(w) && !isLikelyAdjective(w)) {
+          if (phraseTokens.length >= 2 && subjectPosition && isLikelyVerbToken(w) && !isLikelyAdjective(w)) {
             break;
           }
           phraseTokens.push(tokens[j].text);
           j += 1;
-          // Normally determiner + (adj) + noun is at most 3 words; if this word isn't an adjective, stop after head noun
-          if (!isLikelyAdjective(w) || phraseTokens.length >= 3) {
+          // Possessives can introduce a head noun, e.g. "my uncle's car".
+          if ((!isLikelyAdjective(w) && !w.endsWith("'s")) || phraseTokens.length >= 4) {
             break;
           }
         }
-        const role = !clauseHasVerb && prevRole !== 'Preposition' ? 'Subject' : 'Noun';
+        const role = subjectPosition ? 'Subject' : 'Noun';
         segments.push({ text: phraseTokens.join(' '), role });
+        if (!subjectPosition) afterBe = false;
         prevRole = role;
         i = j;
+        continue;
+      }
+
+      // "The door is open" vs "I open the door", "I am late" vs "I arrive late".
+      if (afterBe && isLikelyAdjective(lower) && !['here', 'there', 'away', 'home'].includes(lower)) {
+        segments.push({ text: tok.text, role: 'Adjective' });
+        afterBe = false;
+        prevRole = 'Adjective';
+        i += 1;
         continue;
       }
 
@@ -1613,13 +1657,13 @@ export function analyzeSentenceRoles(text = '') {
         (prevRole === 'Subject' || prevRole === 'Helper' || prevRole === 'Adverb' || prevRole === 'Preposition' || !clauseHasVerb)
       ) {
         // Avoid tagging a standalone noun/adjective before verb if next token is a helper (e.g. "water is cold")
-        const nextIsHelper = nextTok && (ROLE_BE_HELPERS.has(nextTok.lower) || ROLE_OTHER_HELPERS.has(nextTok.lower));
         if (!clauseHasVerb && nextIsHelper) {
           segments.push({ text: tok.text, role: 'Subject' });
           prevRole = 'Subject';
         } else {
           segments.push({ text: tok.text, role: 'Main Verb' });
           clauseHasVerb = true;
+          afterBe = false;
           prevRole = 'Main Verb';
         }
         i += 1;
@@ -1627,7 +1671,9 @@ export function analyzeSentenceRoles(text = '') {
       }
 
       // 11. Adjectives & Numbers
-      if (isLikelyAdjective(lower)) {
+      const languageNoun = lower === 'english' && (!nextTok || isTimeExprToken(nextTok.lower) ||
+        PREPOSITIONS_NOMINAL.has(nextTok.lower) || nextTok.lower === 'every');
+      if (isLikelyAdjective(lower) && !languageNoun && !(lower === 'home' && prevRole === 'Preposition')) {
         segments.push({ text: tok.text, role: 'Adjective' });
         prevRole = 'Adjective';
         i += 1;
@@ -1635,7 +1681,7 @@ export function analyzeSentenceRoles(text = '') {
       }
 
       // 12. Fallback: before verb = Subject, after verb = Noun
-      const fallbackRole = !clauseHasVerb && prevRole !== 'Preposition' ? 'Subject' : 'Noun';
+      const fallbackRole = subjectPosition ? 'Subject' : 'Noun';
       segments.push({ text: tok.text, role: fallbackRole });
       prevRole = fallbackRole;
       i += 1;

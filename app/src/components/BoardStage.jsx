@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import {
   TrashIcon,
   PencilIcon,
@@ -27,6 +27,7 @@ import {
   TEXT_COLORS,
   resolveFontCss,
   plainTextToHtml,
+  readEditorText,
   sanitizeRichHtml,
   hydrateRichHtmlWithBlanks,
   findBlankContextInItems,
@@ -35,7 +36,8 @@ import {
   handleRichTextKeyDown,
   handleRichTextInput,
 } from '../lib/richTextEditor';
-import { analyzeBlankContext, evaluateBlankAnswer, analyzeSentenceRoles } from '../lib/grammarEngine';
+import { analyzeBlankContext, evaluateBlankAnswer } from '../lib/grammarEngine';
+import SentenceRoles from './SentenceRoles';
 import MagnifierLens from './MagnifierLens';
 import {
   getItemBounds,
@@ -148,6 +150,7 @@ export default function BoardStage({
   const editingIdRef = useRef(null);
   const editingTextRef = useRef('');
   const editingHtmlRef = useRef('');
+  const editingRolesRef = useRef(false);
   editingIdRef.current = editingId;
   editingTextRef.current = editingText;
   const items = slide?.items || [];
@@ -298,41 +301,38 @@ export default function BoardStage({
     };
   }, [editingId]);
 
-  // Notify parent when inline editing starts/ends & reliably focus + populate rich editor
   useEffect(() => {
     onEditingChange?.(Boolean(editingId));
-    if (!editingId) return;
-    const raf = requestAnimationFrame(() => {
-      if (richEditorRef.current) {
-        const target = itemsRef.current.find((it) => it.id === editingId);
-        const initialHtml = target?.html
-          ? sanitizeRichHtml(target.html)
-          : plainTextToHtml(target?.text || '');
-        richEditorRef.current.innerHTML = initialHtml;
-        editingHtmlRef.current = initialHtml;
-        richEditorRef.current.focus();
-        const sel = window.getSelection();
-        if (sel) {
-          const range = document.createRange();
-          range.selectNodeContents(richEditorRef.current);
-          range.collapse(false);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-        return;
-      }
-      if (blockInputRef.current) {
-        blockInputRef.current.focus();
-        const len = blockInputRef.current.value.length;
-        try {
-          blockInputRef.current.setSelectionRange(len, len);
-        } catch {
-          // ignore
-        }
-      }
-    });
-    return () => cancelAnimationFrame(raf);
   }, [editingId, onEditingChange]);
+
+  // Populate before paint so a delayed frame cannot overwrite the first keys.
+  useLayoutEffect(() => {
+    if (!editingId) return;
+    const target = itemsRef.current.find(it => it.id === editingId);
+    editingRolesRef.current = Boolean(target?.showGrammarRoles);
+    const editor = richEditorRef.current;
+    if (editor) {
+      const initialHtml = target?.html
+        ? sanitizeRichHtml(target.html)
+        : plainTextToHtml(target?.text || '');
+      editor.innerHTML = initialHtml;
+      editingHtmlRef.current = initialHtml;
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    } else if (blockInputRef.current) {
+      const input = blockInputRef.current;
+      input.focus();
+      const len = input.value.length;
+      input.setSelectionRange(len, len);
+    }
+  }, [editingId]);
 
   const toLogicalCoords = useCallback(
     (clientX, clientY) => {
@@ -563,7 +563,7 @@ export default function BoardStage({
     };
   }, []);
 
-  const commitInlineEdit = useCallback(() => {
+  const commitInlineEdit = useCallback(({ rolesToggled = false } = {}) => {
     const activeEditId = editingIdRef.current;
     if (!activeEditId) return;
     editingIdRef.current = null;
@@ -574,13 +574,11 @@ export default function BoardStage({
       if (target.type === 'text') {
         const rawHtml = richEditorRef.current ? richEditorRef.current.innerHTML : editingHtmlRef.current;
         const cleanHtml = sanitizeRichHtml(rawHtml);
-        const plain = (richEditorRef.current ? richEditorRef.current.innerText : editingTextRef.current)
-          .replace(/\u200b/g, '')
-          .trim();
+        const plain = (richEditorRef.current ? readEditorText(richEditorRef.current) : editingTextRef.current).trim();
         if (!plain) {
           onCommitItems(reconcileConnectedLines(itemsRef.current.filter((it) => it.id !== activeEditId), itemNodesRef.current));
           onSelectIds?.([]);
-        } else {
+        } else if (!rolesToggled || target.text !== plain || target.html !== cleanHtml) {
           onCommitItems(
             itemsRef.current.map((it) =>
               it.id === activeEditId ? { ...it, text: plain, html: cleanHtml } : it
@@ -599,6 +597,15 @@ export default function BoardStage({
     setEditingText('');
     editingHtmlRef.current = '';
   }, [onCommitItems, onSelectIds]);
+
+  // Typography buttons keep focus in the editor. When the teacher toggles
+  // the breakdown, reveal the same result that was just sent to students.
+  const editingShowsRoles = Boolean(editingId && items.find(it => it.id === editingId)?.showGrammarRoles);
+  useEffect(() => {
+    if (!editingId || !richEditorRef.current || editingShowsRoles === editingRolesRef.current) return;
+    commitInlineEdit({ rolesToggled: true });
+    if (tool === 'text') onRequestTool?.('select');
+  }, [editingId, editingShowsRoles, commitInlineEdit, onRequestTool, tool]);
 
   const openEditorForItem = useCallback((item) => {
     if (readOnly) return;
@@ -2206,7 +2213,7 @@ export default function BoardStage({
             const syncRichContent = () => {
               if (!richEditorRef.current) return;
               const rawHtml = richEditorRef.current.innerHTML;
-              const plain = richEditorRef.current.innerText.replace(/\u200b/g, '');
+              const plain = readEditorText(richEditorRef.current);
               editingHtmlRef.current = rawHtml;
               setEditingText(plain);
               onLiveItemsChange?.(
@@ -2396,50 +2403,12 @@ export default function BoardStage({
                     className="bb-richtext outline-none min-w-[240px] leading-snug select-text cursor-text"
                   />
                 ) : item.showGrammarRoles ? (
-                  <div className="flex flex-col gap-2">
-                    {analyzeSentenceRoles(item.text || '').map((lineSegs, lIdx) => {
-                      const align = item.textAlign || 'left';
-                      const justifyClass =
-                        align === 'center'
-                          ? 'justify-center'
-                          : align === 'right'
-                          ? 'justify-end'
-                          : align === 'justify'
-                          ? 'justify-between'
-                          : 'justify-start';
-                      const roleFontSize = Math.max(10, Math.round(textSize * 0.34));
-                      const roleGap = Math.max(3, Math.round(textSize * 0.1));
-                      return (
-                        <div
-                          key={lIdx}
-                          className={`flex flex-wrap items-start gap-x-[0.3em] gap-y-2 ${justifyClass}`}
-                        >
-                          {lineSegs.map((seg, sIdx) =>
-                            seg.role ? (
-                              <span key={sIdx} className="inline-flex flex-col items-center">
-                                <span className="border-b-2 border-[#16A34A] pb-[0.06em] leading-snug">
-                                  {seg.text}
-                                </span>
-                                <span
-                                  style={{
-                                    fontSize: `${roleFontSize}px`,
-                                    marginTop: `${roleGap}px`,
-                                  }}
-                                  className="font-sans font-bold text-[#15803D] leading-none whitespace-nowrap"
-                                >
-                                  {seg.role}
-                                </span>
-                              </span>
-                            ) : (
-                              <span key={sIdx} className="leading-snug">
-                                {seg.text}
-                              </span>
-                            )
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <SentenceRoles
+                    text={item.text}
+                    fontSize={textSize}
+                    align={item.textAlign}
+                    boardTheme={boardTheme}
+                  />
                 ) : (
                   <div
                     className={`bb-richtext ${resizeMode === 'fixed' ? 'h-full overflow-hidden' : ''}`}
@@ -3421,7 +3390,7 @@ export default function BoardStage({
                 document.execCommand('foreColor', false, c.hex);
                 if (richEditorRef.current) {
                   const rawHtml = richEditorRef.current.innerHTML;
-                  const plain = richEditorRef.current.innerText.replace(/\u200b/g, '');
+                  const plain = readEditorText(richEditorRef.current);
                   editingHtmlRef.current = rawHtml;
                   setEditingText(plain);
                   onLiveItemsChange?.(
