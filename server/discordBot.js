@@ -6,9 +6,47 @@ import {
   Routes,
   SlashCommandBuilder,
   ChannelType,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
 } from 'discord.js';
 
 const commands = [
+  new SlashCommandBuilder()
+    .setName('ikuti-topik')
+    .setDescription('Pilih role notifikasi topik.')
+    .addStringOption((option) =>
+      option
+        .setName('topik')
+        .setDescription('Topik yang ingin kamu ikuti.')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Kelas Gratis', value: 'Ping • Kelas Gratis' },
+          { name: 'Kelas Terjadwal', value: 'Ping • Kelas Terjadwal' },
+          { name: 'Pengumuman Kavio', value: 'Ping • Pengumuman Kavio' },
+          { name: 'Sharing Ilmu', value: 'Ping • Sharing Ilmu' },
+          { name: 'Event Komunitas', value: 'Ping • Event Komunitas' },
+          { name: 'Materi Belajar', value: 'Ping • Materi Belajar' },
+        ),
+    ),
+  new SlashCommandBuilder()
+    .setName('berhenti-topik')
+    .setDescription('Berhenti menerima role notifikasi topik.')
+    .addStringOption((option) =>
+      option
+        .setName('topik')
+        .setDescription('Topik yang ingin dihentikan.')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Kelas Gratis', value: 'Ping • Kelas Gratis' },
+          { name: 'Kelas Terjadwal', value: 'Ping • Kelas Terjadwal' },
+          { name: 'Pengumuman Kavio', value: 'Ping • Pengumuman Kavio' },
+          { name: 'Sharing Ilmu', value: 'Ping • Sharing Ilmu' },
+          { name: 'Event Komunitas', value: 'Ping • Event Komunitas' },
+          { name: 'Materi Belajar', value: 'Ping • Materi Belajar' },
+        ),
+    ),
+  new SlashCommandBuilder().setName('topik-saya').setDescription('Lihat role notifikasi yang kamu ikuti.'),
   new SlashCommandBuilder().setName('server-info').setDescription('Lihat ringkasan server.'),
   new SlashCommandBuilder()
     .setName('announce')
@@ -113,7 +151,43 @@ export async function startDiscordBot() {
   });
 
   client.on('interactionCreate', async (interaction) => {
+    if (interaction.isButton() && interaction.customId.startsWith('topic:')) {
+      const roleName = interaction.customId.slice('topic:'.length);
+      const role = interaction.guild.roles.cache.find((item) => item.name === roleName);
+      if (!role) {
+        await interaction.reply({ content: 'Role topik belum tersedia.', ephemeral: true });
+        return;
+      }
+      const member = await interaction.guild.members.fetch(interaction.user.id);
+      if (member.roles.cache.has(role.id)) {
+        await member.roles.remove(role, 'Reaction role opt-out');
+        await interaction.reply({ content: `Notifikasi **${role.name}** dimatikan.`, ephemeral: true });
+      } else {
+        await member.roles.add(role, 'Reaction role opt-in');
+        await interaction.reply({ content: `Notifikasi **${role.name}** diaktifkan.`, ephemeral: true });
+      }
+      return;
+    }
     if (!interaction.isChatInputCommand()) return;
+    if (['ikuti-topik', 'berhenti-topik', 'topik-saya'].includes(interaction.commandName)) {
+      const member = await interaction.guild.members.fetch(interaction.user.id);
+      const topicRoles = member.roles.cache.filter((role) => role.name.startsWith('Ping • '));
+      if (interaction.commandName === 'topik-saya') {
+        await interaction.reply({ content: topicRoles.size ? `Topik yang kamu ikuti:\n${topicRoles.map((role) => `• ${role.name}`).join('\n')}` : 'Kamu belum mengikuti topik apa pun.', ephemeral: true });
+      } else {
+        const roleName = interaction.options.getString('topik', true);
+        const role = interaction.guild.roles.cache.find((item) => item.name === roleName);
+        if (!role) throw new Error('Role topik belum tersedia.');
+        if (interaction.commandName === 'ikuti-topik') {
+          await member.roles.add(role, 'Opt-in notifikasi topik');
+          await interaction.reply({ content: `Kamu sekarang mengikuti **${role.name}**.`, ephemeral: true });
+        } else {
+          await member.roles.remove(role, 'Opt-out notifikasi topik');
+          await interaction.reply({ content: `Notifikasi **${role.name}** dihentikan.`, ephemeral: true });
+        }
+      }
+      return;
+    }
     if (!isAdministrator(interaction)) {
       await interaction.reply({ content: 'Perintah ini hanya untuk administrator server.', ephemeral: true });
       return;

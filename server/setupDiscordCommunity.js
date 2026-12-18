@@ -1,4 +1,13 @@
-import { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } from 'discord.js';
+import {
+  Client,
+  GatewayIntentBits,
+  ChannelType,
+  PermissionFlagsBits,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+} from 'discord.js';
 
 const guildId = process.argv[2];
 const token = process.env.DISCORD_BOT_TOKEN?.trim();
@@ -46,6 +55,7 @@ const layout = [
   {
     category: '💬 KOMUNITAS',
     channels: [
+      { name: 'pilih-notifikasi', kind: 'text' },
       { name: 'ngobrol', kind: 'text' },
       { name: 'perkenalan', kind: 'text' },
       { name: 'karya-dan-pencapaian', kind: 'text' },
@@ -58,6 +68,15 @@ const layout = [
       { name: 'Ngobrol Santai', kind: 'voice' },
     ],
   },
+];
+
+const topicRoles = [
+  ['Ping • Kelas Gratis', 2450411],
+  ['Ping • Kelas Terjadwal', 2450411],
+  ['Ping • Pengumuman Kavio', 14423100],
+  ['Ping • Sharing Ilmu', 2278485],
+  ['Ping • Event Komunitas', 15844367],
+  ['Ping • Materi Belajar', 6580335],
 ];
 
 function overwriteFor(accessRole, announcement, everyoneId) {
@@ -79,6 +98,7 @@ client.once('ready', async () => {
   const roles = await guild.roles.fetch();
   const everyoneId = guild.id;
   const accessRoles = new Map();
+  let created = 0;
 
   for (const [name, color] of [['Siswa Kavio', '#2563eb'], ['Wali Murid', '#7c3aed']]) {
     let role = roles.find((item) => item.name === name);
@@ -86,7 +106,13 @@ client.once('ready', async () => {
     accessRoles.set(name, role);
   }
 
-  let created = 0;
+  for (const [name, color] of topicRoles) {
+    if (!roles.some((role) => role.name === name)) {
+      await guild.roles.create({ name, color, hoist: false, mentionable: true, reason: 'Role notifikasi opt-in Kavio' });
+      created += 1;
+    }
+  }
+
   for (const group of layout) {
     let category = channels.find((channel) => channel.type === ChannelType.GuildCategory && channel.name === group.category);
     const accessRole = group.access ? accessRoles.get(group.access) : null;
@@ -112,6 +138,34 @@ client.once('ready', async () => {
         reason: 'Struktur komunitas belajar Kavio',
       });
       created += 1;
+    }
+  }
+
+  const communityCategory = guild.channels.cache.find((channel) => channel.type === ChannelType.GuildCategory && channel.name === '💬 KOMUNITAS');
+  const notificationChannel = guild.channels.cache.find((channel) => channel.name === 'pilih-notifikasi' && channel.parentId === communityCategory?.id);
+  if (notificationChannel) {
+    const messages = await notificationChannel.messages.fetch({ limit: 50 });
+    const alreadyPosted = messages.some((message) => message.author.id === client.user.id && message.embeds.some((embed) => embed.title === 'Atur Notifikasi Kamu'));
+    if (!alreadyPosted) {
+      const rows = [0, 1].map((rowIndex) =>
+        new ActionRowBuilder().addComponents(
+          topicRoles.slice(rowIndex * 3, rowIndex * 3 + 3).map(([name]) =>
+            new ButtonBuilder()
+              .setCustomId(`topic:${name}`)
+              .setLabel(name.replace('Ping • ', ''))
+              .setStyle(ButtonStyle.Secondary),
+          ),
+        ),
+      );
+      await notificationChannel.send({
+        embeds: [new EmbedBuilder()
+          .setColor(0x2563eb)
+          .setTitle('Atur Notifikasi Kamu')
+          .setDescription('Klik tombol topik untuk mengaktifkan atau mematikan ping. Kamu hanya akan mendapat mention dari topik yang dipilih.')
+          .setFooter({ text: 'Pilihan dapat diubah kapan saja.' })],
+        components: rows,
+      });
+      console.info('[discord-setup] Embed reaction role dikirim ke #pilih-notifikasi.');
     }
   }
 
