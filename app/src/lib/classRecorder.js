@@ -14,6 +14,9 @@ import {
 } from './boardGeometry';
 import { analyzeSentenceRoles } from './grammarEngine';
 
+const LASER_TRAIL_LIFETIME_MS = 260;
+const LASER_TRAIL_MAX_POINTS = 22;
+
 function pickSupportedMimeType() {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
@@ -309,11 +312,14 @@ export class ClassRecorder {
 
     // Live red laser trail & dot
     const now = Date.now();
-    this.laserTrail = this.laserTrail.filter((p) => now - p.ts < 420);
+    this.laserTrail = this.laserTrail.filter((p) => now - p.ts < LASER_TRAIL_LIFETIME_MS);
     if (laserPoint) {
       const last = this.laserTrail[this.laserTrail.length - 1];
       if (!last || Math.hypot(last.x - laserPoint.x, last.y - laserPoint.y) >= 2) {
-        this.laserTrail.push({ x: laserPoint.x, y: laserPoint.y, ts: now });
+        this.laserTrail = [
+          ...this.laserTrail.slice(-LASER_TRAIL_MAX_POINTS),
+          { x: laserPoint.x, y: laserPoint.y, ts: now },
+        ];
       }
     }
     if (this.laserTrail.length >= 2) {

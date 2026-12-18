@@ -55,6 +55,9 @@ import {
   distributeItems,
 } from '../lib/boardGeometry';
 
+const LASER_TRAIL_LIFETIME_MS = 260;
+const LASER_TRAIL_MAX_POINTS = 22;
+
 export default function BoardStage({
   slide,
   boardTheme = 'dark',
@@ -172,12 +175,12 @@ export default function BoardStage({
     if (!laserPoint) return;
     const now = Date.now();
     setLaserTrail((prev) => {
-      const fresh = prev.filter((p) => now - p.ts < 420);
+      const fresh = prev.filter((p) => now - p.ts < LASER_TRAIL_LIFETIME_MS);
       const last = fresh[fresh.length - 1];
       if (last && Math.hypot(last.x - laserPoint.x, last.y - laserPoint.y) < 1.5) {
         return fresh;
       }
-      return [...fresh.slice(-36), { x: laserPoint.x, y: laserPoint.y, ts: now }];
+      return [...fresh.slice(-LASER_TRAIL_MAX_POINTS), { x: laserPoint.x, y: laserPoint.y, ts: now }];
     });
   }, [laserPoint]);
 
@@ -187,7 +190,7 @@ export default function BoardStage({
     const tick = () => {
       const now = Date.now();
       setLaserTrail((prev) => {
-        const next = prev.filter((p) => now - p.ts < 420);
+        const next = prev.filter((p) => now - p.ts < LASER_TRAIL_LIFETIME_MS);
         return next.length === prev.length ? prev : next;
       });
       rafId = requestAnimationFrame(tick);
