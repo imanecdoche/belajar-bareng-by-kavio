@@ -5,7 +5,28 @@ const RTC_CONFIG = {
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
   ],
+  bundlePolicy: 'max-bundle',
+  rtcpMuxPolicy: 'require',
+  iceCandidatePoolSize: 8,
 };
+
+function tuneAudioSender(sender) {
+  if (!sender?.getParameters || !sender?.setParameters) return;
+  try {
+    const params = sender.getParameters();
+    if (!Array.isArray(params.encodings) || params.encodings.length === 0) {
+      params.encodings = [{}];
+    }
+    params.encodings = params.encodings.map((encoding) => ({
+      ...encoding,
+      maxBitrate: 64_000,
+      priority: 'high',
+    }));
+    sender.setParameters(params).catch(() => {});
+  } catch {
+    // Older WebViews may expose getParameters but reject tuning.
+  }
+}
 
 /**
  * Audio-Only WebRTC P2P manager. Strictly never requests camera/video.
@@ -18,6 +39,8 @@ export class VoiceAudioManager {
     this.onLocalAudioLevel = onLocalAudioLevel || (() => {});
     this.localStream = null;
     this.peers = new Map(); // remotePeerId -> RTCPeerConnection
+    this.initiatedPeers = new Set();
+    this.iceRestartTimers = new Map();
     this.audioEls = new Map(); // remotePeerId -> HTMLAudioElement
     this.pendingIce = new Map(); // remotePeerId -> RTCIceCandidateInit[]
     this.muted = true;
@@ -80,6 +103,9 @@ export class VoiceAudioManager {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          channelCount: 1,
+          sampleRate: 48000,
+          sampleSize: 16,
         },
         video: false,
       });
@@ -103,6 +129,7 @@ export class VoiceAudioManager {
             audioTransceiver.direction = 'sendrecv';
           }
           await audioTransceiver.sender.replaceTrack(audioTracks[0]).catch(() => {});
+          tuneAudioSender(audioTransceiver.sender);
           attached = true;
         }
 
@@ -110,7 +137,8 @@ export class VoiceAudioManager {
           const senders = pc.getSenders();
           for (const track of audioTracks) {
             if (!senders.some((s) => s.track && s.track.id === track.id)) {
-              pc.addTrack(track, stream);
+              const sender = pc.addTrack(track, stream);
+              tuneAudioSender(sender);
             }
           }
         }
@@ -199,7 +227,8 @@ export class VoiceAudioManager {
     if (!isAnswerer) {
       if (this.localStream) {
         for (const track of this.localStream.getAudioTracks()) {
-          pc.addTrack(track, this.localStream);
+          const sender = pc.addTrack(track, this.localStream);
+          tuneAudioSender(sender);
         }
       } else {
         // Allow receiving remote audio even when local mic is not yet initialized
@@ -263,17 +292,21 @@ export class VoiceAudioManager {
     };
 
     pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === 'failed' && typeof pc.restartIce === 'function') {
-        try {
-          pc.restartIce();
-        } catch {
-          // ignore
-        }
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        this.clearIceRestart(remotePeerId);
+        return;
+      }
+      if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+        this.scheduleIceRestart(remotePeerId, pc);
       }
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      if (pc.connectionState === 'connected') {
+        this.clearIceRestart(remotePeerId);
+      } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+        this.scheduleIceRestart(remotePeerId, pc);
+      } else if (pc.connectionState === 'closed') {
         this.removePeer(remotePeerId);
       }
     };
@@ -284,13 +317,42 @@ export class VoiceAudioManager {
 
   async callPeer(remotePeerId) {
     const pc = this.ensurePeerConnection(remotePeerId);
-    const offer = await pc.createOffer();
+    this.initiatedPeers.add(remotePeerId);
+    const offer = await pc.createOffer({ iceRestart: false });
     await pc.setLocalDescription(offer);
     this.rt.send({
       type: 'rtc:offer',
       targetPeerId: remotePeerId,
       sdp: offer,
     });
+  }
+
+  clearIceRestart(remotePeerId) {
+    const timer = this.iceRestartTimers.get(remotePeerId);
+    if (timer) clearTimeout(timer);
+    this.iceRestartTimers.delete(remotePeerId);
+  }
+
+  scheduleIceRestart(remotePeerId, pc) {
+    if (!this.initiatedPeers.has(remotePeerId) || this.iceRestartTimers.has(remotePeerId)) return;
+    const timer = setTimeout(async () => {
+      this.iceRestartTimers.delete(remotePeerId);
+      if (!this.peers.has(remotePeerId) || pc.connectionState === 'closed') return;
+      if (pc.signalingState !== 'stable') return;
+      try {
+        pc.restartIce?.();
+        const offer = await pc.createOffer({ iceRestart: true });
+        await pc.setLocalDescription(offer);
+        this.rt.send({
+          type: 'rtc:offer',
+          targetPeerId: remotePeerId,
+          sdp: offer,
+        });
+      } catch {
+        // The next roster or connection-state event can retry safely.
+      }
+    }, 1200);
+    this.iceRestartTimers.set(remotePeerId, timer);
   }
 
   async handleSignal(msg) {
@@ -318,10 +380,12 @@ export class VoiceAudioManager {
           if (audioTransceiver.sender.track !== audioTracks[0]) {
             await audioTransceiver.sender.replaceTrack(audioTracks[0]).catch(() => {});
           }
+          tuneAudioSender(audioTransceiver.sender);
         } else if (audioTracks[0]) {
           const senders = pc.getSenders();
           if (!senders.some((s) => s.track && s.track.id === audioTracks[0].id)) {
-            pc.addTrack(audioTracks[0], this.localStream);
+            const sender = pc.addTrack(audioTracks[0], this.localStream);
+            tuneAudioSender(sender);
           }
         }
       }
@@ -368,6 +432,8 @@ export class VoiceAudioManager {
 
   removePeer(remotePeerId) {
     this.pendingIce.delete(remotePeerId);
+    this.clearIceRestart(remotePeerId);
+    this.initiatedPeers.delete(remotePeerId);
     const pc = this.peers.get(remotePeerId);
     if (pc) {
       pc.close();
