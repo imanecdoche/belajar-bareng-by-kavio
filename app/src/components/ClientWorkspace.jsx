@@ -13,6 +13,7 @@ import {
   XIcon,
   DownloadIcon,
   MessageSquareIcon,
+  UsersIcon,
 } from './icons';
 import BoardStage from './BoardStage';
 import ChatPanel from './ChatPanel';
@@ -39,6 +40,8 @@ export default function ClientWorkspace({
   onRequestMicPermission,
   wsConnected,
   hostConnected,
+  peers = [],
+  studentNotice = '',
   latencyMs,
   snapshot,
   laserPoint,
@@ -95,6 +98,7 @@ export default function ClientWorkspace({
   const currentSlide = slides[activeSlideIndex] || createEmptySlide(1);
   const boardTheme = snapshot.boardTheme || 'light';
   const showGrid = snapshot.showGrid !== false;
+  const participantCount = peers.filter((peer) => peer?.role === 'client').length;
   const unreadChatCount = chatOpen
     ? 0
     : Math.max(
@@ -337,6 +341,10 @@ export default function ClientWorkspace({
     >
       {/* Full-Bleed 16:9 Mirroring Board */}
       <main className="w-full h-full relative">
+        <div className="pointer-events-none absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
+          <UsersIcon size={13} />
+          <span>{participantCount} peserta</span>
+        </div>
         <BoardStage
           slide={currentSlide}
           boardTheme={boardTheme}
@@ -497,11 +505,21 @@ export default function ClientWorkspace({
           </div>
         )}
 
-        {/* Subtle Teacher Voice Activity Indicator */}
-        {teacherSpeakingLevel > 0.08 && (
-          <div className="pointer-events-none absolute top-3 left-3 bg-white/95 shadow-[0_6px_20px_rgba(18,24,36,0.12)] rounded-full px-2.5 py-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--bb-live)]">
-            <VolumeIcon size={14} active className="animate-pulse" />
-            <span>Guru Berbicara</span>
+        {/* Student presence and speaker toasts */}
+        {(studentNotice || teacherSpeakingLevel > 0.08) && (
+          <div className="pointer-events-none absolute bottom-4 left-3 z-40 flex max-w-[min(82vw,300px)] flex-col items-start gap-2">
+            {studentNotice && (
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
+                <UsersIcon size={13} />
+                <span>{studentNotice}</span>
+              </div>
+            )}
+            {teacherSpeakingLevel > 0.08 && (
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#121824]/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-[0_6px_20px_rgba(18,24,36,0.18)]">
+                <VolumeIcon size={14} active className="animate-pulse" />
+                <span>{peers.find((peer) => peer?.role === 'server')?.name || 'Guru'} sedang berbicara</span>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -672,7 +690,7 @@ export default function ClientWorkspace({
 
       {/* Subtle Recording Indicator for Student */}
       {isRecording && (
-        <div className="pointer-events-none absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-bold tracking-wide">
+        <div className="pointer-events-none absolute top-12 left-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-bold tracking-wide">
           <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
           <span>REC</span>
         </div>

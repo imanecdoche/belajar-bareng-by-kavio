@@ -97,6 +97,7 @@ export default function App() {
   const [showMicPermissionModal, setShowMicPermissionModal] = useState(false);
   const [studentPointers, setStudentPointers] = useState({});
   const [studentPointerColor, setStudentPointerColor] = useState('#0052FF');
+  const [studentNotice, setStudentNotice] = useState('');
   const [blankStates, setBlankStates] = useState({});
   const [selfPeerId, setSelfPeerId] = useState(null);
 
@@ -141,6 +142,7 @@ export default function App() {
   const snapshotRef = useRef(snapshot);
   const pendingBoardSnapshotRef = useRef(null);
   const boardFlushRafRef = useRef(0);
+  const studentNoticeTimerRef = useRef(null);
   snapshotRef.current = snapshot;
   sessionRef.current = session;
   handRaisedRef.current = handRaised;
@@ -502,6 +504,10 @@ export default function App() {
           setTimeout(() => {
             setNotifications((prev) => prev.filter((n) => n.id !== id));
           }, 4000);
+        } else if (sessionRef.current?.role === 'client' && msg.role === 'client') {
+          if (studentNoticeTimerRef.current) clearTimeout(studentNoticeTimerRef.current);
+          setStudentNotice(`${msg.name || 'Peserta'} masuk ke kelas`);
+          studentNoticeTimerRef.current = setTimeout(() => setStudentNotice(''), 3200);
         } else if (sessionRef.current?.role === 'client' && msg.role === 'server' && msg.peerId) {
           hostPeerIdRef.current = msg.peerId;
           voice.callPeer(msg.peerId).catch(() => {});
@@ -526,6 +532,10 @@ export default function App() {
           setTimeout(() => {
             setNotifications((prev) => prev.filter((n) => n.id !== id));
           }, 4000);
+        } else if (sessionRef.current?.role === 'client' && msg.role === 'client') {
+          if (studentNoticeTimerRef.current) clearTimeout(studentNoticeTimerRef.current);
+          setStudentNotice(`${msg.name || 'Peserta'} keluar dari kelas`);
+          studentNoticeTimerRef.current = setTimeout(() => setStudentNotice(''), 3200);
         }
       } else if (msg.type === 'board:sync' && msg.snapshot) {
         if (sessionRef.current?.role === 'client') {
@@ -839,6 +849,8 @@ export default function App() {
     setAllStudentsMuted(false);
     setStudentPointers({});
     setStudentPointerColor('#0052FF');
+    setStudentNotice('');
+    if (studentNoticeTimerRef.current) clearTimeout(studentNoticeTimerRef.current);
     setBlankStates({});
     setChatMessages([]);
     setActivePoll(null);
@@ -1013,6 +1025,8 @@ export default function App() {
       onRequestMicPermission={handleRequestMicPermission}
       wsConnected={wsConnected}
       hostConnected={hostConnected}
+      peers={peers}
+      studentNotice={studentNotice}
       latencyMs={latencyMs}
       snapshot={snapshot}
       laserPoint={laserPoint}
