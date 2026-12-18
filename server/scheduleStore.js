@@ -405,6 +405,9 @@ export function addScheduleFeedbackByRoomCode(roomCode, { rating = 0, feedback =
     String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
   );
   if (!target) return { error: 'Jadwal kelas tidak ditemukan.', status: 404 };
+  if (target.status !== 'ended') {
+    return { error: 'Feedback tersedia setelah kelas berakhir.', status: 409 };
+  }
   const analytics = getAnalytics(target);
   analytics.feedback.push({
     rating: numericRating || null,
