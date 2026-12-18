@@ -202,11 +202,15 @@ export default function ServerWorkspace({
   const [zenLaserMode, setZenLaserMode] = useState(false);
   const prevToolBeforeZenRef = useRef('select');
   const mobileInfoTimerRef = useRef(null);
+  const chatToastTimerRef = useRef(null);
+  const lastChatToastIdRef = useRef('');
+  const chatToastReadyRef = useRef(false);
   const [isMobile, setIsMobile] = useState(() => isMobileViewport());
   const [isPortraitMobile, setIsPortraitMobile] = useState(() => isPortraitMobileViewport());
   const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
   const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [showStudentsPanel, setShowStudentsPanel] = useState(false);
+  const [chatToast, setChatToast] = useState(null);
   const [isEditingItem, setIsEditingItem] = useState(false);
   const [textStyle, setTextStyle] = useState({
     preset: 'H3',
@@ -614,6 +618,22 @@ export default function ServerWorkspace({
       setLastReadChatCount(chatMessages.length);
     }
   }, [chatOpen, chatMessages.length]);
+
+  useEffect(() => {
+    const latest = chatMessages[chatMessages.length - 1];
+    if (!latest) return;
+    if (!chatToastReadyRef.current) {
+      chatToastReadyRef.current = true;
+      lastChatToastIdRef.current = latest.id;
+      return;
+    }
+    if (latest.id === lastChatToastIdRef.current) return;
+    lastChatToastIdRef.current = latest.id;
+    if (latest.peerId === selfPeerId || chatOpen) return;
+    if (chatToastTimerRef.current) clearTimeout(chatToastTimerRef.current);
+    setChatToast({ name: latest.name || 'Peserta', text: latest.text || '' });
+    chatToastTimerRef.current = setTimeout(() => setChatToast(null), 3600);
+  }, [chatMessages, selfPeerId, chatOpen]);
 
   const handlePinChatToBoard = useCallback(
     (text) => {
@@ -2756,6 +2776,12 @@ export default function ServerWorkspace({
       )}
 
       {/* Floating Chat Panel */}
+      {chatToast && (
+        <div className="pointer-events-none fixed bottom-4 left-3 z-50 inline-flex max-w-[min(82vw,360px)] items-start gap-1.5 rounded-2xl bg-white/95 px-2.5 py-1.5 text-[11px] text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
+          <MessageSquareIcon size={13} className="mt-0.5 shrink-0 text-[#0052FF]" />
+          <span className="min-w-0"><strong>{chatToast.name}:</strong> <span className="[overflow-wrap:anywhere]">{chatToast.text}</span></span>
+        </div>
+      )}
       {chatOpen && (
         <ChatPanel
           messages={chatMessages}

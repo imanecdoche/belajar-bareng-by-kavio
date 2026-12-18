@@ -82,6 +82,7 @@ export default function ClientWorkspace({
   const [activeBlank, setActiveBlank] = useState(null);
   const [lockedToast, setLockedToast] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState(null);
+  const [chatToast, setChatToast] = useState(null);
 
   const userExitedFullscreenRef = useRef(false);
   const lastPointSentRef = useRef(0);
@@ -91,6 +92,9 @@ export default function ClientWorkspace({
   const lockedToastTimerRef = useRef(null);
   const prevBlankStatusesRef = useRef({});
   const feedbackBannerTimerRef = useRef(null);
+  const chatToastTimerRef = useRef(null);
+  const lastChatToastIdRef = useRef('');
+  const chatToastReadyRef = useRef(false);
   activeBlankRef.current = activeBlank;
 
   const slides = snapshot.slides || [];
@@ -111,6 +115,22 @@ export default function ClientWorkspace({
       setLastReadChatCount(chatMessages.length);
     }
   }, [chatOpen, chatMessages.length]);
+
+  useEffect(() => {
+    const latest = chatMessages[chatMessages.length - 1];
+    if (!latest) return;
+    if (!chatToastReadyRef.current) {
+      chatToastReadyRef.current = true;
+      lastChatToastIdRef.current = latest.id;
+      return;
+    }
+    if (latest.id === lastChatToastIdRef.current) return;
+    lastChatToastIdRef.current = latest.id;
+    if (latest.peerId === selfPeerId || chatOpen) return;
+    if (chatToastTimerRef.current) clearTimeout(chatToastTimerRef.current);
+    setChatToast({ name: latest.name || 'Peserta', text: latest.text || '' });
+    chatToastTimerRef.current = setTimeout(() => setChatToast(null), 3600);
+  }, [chatMessages, selfPeerId, chatOpen]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -506,8 +526,14 @@ export default function ClientWorkspace({
         )}
 
         {/* Student presence and speaker toasts */}
-        {(studentNotice || teacherSpeakingLevel > 0.08) && (
+        {(studentNotice || chatToast || teacherSpeakingLevel > 0.08) && (
           <div className="pointer-events-none absolute bottom-4 left-3 z-40 flex max-w-[min(82vw,300px)] flex-col items-start gap-2">
+            {chatToast && (
+              <div className="inline-flex max-w-full items-start gap-1.5 rounded-2xl bg-white/95 px-2.5 py-1.5 text-[11px] text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
+                <MessageSquareIcon size={13} className="mt-0.5 shrink-0 text-[#0052FF]" />
+                <span className="min-w-0"><strong>{chatToast.name}:</strong> <span className="[overflow-wrap:anywhere]">{chatToast.text}</span></span>
+              </div>
+            )}
             {studentNotice && (
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#121824] shadow-[0_6px_20px_rgba(18,24,36,0.14)]">
                 <UsersIcon size={13} />
