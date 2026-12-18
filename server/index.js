@@ -1049,6 +1049,45 @@ wss.on('connection', (ws) => {
     const room = rooms.get(peer.roomCode);
     if (!room) return;
 
+    if (msg.type === 'room:pause') {
+      if (peer.role !== 'server') return;
+      if (room.emptyTimer) {
+        clearTimeout(room.emptyTimer);
+        room.emptyTimer = null;
+      }
+      if (room.noHostTimer) {
+        clearTimeout(room.noHostTimer);
+        room.noHostTimer = null;
+      }
+      broadcastRoom(
+        room,
+        {
+          type: 'room:paused',
+          roomCode: room.code,
+          message: 'Sesi ditutup sementara oleh pengajar. Jadwal tetap tersedia untuk masuk kembali.',
+        },
+        peer.peerId
+      );
+      if (room.pendingRequests) {
+        for (const request of room.pendingRequests.values()) {
+          request.peer.pendingRoomCode = null;
+          sendJson(request.peer.ws, {
+            type: 'room:paused',
+            roomCode: room.code,
+            message: 'Sesi ditutup sementara oleh pengajar. Jadwal tetap tersedia untuk masuk kembali.',
+          });
+        }
+        room.pendingRequests.clear();
+      }
+      for (const participant of room.peers.values()) {
+        participant.roomCode = null;
+      }
+      room.peers.clear();
+      room.hostPeerId = null;
+      rooms.delete(room.code);
+      return;
+    }
+
     if (msg.type === 'room:end') {
       if (peer.role !== 'server') return;
       recordScheduleClassEnd(room.code, room.hostEmail, {

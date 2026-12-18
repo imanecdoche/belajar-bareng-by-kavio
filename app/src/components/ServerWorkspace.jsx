@@ -182,7 +182,6 @@ export default function ServerWorkspace({
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
-  const [showPromo, setShowPromo] = useState(false);
   const openEndConfirm = () => {
     setShowPromo(false);
     setShowEndConfirm(true);
@@ -2901,8 +2900,8 @@ export default function ServerWorkspace({
                 Keluar atau Akhiri Kelas?
               </h2>
               <p className="text-[13px] text-[#64748B] leading-relaxed">
-                Kamu bisa <strong className="text-[#121824]">keluar sementara</strong> agar guru lain dapat melanjutkan kelas{' '}
-                <span className="font-mono font-bold text-[#121824]">{roomCode}</span> (otomatis berakhir jika tanpa guru selama 5 menit), atau langsung mengakhiri kelas untuk semua siswa.
+                Sesi akan ditutup sementara untuk semua peserta. Jadwal tetap live dan bisa dimasuki lagi dengan kode{' '}
+                <span className="font-mono font-bold text-[#121824]">{roomCode}</span>.
               </p>
             </div>
             <div className="space-y-2 pt-1">
@@ -2920,20 +2919,6 @@ export default function ServerWorkspace({
               >
                 Keluar Tanpa Menutup Kelas
               </button>
-              {isAdmin && (
-                <label className="flex items-center gap-2.5 py-2 text-left text-[13px] font-semibold text-[#121824] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="peer sr-only"
-                    checked={showPromo}
-                    onChange={(event) => setShowPromo(event.target.checked)}
-                  />
-                  <span className="size-[18px] shrink-0 grid place-items-center rounded-[5px] border border-[#CBD5E1] text-transparent peer-checked:bg-[#0052FF] peer-checked:border-[#0052FF] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-[#0052FF]">
-                    <CheckIcon size={14} />
-                  </span>
-                  Tampilkan promosi setelah kelas berakhir
-                </label>
-              )}
               <button
                 type="button"
                 onClick={async () => {
@@ -2942,7 +2927,7 @@ export default function ServerWorkspace({
                     await recorderRef.current.stop();
                     onRecordingStateChange?.(false);
                   }
-                  onEndSession?.({ showPromo: isAdmin && showPromo });
+                  onEndSession?.();
                 }}
                 className="w-full h-10 px-4 rounded-xl bg-[#EF4444] text-white text-[13px] font-semibold cursor-pointer hover:bg-[#DC2626] transition"
               >
