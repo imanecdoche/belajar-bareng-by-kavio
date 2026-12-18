@@ -149,6 +149,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 - Setelah Tertarik berhasil disimpan pertama kali, dialog sukses menawarkan Gabung Saluran dan Gabung Komunitas WhatsApp. Tautan di `app/src/lib/whatsappLinks.js` juga dipakai halaman akhir kelas.
 - **Hak akses:** tombol Tertarik, Edit Jadwal, dan daftar detail partisipan hanya sesuai peran. Pemilik jadwal (atau admin) melihat nama, no HP, jenis akun, sumber tahu. Publik hanya melihat "Peserta #n". Pemilik bisa edit nama kelas, pengajar, materi, kapasitas, jadwal (riwayat perubahan tampil), **tidak bisa** ubah kode kelas. Komentar bisa dihapus pemilik.
 - Setelah kelas berakhir, pemilik melihat Analitik Kelas di detail: total peserta, puncak kehadiran, durasi, rating rata-rata, jumlah rating, dan feedback. Rating/feedback dari alur akhir kelas disimpan berdasarkan kode room.
+- Kelas yang dibuka langsung (bukan dari jadwal) juga membuat rekaman sesi internal tersembunyi dari daftar jadwal publik. Rekaman ini menyimpan ID detail, status live/ended, statistik peserta, durasi, dan feedback; setelah guru menutup kelas, aplikasi membuka detail sesi tersebut agar analitik langsung dapat dilihat tanpa menampilkan kelas spontan di daftar jadwal.
 - Tombol MASUK KELAS yang aktif berkilau di tepi saat hover atau fokus keyboard. Klik memberi umpan balik selama 480 ms (120 ms saat reduced motion) sebelum menuju formulir siswa dengan kode yang sama. Timer dibatalkan bila halaman ditinggalkan.
 - Komentar publik selebar layar dengan avatar inisial, garis utas, suka dan jumlah balasan. POST /api/schedules/:id/comments/:commentId/like menetapkan status suka untuk satu pengenal acak per profil browser dari header X-Comment-Viewer. Hash per jadwal disimpan di commentLikes di luar objek jadwal, dihapus bersama komentar. Identitas anonim tidak menjamin satu suara per orang. Menghapus data situs atau memakai profil lain memberi identitas baru.
 - **Balas** tersedia untuk semua selama komentar aktif. POST /api/schedules/:id/comments menerima parentId opsional yang harus ada pada jadwal yang sama. Komentar lama tetap tampil. Tanggal dan jam lokal dari createdAt. Garis penghubung sampai tiga tingkat, setelah itu ada kutipan yang menuju komentar asal. Balasan tetap terlihat bila induk dihapus atau keluar dari batas 200 komentar. Detail dimuat ulang tiap 3 detik termasuk saat live/berakhir.
@@ -236,17 +237,16 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 
 Urutan prioritas usulan Argon:
 
-1. **Umpan balik `/endclassprom` belum disimpan.** Rating dan teks hanya ada di state browser. Usulan: endpoint `POST /api/feedback`, simpan di `server/data/feedback.json`, tampilkan di Admin Dashboard.
-2. Alur `showPromo` telah diuji dengan dua sesi Chrome terpisah di server uji lokal. Belum diuji pada dua perangkat fisik atau melalui tunnel publik.
-3. **Auto-isi nama / 1-tap join** untuk siswa yang sudah menekan Tertarik (diusulkan, belum dibuat). Siswa akun sementara yang ganti perangkat bisa dimasukkan lewat No. HP + PIN (belum ada endpoint verifikasi PIN).
-4. Label "Pengajar" pada komentar publik yang dibalas guru. Tombol tutup komentar (`commentsDisabled`) sudah ada di server tetapi **belum ada tombolnya di UI**.
-5. Push notification belum diuji di perangkat nyata.
-6. Hosting backend permanen (domain sendiri + named tunnel atau VPS) supaya tidak bergantung PC Fatih menyala.
-7. Penyimpanan ke database sungguhan bila pengguna bertambah.
-8. SFU audio (LiveKit/mediasoup) bila kebutuhan bicara antarsiswa dan kelas besar sudah dipastikan; launcher native sudah tersedia, tetapi installer berpenanda dan rilis APK publik masih belum dibuat.
-9. Keamanan: tidak ada rate limiting. Komentar publik, Tertarik, dan login perlu dibatasi. Validasi input masih dasar.
-10. Pembayaran otomatis (saat ini manual).
-11. Tidak ada test otomatis. Verifikasi dilakukan manual dan lewat skrip Chrome headless sementara.
+1. Alur `showPromo` telah diuji dengan dua sesi Chrome terpisah di server uji lokal. Belum diuji pada dua perangkat fisik atau melalui tunnel publik.
+2. **Auto-isi nama / 1-tap join** untuk siswa yang sudah menekan Tertarik (diusulkan, belum dibuat). Siswa akun sementara yang ganti perangkat bisa dimasukkan lewat No. HP + PIN (belum ada endpoint verifikasi PIN).
+3. Label "Pengajar" pada komentar publik yang dibalas guru. Tombol tutup komentar (`commentsDisabled`) sudah ada di server tetapi **belum ada tombolnya di UI**.
+4. Push notification belum diuji di perangkat nyata.
+5. Hosting backend permanen (domain sendiri + named tunnel atau VPS) supaya tidak bergantung PC Fatih menyala.
+6. Penyimpanan ke database sungguhan bila pengguna bertambah.
+7. SFU audio (LiveKit/mediasoup) bila kebutuhan bicara antarsiswa dan kelas besar sudah dipastikan; launcher native sudah tersedia, tetapi installer berpenanda dan rilis APK publik masih belum dibuat.
+8. Keamanan: tidak ada rate limiting. Komentar publik, Tertarik, dan login perlu dibatasi. Validasi input masih dasar.
+9. Pembayaran otomatis (saat ini manual).
+10. Tidak ada test otomatis. Verifikasi dilakukan manual dan lewat skrip Chrome headless sementara.
 
 ---
 
@@ -274,6 +274,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
+| 2026-12-18 | `0f487f3` | Astra | Kelas langsung membuat rekaman sesi internal, meneruskan `scheduleId`/`isDirect`, menerima feedback `/endclassprom`, dan mengarahkan guru ke detail analitik setelah menutup kelas. Rekaman langsung tidak muncul di daftar jadwal publik. | `node --check` server, restart port 4080, `/health` 200, build frontend, serta uji fungsi sesi langsung + feedback lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji dua browser secara langsung sampai feedback tersimpan. |
 | 2026-12-17 | `feat(schedule): expose public schedule list with gated teacher tools` | Astra | Endpoint GET `/api/schedules/public` hanya field publik, ScheduledClassesPage memuat endpoint ini tanpa akun dan menampilkan Lihat Detail. Buat/Mulai/Hapus/Copy/partisipan tetap untuk pengajar/admin. | Endpoint publik, node --check, restart 4080, health, build, cap sync, Chrome tanpa akun dengan dua jadwal dan kontrol admin tersembunyi lolos. Belum uji akun non-guru tersimpan atau HP fisik. |
 | 2026-12-17 | `pending` | Astra | ScheduledClassesPage.jsx membatasi endpoint guru dan kontrol Buat/Mulai/Copy/Hapus berdasarkan role `teacher`/`admin`; pengunjung dan akun non-guru memakai daftar publik dengan `interestedCount` yang benar. | Build lolos. `npx cap sync android` gagal di lingkungan ini karena Node ENOMEM (`uv_os_get_passwd`); uji browser dan commit masih perlu dilakukan. |
 | 2026-12-17 | `pending` | Astra | Kartu publik hanya menampilkan satu tombol Lihat Detail; pencarian, filter waktu, dan pengurutan tersedia untuk semua pengunjung. | Build dan diff check perlu dijalankan; belum uji HP fisik. |

@@ -119,8 +119,8 @@ export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
   const db = loadSchedules();
   const normalized = String(teacherEmail || '').toLowerCase();
   const items = isAdmin
-    ? db.schedules
-    : db.schedules.filter((s) => String(s.teacherEmail || '').toLowerCase() === normalized);
+    ? db.schedules.filter((s) => !s.isDirect)
+    : db.schedules.filter((s) => !s.isDirect && String(s.teacherEmail || '').toLowerCase() === normalized);
 
   return items
     .slice()
@@ -143,7 +143,7 @@ export function listSchedulesForTeacher(teacherEmail, isAdmin = false) {
 
 export function listPublicSchedules() {
   const db = loadSchedules();
-  return db.schedules.map((s) => ({
+  return db.schedules.filter((s) => !s.isDirect).map((s) => ({
     id: s.id,
     roomCode: s.roomCode,
     className: s.className,
@@ -272,6 +272,50 @@ export function createSchedule({
   return record;
 }
 
+export function createDirectClassSession({
+  teacherEmail,
+  teacherName,
+  roomCode,
+  className = '',
+  settings = {},
+  allStudentsMuted = false,
+  startedAt = Date.now(),
+}) {
+  const db = loadSchedules();
+  let id = makeScheduleId();
+  while (db.schedules.some((s) => s.id === id)) id = makeScheduleId();
+  const record = {
+    id,
+    isDirect: true,
+    teacherEmail: String(teacherEmail || '').toLowerCase(),
+    teacherName: String(teacherName || 'Pengajar').trim().slice(0, 60),
+    roomCode: String(roomCode || '').trim().toUpperCase().slice(0, 12),
+    className: String(className || 'Kelas Belajar Bareng').trim().slice(0, 100),
+    material: '',
+    scheduledAt: Number(startedAt) || Date.now(),
+    settings: settings || {},
+    allStudentsMuted: Boolean(allStudentsMuted),
+    status: 'live',
+    liveStartedAt: Number(startedAt) || Date.now(),
+    commentsDisabled: false,
+    notified1h: false,
+    interested: [],
+    comments: [],
+    analytics: {
+      startedAt: Number(startedAt) || Date.now(),
+      endedAt: null,
+      participantCount: 0,
+      peakParticipants: 0,
+      durationSec: 0,
+      feedback: [],
+    },
+    createdAt: Date.now(),
+  };
+  db.schedules.push(record);
+  saveSchedules(db);
+  return record;
+}
+
 export function updateSchedule(id, teacherUser, patch = {}) {
   const db = loadSchedules();
   const idx = db.schedules.findIndex((s) => s.id === id);
@@ -352,6 +396,8 @@ export function markScheduleEndedByRoomCode(roomCode, teacherEmail = '') {
   if (!normalizedCode) return null;
   const db = loadSchedules();
   const target = db.schedules.find((schedule) =>
+    schedule.isDirect && String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  ) || db.schedules.find((schedule) =>
     String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
   );
   if (!target) return null;
@@ -370,13 +416,19 @@ export function markScheduleEndedByRoomCode(roomCode, teacherEmail = '') {
 }
 
 export function recordScheduleClassEnd(roomCode, teacherEmail = '', stats = {}) {
-  const target = markScheduleEndedByRoomCode(roomCode, teacherEmail);
-  if (!target) return null;
   const db = loadSchedules();
-  const stored = db.schedules.find((schedule) => schedule.id === target.id);
+  const stored = stats.scheduleId
+    ? db.schedules.find((schedule) => schedule.id === stats.scheduleId)
+    : db.schedules.find((schedule) =>
+      String(schedule.roomCode || '').trim().toUpperCase() === String(roomCode || '').trim().toUpperCase()
+    );
   if (!stored) return null;
+  const normalizedEmail = String(teacherEmail || '').trim().toLowerCase();
+  if (normalizedEmail && normalizedEmail !== String(stored.teacherEmail || '').toLowerCase()) return null;
+  stored.status = 'ended';
+  stored.endedAt = Number(stats.endedAt || Date.now());
   const analytics = getAnalytics(stored);
-  const endedAt = Number(stats.endedAt || stored.endedAt || Date.now());
+  const endedAt = stored.endedAt;
   const startedAt = analytics.startedAt || Number(stored.liveStartedAt || 0) || null;
   stored.analytics = {
     ...analytics,
@@ -402,6 +454,8 @@ export function addScheduleFeedbackByRoomCode(roomCode, { rating = 0, feedback =
   }
   const db = loadSchedules();
   const target = db.schedules.find((schedule) =>
+    schedule.isDirect && String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  ) || db.schedules.find((schedule) =>
     String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
   );
   if (!target) return { error: 'Jadwal kelas tidak ditemukan.', status: 404 };

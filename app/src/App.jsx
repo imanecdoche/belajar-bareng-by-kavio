@@ -441,6 +441,8 @@ export default function App() {
         setSession({
           role: msg.role,
           roomCode: msg.roomCode,
+          scheduleId: msg.scheduleId || null,
+          isDirect: Boolean(msg.isDirect),
           startedAt: msg.startedAt || Date.now(),
           hostPlan: msg.hostPlan || 'free',
           name: sessionRef.current?.pendingName || (msg.role === 'server' ? 'Kak Fatih' : 'Siswa'),
@@ -676,6 +678,7 @@ export default function App() {
         type: 'room:create',
         name,
         roomCode: roomCode || '',
+        className: trimmedClass,
         authToken: getStoredToken(),
         settings: settings || {},
         allStudentsMuted: Boolean(initMuted),
@@ -823,6 +826,7 @@ export default function App() {
 
   const handleLeaveOrEnd = useCallback(({ endRoom = true, showPromo = false } = {}) => {
     const isServer = sessionRef.current?.role === 'server';
+    const endedScheduleId = isServer && endRoom ? sessionRef.current?.scheduleId : null;
     if (isServer && endRoom) {
       realtimeRef.current?.send({ type: 'room:end', showPromo: Boolean(showPromo) });
     }
@@ -859,7 +863,12 @@ export default function App() {
     setPinPrompt(null);
     setWaitingApproval(null);
     setSelfPeerId(null);
-  }, []);
+    if (endedScheduleId) {
+      window.setTimeout(() => {
+        navigateTo(`/jadwal/${encodeURIComponent(endedScheduleId)}`);
+      }, 180);
+    }
+  }, [navigateTo]);
 
   const handleSendChat = useCallback((text) => {
     realtimeRef.current?.send({ type: 'chat:send', text });

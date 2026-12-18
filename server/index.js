@@ -20,6 +20,7 @@ import {
   listPublicSchedules,
   getPublicScheduleById,
   createSchedule,
+  createDirectClassSession,
   updateSchedule,
   markScheduleLiveByRoomCode,
   recordScheduleClassEnd,
@@ -251,6 +252,8 @@ function completeStudentJoin(room, peer, name) {
     startedAt: room.startedAt,
     pointerColor: peer.pointerColor,
     allStudentsMuted: Boolean(room.allStudentsMuted),
+    scheduleId: room.scheduleId || null,
+    isDirect: Boolean(room.isDirect),
     settings: getPublicRoomSettings(room.settings),
     snapshot: room.snapshot,
     blankStates: room.blankStates || {},
@@ -289,6 +292,7 @@ function scheduleNoHostClose(room) {
       return;
     }
     recordScheduleClassEnd(current.code, current.hostEmail, {
+      scheduleId: current.scheduleId,
       participantCount: current.participantCount || 0,
       peakParticipants: current.peakParticipants || 0,
     });
@@ -858,6 +862,8 @@ wss.on('connection', (ws) => {
           participantCount: 0,
           peakParticipants: 0,
           pointerColorIndex: 0,
+          scheduleId: null,
+          isDirect: false,
         };
         rooms.set(code, room);
       } else {
@@ -902,7 +908,24 @@ wss.on('connection', (ws) => {
       // Starting the room is the source of truth for a scheduled class. This
       // keeps public schedule pages in sync even if the teacher entered from
       // another route or the preliminary PATCH was delayed.
-      markScheduleLiveByRoomCode(code, teacherUser);
+      const linkedSchedule = markScheduleLiveByRoomCode(code, teacherUser);
+      if (!room.scheduleId && linkedSchedule) {
+        room.scheduleId = linkedSchedule.id;
+        room.isDirect = false;
+      }
+      if (!room.scheduleId && teacherUser?.email) {
+        const directSession = createDirectClassSession({
+          teacherEmail: teacherUser.email,
+          teacherName: msg.name,
+          roomCode: code,
+          className: msg.className,
+          settings: initialSettings,
+          allStudentsMuted: initialAllMuted,
+          startedAt: room.startedAt,
+        });
+        room.scheduleId = directSession.id;
+        room.isDirect = true;
+      }
 
       peer.roomCode = code;
       peer.role = 'server';
@@ -918,6 +941,8 @@ wss.on('connection', (ws) => {
         peerId: peer.peerId,
         role: 'server',
         startedAt: room.startedAt,
+        scheduleId: room.scheduleId || null,
+        isDirect: Boolean(room.isDirect),
         allStudentsMuted: Boolean(room.allStudentsMuted),
         hostPlan: room.hostPlan || 'free',
         settings: room.settings,
@@ -1046,6 +1071,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'room:end') {
       if (peer.role !== 'server') return;
       recordScheduleClassEnd(room.code, room.hostEmail, {
+        scheduleId: room.scheduleId,
         participantCount: room.participantCount || 0,
         peakParticipants: room.peakParticipants || 0,
       });
