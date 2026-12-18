@@ -1,6 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { loadEnvFile } from 'node:process';
 import { WebSocketServer } from 'ws';
+import { startDiscordBot } from './discordBot.js';
 import {
   verifyGoogleIdToken,
   authenticateWithPassword,
@@ -28,6 +30,12 @@ import {
   deleteScheduleComment,
   dispatchDueScheduleNotifications,
 } from './scheduleStore.js';
+
+try {
+  loadEnvFile(new URL('./.env', import.meta.url));
+} catch {
+  // Environment variables may be provided by the process manager instead.
+}
 
 const PORT = Number(process.env.PORT || 4080);
 
@@ -1394,6 +1402,10 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Belajar Bareng Realtime Server running on http://0.0.0.0:${PORT}`);
+  void startDiscordBot().catch((error) => {
+    const detail = [error?.name, error?.code, error?.message].filter(Boolean).join(' ') || String(error);
+    console.error('[discord] Bot gagal dijalankan:', detail);
+  });
   setInterval(() => {
     dispatchDueScheduleNotifications().catch(() => {});
   }, 30_000);

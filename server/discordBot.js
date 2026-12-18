@@ -1,0 +1,155 @@
+import {
+  Client,
+  GatewayIntentBits,
+  PermissionFlagsBits,
+  REST,
+  Routes,
+  SlashCommandBuilder,
+  ChannelType,
+} from 'discord.js';
+
+const commands = [
+  new SlashCommandBuilder().setName('server-info').setDescription('Lihat ringkasan server.'),
+  new SlashCommandBuilder()
+    .setName('announce')
+    .setDescription('Kirim pengumuman ke channel ini.')
+    .addStringOption((option) => option.setName('pesan').setDescription('Isi pengumuman.').setRequired(true)),
+  new SlashCommandBuilder().setName('members').setDescription('Lihat jumlah anggota server.'),
+  new SlashCommandBuilder()
+    .setName('channel-create')
+    .setDescription('Buat channel teks baru.')
+    .addStringOption((option) => option.setName('nama').setDescription('Nama channel.').setRequired(true))
+    .addChannelOption((option) =>
+      option
+        .setName('kategori')
+        .setDescription('Kategori tujuan (opsional).')
+        .addChannelTypes(ChannelType.GuildCategory),
+    ),
+  new SlashCommandBuilder()
+    .setName('channel-delete')
+    .setDescription('Hapus channel yang dipilih.')
+    .addChannelOption((option) => option.setName('channel').setDescription('Channel yang dihapus.').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('role-create')
+    .setDescription('Buat role baru.')
+    .addStringOption((option) => option.setName('nama').setDescription('Nama role.').setRequired(true))
+    .addStringOption((option) => option.setName('warna').setDescription('Warna hex, misalnya #2563eb.')),
+  new SlashCommandBuilder()
+    .setName('role-delete')
+    .setDescription('Hapus role yang dipilih.')
+    .addRoleOption((option) => option.setName('role').setDescription('Role yang dihapus.').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('member-kick')
+    .setDescription('Keluarkan anggota dari server.')
+    .addUserOption((option) => option.setName('anggota').setDescription('Anggota target.').setRequired(true))
+    .addStringOption((option) => option.setName('alasan').setDescription('Alasan tindakan.')),
+  new SlashCommandBuilder()
+    .setName('member-ban')
+    .setDescription('Ban anggota dari server.')
+    .addUserOption((option) => option.setName('anggota').setDescription('Anggota target.').setRequired(true))
+    .addStringOption((option) => option.setName('alasan').setDescription('Alasan tindakan.')),
+  new SlashCommandBuilder()
+    .setName('member-timeout')
+    .setDescription('Timeout anggota.')
+    .addUserOption((option) => option.setName('anggota').setDescription('Anggota target.').setRequired(true))
+    .addIntegerOption((option) =>
+      option.setName('menit').setDescription('Durasi timeout, 1-40320 menit.').setRequired(true).setMinValue(1).setMaxValue(40320),
+    )
+    .addStringOption((option) => option.setName('alasan').setDescription('Alasan tindakan.')),
+].map((command) => command.setDefaultMemberPermissions(PermissionFlagsBits.Administrator).toJSON());
+
+function isAdministrator(interaction) {
+  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
+}
+
+async function registerCommands(clientId, guildId, token) {
+  const rest = new REST({ version: '10' }).setToken(token);
+  const route = guildId
+    ? Routes.applicationGuildCommands(clientId, guildId)
+    : Routes.applicationCommands(clientId);
+  await rest.put(route, { body: commands });
+}
+
+export async function startDiscordBot() {
+  const token = process.env.DISCORD_BOT_TOKEN?.trim();
+  if (!token) {
+    console.info('[discord] DISCORD_BOT_TOKEN belum diatur; bot tidak dijalankan.');
+    return null;
+  }
+
+  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+  client.once('ready', async (readyClient) => {
+    try {
+      await registerCommands(readyClient.user.id, process.env.DISCORD_GUILD_ID?.trim(), token);
+      console.info(`[discord] Bot aktif sebagai ${readyClient.user.tag}. Perintah admin terdaftar.`);
+    } catch (error) {
+      console.error('[discord] Gagal mendaftarkan perintah:', error.message);
+    }
+  });
+
+  client.on('interactionCreate', async (interaction) => {
+    if (!interaction.isChatInputCommand()) return;
+    if (!isAdministrator(interaction)) {
+      await interaction.reply({ content: 'Perintah ini hanya untuk administrator server.', ephemeral: true });
+      return;
+    }
+
+    try {
+      if (interaction.commandName === 'server-info') {
+        await interaction.reply({
+          content: `**${interaction.guild.name}**\nAnggota: ${interaction.guild.memberCount}\nChannel: ${interaction.guild.channels.cache.size}\nRole: ${interaction.guild.roles.cache.size}`,
+          ephemeral: true,
+        });
+      } else if (interaction.commandName === 'announce') {
+        await interaction.channel.send({ content: interaction.options.getString('pesan', true) });
+        await interaction.reply({ content: 'Pengumuman terkirim.', ephemeral: true });
+      } else if (interaction.commandName === 'members') {
+        const members = await interaction.guild.members.fetch();
+        await interaction.reply({ content: `Total anggota terdeteksi: ${members.size}.`, ephemeral: true });
+      } else if (interaction.commandName === 'channel-create') {
+        const channel = await interaction.guild.channels.create({
+          name: interaction.options.getString('nama', true),
+          type: ChannelType.GuildText,
+          parent: interaction.options.getChannel('kategori')?.id,
+        });
+        await interaction.reply({ content: `Channel dibuat: ${channel}.`, ephemeral: true });
+      } else if (interaction.commandName === 'channel-delete') {
+        const channel = interaction.options.getChannel('channel', true);
+        await channel.delete('Dihapus oleh administrator melalui Kavio Assistant');
+        await interaction.reply({ content: 'Channel dihapus.', ephemeral: true });
+      } else if (interaction.commandName === 'role-create') {
+        const color = interaction.options.getString('warna')?.trim();
+        const role = await interaction.guild.roles.create({
+          name: interaction.options.getString('nama', true),
+          color: color || undefined,
+          reason: 'Dibuat oleh administrator melalui Kavio Assistant',
+        });
+        await interaction.reply({ content: `Role dibuat: ${role}.`, ephemeral: true });
+      } else if (interaction.commandName === 'role-delete') {
+        const role = interaction.options.getRole('role', true);
+        await role.delete('Dihapus oleh administrator melalui Kavio Assistant');
+        await interaction.reply({ content: 'Role dihapus.', ephemeral: true });
+      } else if (interaction.commandName === 'member-kick') {
+        const member = await interaction.guild.members.fetch(interaction.options.getUser('anggota', true).id);
+        await member.kick(interaction.options.getString('alasan') || 'Tindakan administrator');
+        await interaction.reply({ content: 'Anggota dikeluarkan.', ephemeral: true });
+      } else if (interaction.commandName === 'member-ban') {
+        const user = interaction.options.getUser('anggota', true);
+        await interaction.guild.members.ban(user, { reason: interaction.options.getString('alasan') || 'Tindakan administrator' });
+        await interaction.reply({ content: 'Anggota diban.', ephemeral: true });
+      } else if (interaction.commandName === 'member-timeout') {
+        const member = await interaction.guild.members.fetch(interaction.options.getUser('anggota', true).id);
+        const minutes = interaction.options.getInteger('menit', true);
+        await member.timeout(minutes * 60 * 1000, interaction.options.getString('alasan') || 'Tindakan administrator');
+        await interaction.reply({ content: `Timeout diterapkan selama ${minutes} menit.`, ephemeral: true });
+      }
+    } catch (error) {
+      const content = `Gagal menjalankan perintah: ${error.message}`;
+      if (interaction.replied || interaction.deferred) await interaction.followUp({ content, ephemeral: true });
+      else await interaction.reply({ content, ephemeral: true });
+    }
+  });
+
+  await client.login(token);
+  return client;
+}
