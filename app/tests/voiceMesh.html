@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Uji audio kelas</title>
+<button>Uji 3 peserta dengan nada buatan</button>
+<pre></pre>
+<script type="module">
+  import { testVoiceMesh } from './voiceMesh.js';
+  const button = document.querySelector('button');
+  const output = document.querySelector('pre');
+  button.onclick = async () => {
+    output.textContent = '';
+    button.disabled = true;
+    try {
+      await testVoiceMesh(line => { output.textContent += line + '\n'; });
+      output.textContent += 'PASS';
+    } catch (error) {
+      output.textContent += 'FAIL ' + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+</script>

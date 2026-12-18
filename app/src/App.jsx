@@ -288,9 +288,6 @@ export default function App() {
           setMicPermissionGranted(true);
           setShowMicPermissionModal(false);
         }
-        if (sessionRef.current?.role === 'client') {
-          rt.send({ type: 'mic:status', muted: Boolean(muted) });
-        }
       },
       onLocalAudioLevel: (lvl) => setLocalAudioLevel(lvl),
       onRemoteAudioLevel: (peerId, lvl) => {
@@ -298,19 +295,11 @@ export default function App() {
           setTeacherSpeakingLevel(lvl);
         }
       },
-      shouldTrackRemoteAudioLevel: () => sessionRef.current?.role === 'client',
-      // Student audio is sent directly between student browsers. The teacher
-      // link remains available for speaking indicators and fallback status.
-      shouldForwardRemoteAudio: () => false,
+      shouldTrackRemoteAudioLevel: id => rt.role === 'client' && id === hostPeerIdRef.current,
     });
 
     realtimeRef.current = rt;
     voiceRef.current = voice;
-
-    const shouldInitiateStudentAudio = (remotePeerId) => {
-      const localPeerId = rt.peerId;
-      return Boolean(localPeerId && remotePeerId && String(localPeerId) < String(remotePeerId));
-    };
 
     wsHandlerRef.current = (msg) => {
       if (msg.type === 'ws:status') {
@@ -471,38 +460,19 @@ export default function App() {
           name: sessionRef.current?.pendingName || (msg.role === 'server' ? 'Kak Fatih' : 'Siswa'),
         });
 
-        // Keep the teacher link for speaking indicators, then connect each
-        // student pair directly. Only the lexicographically smaller peer ID
-        // creates the offer, preventing offer glare.
-        if (msg.role === 'client') {
-          requestMobileLandscape();
-          hostPeerIdRef.current = msg.hostPeerId || null;
-          setHostConnected(Boolean(msg.hostPeerId));
-          voice.initMicrophone({ startMuted: true }).then((ok) => {
-            if (ok) {
-              setMicPermissionGranted(true);
-              setShowMicPermissionModal(false);
-            } else {
-              setShowMicPermissionModal(true);
-            }
-            if (msg.hostPeerId && msg.hostPeerId !== msg.peerId) {
-              voice.callPeer(msg.hostPeerId).catch(() => {});
-            }
-            for (const participant of msg.peers || []) {
-              if (
-                participant?.role === 'client' &&
-                participant.peerId !== msg.peerId &&
-                shouldInitiateStudentAudio(participant.peerId)
-              ) {
-                voice.callPeer(participant.peerId).catch(() => {});
-              }
-            }
+        const student = msg.role === 'client';
+        const reconnecting = Boolean(voice.selfId);
+        requestMobileLandscape();
+        hostPeerIdRef.current = student ? msg.hostPeerId || null : msg.peerId;
+        setHostConnected(!student || Boolean(msg.hostPeerId));
+        // Receiving audio must not wait for a microphone decision.
+        voice.joinRoom(msg);
+        if (reconnecting) {
+          voice.setMuted(voice.muted);
+        } else {
+          voice.initMicrophone({ startMuted: student }).then(ok => {
+            if (student && voice.selfId === msg.peerId) setShowMicPermissionModal(!ok);
           });
-        } else if (msg.role === 'server') {
-          requestMobileLandscape();
-          hostPeerIdRef.current = msg.peerId || null;
-          setHostConnected(true);
-          voice.initMicrophone({ startMuted: false }).catch(() => {});
         }
       } else if (msg.type === 'room:roster') {
         const roster = msg.peers || [];
@@ -513,32 +483,13 @@ export default function App() {
         if (typeof msg.allStudentsMuted === 'boolean') {
           setAllStudentsMuted(msg.allStudentsMuted);
         }
-        // Heal the teacher link and every direct student-to-student link from
-        // the latest roster. Failed links are removed before retrying.
-        if (sessionRef.current?.role === 'client') {
-          const host = roster.find((p) => p?.role === 'server');
-          const desiredPeers = new Set();
-          if (host?.peerId) {
-            hostPeerIdRef.current = host.peerId;
-            desiredPeers.add(host.peerId);
-          }
-          for (const participant of roster) {
-            if (participant?.role === 'client' && participant.peerId !== rt.peerId) {
-              desiredPeers.add(participant.peerId);
-            }
-          }
-          for (const peerId of voice.peers.keys()) {
-            if (!desiredPeers.has(peerId)) voice.removePeer(peerId);
-          }
-          for (const peerId of desiredPeers) {
-            if (peerId === rt.peerId || voice.hasPeer(peerId)) continue;
-            if (peerId === host?.peerId || shouldInitiateStudentAudio(peerId)) {
-              voice.callPeer(peerId).catch(() => {});
-            }
-          }
+        if (rt.role === 'client') {
+          hostPeerIdRef.current = roster.find(p => p.role === 'server')?.peerId || null;
         }
+        voice.syncRoster(roster);
       } else if (msg.type === 'peer:joined') {
-        // Teacher receives notification + chime; Student initiates WebRTC offer (zero glare)
+        if (msg.role === 'server') hostPeerIdRef.current = msg.peerId;
+        voice.addParticipant(msg);
         if (sessionRef.current?.role === 'server' && msg.role === 'client') {
           const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
           setNotifications((prev) => [
@@ -553,12 +504,6 @@ export default function App() {
           if (studentNoticeTimerRef.current) clearTimeout(studentNoticeTimerRef.current);
           setStudentNotice(`${msg.name || 'Peserta'} masuk ke kelas`);
           studentNoticeTimerRef.current = setTimeout(() => setStudentNotice(''), 3200);
-          if (msg.peerId && shouldInitiateStudentAudio(msg.peerId)) {
-            voice.callPeer(msg.peerId).catch(() => {});
-          }
-        } else if (sessionRef.current?.role === 'client' && msg.role === 'server' && msg.peerId) {
-          hostPeerIdRef.current = msg.peerId;
-          voice.callPeer(msg.peerId).catch(() => {});
         }
       } else if (msg.type === 'peer:left') {
         if (msg.peerId) {
@@ -660,7 +605,7 @@ export default function App() {
         if (msg.feedbackEvent === 'correct') playCorrectSound();
         else if (msg.feedbackEvent === 'retry') playRetrySound();
       } else if (msg.type === 'rtc:offer' || msg.type === 'rtc:answer' || msg.type === 'rtc:ice') {
-        voice.handleSignal(msg).catch(() => {});
+        voice.handleSignal(msg);
       }
     };
 
@@ -677,6 +622,7 @@ export default function App() {
 
   const handleStartServer = useCallback(
     ({ name, roomCode, className = '', templateSnapshot = null, settings, allStudentsMuted: initMuted }) => {
+      voiceRef.current?.enablePlayback();
       requestMobileLandscape();
       setConnecting(true);
       setErrorMessage('');
@@ -735,6 +681,7 @@ export default function App() {
   );
 
   const handleJoinClient = useCallback(({ name, roomCode, pin }) => {
+    voiceRef.current?.enablePlayback();
     requestMobileLandscape();
     setConnecting(true);
     setErrorMessage('');

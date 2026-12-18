@@ -7,7 +7,7 @@ const RTC_CONFIG = {
   ],
   bundlePolicy: 'max-bundle',
   rtcpMuxPolicy: 'require',
-  iceCandidatePoolSize: 8,
+  iceCandidatePoolSize: 0,
 };
 
 function tuneAudioSender(sender) {
@@ -34,66 +34,42 @@ function tuneAudioSender(sender) {
 export class VoiceAudioManager {
   constructor(
     realtimeClient,
-    {
-      onStatus,
-      onRemoteAudioLevel,
-      onLocalAudioLevel,
-      shouldTrackRemoteAudioLevel,
-      shouldForwardRemoteAudio,
-    } = {}
+    { onStatus, onRemoteAudioLevel, onLocalAudioLevel, shouldTrackRemoteAudioLevel } = {}
   ) {
     this.rt = realtimeClient;
     this.onStatus = onStatus || (() => {});
     this.onRemoteAudioLevel = onRemoteAudioLevel || (() => {});
     this.onLocalAudioLevel = onLocalAudioLevel || (() => {});
     this.shouldTrackRemoteAudioLevel = shouldTrackRemoteAudioLevel || (() => true);
-    this.shouldForwardRemoteAudio = shouldForwardRemoteAudio || (() => false);
     this.localStream = null;
-    this.peers = new Map(); // remotePeerId -> RTCPeerConnection
-    this.initiatedPeers = new Set();
-    this.iceRestartTimers = new Map();
-    this.audioEls = new Map(); // remotePeerId -> HTMLAudioElement
-    this.playbackStreams = new Map(); // remotePeerId -> mixed MediaStream
-    this.remoteMeterTimers = new Map();
-    this.remoteSourceStreams = new Map(); // sourcePeerId -> MediaStream, used by teacher relay
-    this.forwardedTracks = new Map(); // targetPeerId -> sourcePeerId -> trackId -> RTCRtpSender
-    this.pendingIce = new Map(); // remotePeerId -> RTCIceCandidateInit[]
+    this.peers = new Map();
+    this.selfId = null;
     this.muted = true;
     this.audioCtx = null;
     this.localMeterTimer = null;
+    this.micRequest = null;
     this.micAvailable = false;
     this.micNotice = '';
-    this.unlockBound = null;
+    this.unlockPlayback = this.unlockPlayback.bind(this);
   }
 
-  attachUnlockListeners() {
-    if (this.unlockBound || typeof window === 'undefined') return;
-    this.unlockBound = () => {
-      this.unlockPlayback();
-    };
-    window.addEventListener('pointerdown', this.unlockBound, { passive: true });
-    window.addEventListener('keydown', this.unlockBound, { passive: true });
-  }
-
-  detachUnlockListeners() {
-    if (!this.unlockBound || typeof window === 'undefined') return;
-    window.removeEventListener('pointerdown', this.unlockBound);
-    window.removeEventListener('keydown', this.unlockBound);
-    this.unlockBound = null;
+  // Called from the join gesture, before fullscreen or the permission prompt.
+  enablePlayback() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx && !this.audioCtx) {
+      try { this.audioCtx = new AudioCtx(); } catch { /* use the audio elements */ }
+    }
+    window.addEventListener('click', this.unlockPlayback, true);
+    window.addEventListener('keydown', this.unlockPlayback, true);
+    this.unlockPlayback();
   }
 
   unlockPlayback() {
-    try {
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume().catch(() => {});
-      }
-    } catch {
-      // ignore
+    if (['suspended', 'interrupted'].includes(this.audioCtx?.state)) {
+      this.audioCtx.resume().catch(() => {});
     }
-    for (const audioEl of this.audioEls.values()) {
-      if (audioEl && audioEl.paused) {
-        audioEl.play().catch(() => {});
-      }
+    for (const { audio } of this.peers.values()) {
+      if (audio?.paused && !audio.muted) audio.play().catch(() => {});
     }
   }
 
@@ -102,18 +78,29 @@ export class VoiceAudioManager {
       this.setMuted(startMuted);
       return true;
     }
-
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      this.micAvailable = false;
-      this.muted = true;
+    this.muted = startMuted;
+    if (this.micRequest) return this.micRequest.promise;
+    if (!navigator.mediaDevices?.getUserMedia) {
       this.micNotice =
         'Mikrofon browser butuh HTTPS/APK native (pada HTTP LAN hanya mode dengar & mirroring papan).';
-      this.onStatus({ micAvailable: false, muted: true, notice: this.micNotice });
+      this.setMuted(true);
       return false;
     }
 
+    const request = {};
+    this.micRequest = request;
+    request.promise = this.acquireMicrophone(request);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      return await request.promise;
+    } finally {
+      if (this.micRequest === request) this.micRequest = null;
+    }
+  }
+
+  async acquireMicrophone(request) {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
@@ -124,54 +111,39 @@ export class VoiceAudioManager {
         },
         video: false,
       });
-      this.localStream = stream;
-      this.micAvailable = true;
-      this.micNotice = '';
-      this.setMuted(startMuted);
-      this.startLocalMeter(stream);
-
-      // Attach or upgrade audio tracks on any existing peer connections and renegotiate
-      const audioTracks = stream.getAudioTracks();
-      for (const [remotePeerId, pc] of this.peers.entries()) {
-        let attached = false;
-        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
-        const audioTransceiver = transceivers.find(
-          (t) => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio'
-        );
-
-        if (audioTransceiver && audioTracks[0]) {
-          if (audioTransceiver.direction === 'recvonly') {
-            audioTransceiver.direction = 'sendrecv';
-          }
-          await audioTransceiver.sender.replaceTrack(audioTracks[0]).catch(() => {});
-          tuneAudioSender(audioTransceiver.sender);
-          attached = true;
-        }
-
-        if (!attached) {
-          const senders = pc.getSenders();
-          for (const track of audioTracks) {
-            if (!senders.some((s) => s.track && s.track.id === track.id)) {
-              const sender = pc.addTrack(track, stream);
-              tuneAudioSender(sender);
-            }
-          }
-        }
-
-        // Renegotiate so the remote peer receives the newly added audio track
-        this.callPeer(remotePeerId).catch(() => {});
-      }
-      return true;
     } catch (err) {
-      this.micAvailable = false;
-      this.muted = true;
-      this.micNotice =
-        err?.name === 'NotAllowedError'
-          ? 'Izin mikrofon ditolak browser. Papan mirroring tetap aktif.'
-          : 'Mikrofon tidak terdeteksi. Papan mirroring tetap aktif.';
-      this.onStatus({ micAvailable: false, muted: true, notice: this.micNotice });
+      if (this.micRequest !== request) return false;
+      this.micNotice = err?.name === 'NotAllowedError'
+        ? 'Izin mikrofon ditolak browser. Papan mirroring tetap aktif.'
+        : 'Mikrofon tidak terdeteksi. Papan mirroring tetap aktif.';
+      this.setMuted(true);
       return false;
     }
+    if (this.micRequest !== request) {
+      stream.getTracks().forEach(track => track.stop());
+      return false;
+    }
+    this.localStream = stream;
+    this.micAvailable = true;
+    this.micNotice = '';
+    this.setMuted(this.muted);
+    this.startLocalMeter(stream);
+    const [track] = stream.getAudioTracks();
+    track.onended = () => {
+      if (this.localStream !== stream) return;
+      clearInterval(this.localMeterTimer);
+      this.localMeterTimer = null;
+      this.onLocalAudioLevel(0);
+      this.localStream = null;
+      this.micAvailable = false;
+      this.setMuted(true);
+    };
+    // A mic may arrive before, during, or long after offer/answer. It never
+    // starts a second negotiation or changes who initiates the connection.
+    await Promise.all([...this.peers.values()].map(link =>
+      this.enqueue(link, () => this.attachMic(link))
+    ));
+    return this.localStream === stream;
   }
 
   setMuted(nextMuted) {
@@ -181,10 +153,11 @@ export class VoiceAudioManager {
         track.enabled = !this.muted;
       }
     }
-    this.rt.send({ type: 'mic:status', muted: this.muted });
+    const muted = this.muted || !this.micAvailable;
+    if (this.selfId) this.rt.send({ type: 'mic:status', muted });
     this.onStatus({
       micAvailable: this.micAvailable,
-      muted: this.muted,
+      muted,
       notice: this.micNotice,
     });
   }
@@ -217,368 +190,257 @@ export class VoiceAudioManager {
     }
   }
 
-  async flushPendingIce(remotePeerId, pc) {
-    const queue = this.pendingIce.get(remotePeerId);
-    if (!queue || queue.length === 0) return;
-    this.pendingIce.delete(remotePeerId);
-    for (const candidate of queue) {
-      await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+  joinRoom({ peerId, role, peers }) {
+    if (this.selfId !== peerId) {
+      for (const id of this.peers.keys()) this.removePeer(id);
+    }
+    this.selfId = peerId;
+    this.role = role;
+    this.syncRoster(peers || []);
+  }
+
+  syncRoster(roster) {
+    const present = new Set(roster.map(p => p.peerId));
+    for (const id of this.peers.keys()) {
+      if (!present.has(id)) this.removePeer(id);
+    }
+    for (const participant of roster) this.addParticipant(participant);
+  }
+
+  addParticipant({ peerId, role }) {
+    if (!this.selfId || !peerId || peerId === this.selfId || this.peers.has(peerId)) return;
+    // One offerer per pair, compatible with older students calling the teacher.
+    const initiator = this.role === 'client' && (role === 'server' || this.selfId < peerId);
+    let pc;
+    try {
+      pc = new RTCPeerConnection(RTC_CONFIG);
+      // Reserve both directions even if microphone access is still pending.
+      // replaceTrack cannot upgrade a recvonly offer.
+      if (initiator) pc.addTransceiver('audio', { direction: 'sendrecv' });
+    } catch (error) {
+      pc?.close();
+      console.warn('Gagal membuka koneksi audio', error.name);
+      return;
+    }
+    const link = {
+      id: peerId, pc, initiator, pendingIce: [], signals: Promise.resolve(),
+      retries: 0, timer: null, audio: null, meter: null,
+    };
+    this.peers.set(peerId, link);
+
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) this.send(link, { type: 'rtc:ice', candidate });
+    };
+    pc.ontrack = ({ track }) => {
+      if (track.kind === 'audio' && this.isCurrent(link)) this.playTrack(link, track);
+    };
+    pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => this.updateConnection(link);
+    if (initiator) this.enqueue(link, () => this.offer(link));
+  }
+
+  updateConnection(link) {
+    if (!this.isCurrent(link)) return;
+    const { pc } = link;
+    const states = [pc.iceConnectionState, pc.connectionState];
+    if (states.includes('disconnected') || states.includes('failed')) {
+      this.retry(link, 1800);
+      return;
+    }
+    const connected = pc.connectionState === 'connected' ||
+      (!pc.connectionState && ['connected', 'completed'].includes(pc.iceConnectionState));
+    if (pc.signalingState === 'stable' && connected) {
+      clearTimeout(link.timer);
+      link.retries = 0;
     }
   }
 
-  hasPeer(remotePeerId) {
-    const pc = this.peers.get(remotePeerId);
-    if (!pc) return false;
-    return ['new', 'connecting', 'connected'].includes(pc.connectionState);
+  isCurrent(link) {
+    return this.peers.get(link.id) === link;
   }
 
-  ensurePeerConnection(remotePeerId, { isAnswerer = false } = {}) {
-    if (this.peers.has(remotePeerId)) {
-      return this.peers.get(remotePeerId);
+  send(link, message) {
+    if (this.isCurrent(link)) this.rt.send({ ...message, targetPeerId: link.id });
+  }
+
+  // Serialize SDP changes and trickled ICE for this pair only.
+  enqueue(link, task) {
+    link.signals = link.signals.then(() => {
+      if (this.isCurrent(link)) return task();
+    }).catch(error => {
+      if (!this.isCurrent(link)) return;
+      console.warn('Negosiasi audio gagal', error.name);
+      this.retry(link, 1800);
+    });
+    return link.signals;
+  }
+
+  async attachMic(link) {
+    const track = this.localStream?.getAudioTracks()[0];
+    const sender = link.pc.getTransceivers().find(t => t.receiver.track.kind === 'audio')?.sender;
+    if (!sender || !track || sender.track === track) return;
+    try {
+      await sender.replaceTrack(track);
+      tuneAudioSender(sender);
+    } catch (error) {
+      if (this.isCurrent(link)) console.warn('Gagal memasang mikrofon', error.name);
     }
+  }
 
-    const pc = new RTCPeerConnection(RTC_CONFIG);
-
-    if (!isAnswerer) {
-      if (this.localStream) {
-        for (const track of this.localStream.getAudioTracks()) {
-          const sender = pc.addTrack(track, this.localStream);
-          tuneAudioSender(sender);
-        }
-      } else {
-        // Allow receiving remote audio even when local mic is not yet initialized
-        pc.addTransceiver('audio', { direction: 'recvonly' });
-      }
+  async offer(link, restart = false) {
+    const { pc } = link;
+    if (pc.signalingState === 'stable') {
+      await this.attachMic(link);
+      const offer = await pc.createOffer({ iceRestart: restart });
+      await pc.setLocalDescription(offer);
+    } else if (pc.signalingState !== 'have-local-offer') {
+      return;
     }
+    // With a missing answer, resend the same offer (including gathered ICE).
+    // Rolling it back can invalidate the transport already accepted remotely.
+    this.send(link, { type: 'rtc:offer', sdp: pc.localDescription });
+    // Also recover a lost answer or a connection stuck in "new".
+    this.retry(link, Math.min(30000, 8000 * (1 + link.retries)));
+  }
 
-    pc.onicecandidate = (e) => {
-      if (e.candidate) {
-        this.rt.send({
-          type: 'rtc:ice',
-          targetPeerId: remotePeerId,
-          candidate: e.candidate,
-        });
-      }
-    };
+  retry(link, delay) {
+    if (!link.initiator || !this.isCurrent(link)) return;
+    clearTimeout(link.timer);
+    link.timer = setTimeout(() => {
+      this.enqueue(link, () => {
+        link.retries += 1;
+        return this.offer(link, true);
+      });
+    }, delay);
+  }
 
-    pc.ontrack = (e) => {
-      const remoteStream =
-        e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
-
-      if (this.shouldForwardRemoteAudio()) {
-        this.remoteSourceStreams.set(remotePeerId, remoteStream);
-        this.forwardRemoteAudio(remotePeerId, remoteStream);
-      }
-
-      let audioEl = this.audioEls.get(remotePeerId);
-      if (!audioEl) {
-        audioEl = document.createElement('audio');
-        audioEl.autoplay = true;
-        audioEl.playsInline = true;
-        audioEl.setAttribute('autoplay', '');
-        audioEl.setAttribute('playsinline', '');
-        audioEl.muted = false;
-        audioEl.volume = 1;
-        document.body.appendChild(audioEl);
-        this.audioEls.set(remotePeerId, audioEl);
-      }
-      let playbackStream = this.playbackStreams.get(remotePeerId);
-      if (!playbackStream) {
-        playbackStream = new MediaStream();
-        this.playbackStreams.set(remotePeerId, playbackStream);
-      }
-      if (!playbackStream.getTracks().some((track) => track.id === e.track.id)) {
-        playbackStream.addTrack(e.track);
-      }
-      audioEl.srcObject = playbackStream;
-      this.attachUnlockListeners();
-      audioEl.play().catch(() => {});
-
-      try {
-        if (!this.shouldTrackRemoteAudioLevel()) return;
-        if (this.remoteMeterTimers.has(remotePeerId)) return;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          this.audioCtx = this.audioCtx || new AudioCtx();
-          const src = this.audioCtx.createMediaStreamSource(playbackStream);
-          const analyser = this.audioCtx.createAnalyser();
-          analyser.fftSize = 256;
-          src.connect(analyser);
-          const buf = new Uint8Array(analyser.frequencyBinCount);
-          const timer = setInterval(() => {
-            if (!this.peers.has(remotePeerId)) {
-              clearInterval(timer);
-              return;
-            }
-            analyser.getByteFrequencyData(buf);
-            let sum = 0;
-            for (let i = 0; i < buf.length; i += 1) sum += buf[i];
-            this.onRemoteAudioLevel(remotePeerId, Math.min(1, sum / buf.length / 55));
-          }, 100);
-          this.remoteMeterTimers.set(remotePeerId, timer);
+  handleSignal(msg) {
+    const link = this.peers.get(msg.fromPeerId);
+    if (!link) return Promise.resolve();
+    return this.enqueue(link, async () => {
+      const { pc } = link;
+      if (msg.type === 'rtc:ice' && msg.candidate) {
+        if (!pc.remoteDescription || pc.signalingState === 'have-local-offer') {
+          link.pendingIce.push(msg.candidate);
+        } else {
+          await pc.addIceCandidate(msg.candidate).catch(() => {});
         }
-      } catch {
-        // ignore
-      }
-    };
-
-    pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-        this.clearIceRestart(remotePeerId);
         return;
       }
-      if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
-        this.scheduleIceRestart(remotePeerId, pc);
+      if (msg.type === 'rtc:offer') {
+        if (pc.signalingState !== 'stable') return;
+        await pc.setRemoteDescription(msg.sdp);
+        const audio = pc.getTransceivers().find(t => t.receiver.track.kind === 'audio');
+        if (!audio) return;
+        audio.direction = 'sendrecv';
+        await this.attachMic(link);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        this.send(link, { type: 'rtc:answer', sdp: pc.localDescription });
+      } else if (msg.type === 'rtc:answer' && pc.signalingState === 'have-local-offer') {
+        await pc.setRemoteDescription(msg.sdp);
+        // An ICE restart may keep the previous transport connected without
+        // firing another state change. Cancel its watchdog once stable.
+        this.updateConnection(link);
+      } else {
+        return;
       }
-    };
-
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected') {
-        this.clearIceRestart(remotePeerId);
-      } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
-        this.scheduleIceRestart(remotePeerId, pc);
-      } else if (pc.connectionState === 'closed') {
-        this.removePeer(remotePeerId);
+      for (const candidate of link.pendingIce.splice(0)) {
+        await pc.addIceCandidate(candidate).catch(() => {});
       }
-    };
-
-    this.peers.set(remotePeerId, pc);
-    return pc;
-  }
-
-  addForwardedTracks(targetPeerId, sourcePeerId, stream) {
-    if (!stream?.getAudioTracks || targetPeerId === sourcePeerId) return false;
-    const pc = this.peers.get(targetPeerId);
-    if (!pc || pc.connectionState === 'closed') return false;
-    let targetSources = this.forwardedTracks.get(targetPeerId);
-    if (!targetSources) {
-      targetSources = new Map();
-      this.forwardedTracks.set(targetPeerId, targetSources);
-    }
-    let sourceTracks = targetSources.get(sourcePeerId);
-    if (!sourceTracks) {
-      sourceTracks = new Map();
-      targetSources.set(sourcePeerId, sourceTracks);
-    }
-    let changed = false;
-    for (const track of stream.getAudioTracks()) {
-      if (sourceTracks.has(track.id)) continue;
-      const sender = pc.addTrack(track, stream);
-      tuneAudioSender(sender);
-      sourceTracks.set(track.id, sender);
-      changed = true;
-    }
-    return changed;
-  }
-
-  attachForwardedStreams(targetPeerId) {
-    if (!this.shouldForwardRemoteAudio()) return false;
-    let changed = false;
-    for (const [sourcePeerId, stream] of this.remoteSourceStreams.entries()) {
-      if (this.addForwardedTracks(targetPeerId, sourcePeerId, stream)) changed = true;
-    }
-    return changed;
-  }
-
-  forwardRemoteAudio(sourcePeerId, stream) {
-    if (!this.shouldForwardRemoteAudio()) return;
-    for (const [targetPeerId] of this.peers.entries()) {
-      if (targetPeerId === sourcePeerId) continue;
-      if (this.addForwardedTracks(targetPeerId, sourcePeerId, stream)) {
-        this.callPeer(targetPeerId).catch(() => {});
-      }
-    }
-  }
-
-  async callPeer(remotePeerId) {
-    const existing = this.peers.get(remotePeerId);
-    if (existing && ['failed', 'disconnected', 'closed'].includes(existing.connectionState)) {
-      this.removePeer(remotePeerId);
-    }
-    const pc = this.ensurePeerConnection(remotePeerId);
-    if (pc.signalingState !== 'stable') return;
-    this.initiatedPeers.add(remotePeerId);
-    const offer = await pc.createOffer({ iceRestart: false });
-    await pc.setLocalDescription(offer);
-    this.rt.send({
-      type: 'rtc:offer',
-      targetPeerId: remotePeerId,
-      sdp: offer,
     });
   }
 
-  clearIceRestart(remotePeerId) {
-    const timer = this.iceRestartTimers.get(remotePeerId);
-    if (timer) clearTimeout(timer);
-    this.iceRestartTimers.delete(remotePeerId);
-  }
-
-  scheduleIceRestart(remotePeerId, pc) {
-    if (!this.initiatedPeers.has(remotePeerId) || this.iceRestartTimers.has(remotePeerId)) return;
-    const timer = setTimeout(async () => {
-      this.iceRestartTimers.delete(remotePeerId);
-      if (!this.peers.has(remotePeerId) || pc.connectionState === 'closed') return;
-      if (pc.signalingState !== 'stable') return;
+  playTrack(link, track) {
+    if (link.track === track) return;
+    this.stopPlayback(link);
+    const stream = new MediaStream([track]);
+    const audio = document.createElement('audio');
+    audio.autoplay = true;
+    audio.setAttribute('playsinline', '');
+    document.body.appendChild(audio);
+    audio.srcObject = stream;
+    link.audio = audio;
+    link.track = track;
+    const play = () => audio.play().catch(error => {
+      // Some browsers block elements created after the join gesture even
+      // though that gesture unlocked Web Audio. Use exactly one output.
+      if (error.name !== 'NotAllowedError' || this.audioCtx?.state !== 'running' ||
+          !this.isCurrent(link) || link.audio !== audio || link.output || !audio.paused) return;
       try {
-        pc.restartIce?.();
-        const offer = await pc.createOffer({ iceRestart: true });
-        await pc.setLocalDescription(offer);
-        this.rt.send({
-          type: 'rtc:offer',
-          targetPeerId: remotePeerId,
-          sdp: offer,
-        });
+        const output = this.audioCtx.createMediaStreamSource(stream);
+        output.connect(this.audioCtx.destination);
+        audio.muted = true;
+        link.output = output;
       } catch {
-        // The next roster or connection-state event can retry safely.
+        // unlockPlayback retries the element on the next click or keypress.
       }
-    }, 1200);
-    this.iceRestartTimers.set(remotePeerId, timer);
+    });
+    track.onunmute = play;
+    play();
+
+    if (!this.audioCtx || !this.shouldTrackRemoteAudioLevel(link.id)) return;
+    try {
+      const source = this.audioCtx.createMediaStreamSource(stream);
+      const analyser = this.audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      link.source = source;
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      link.meter = setInterval(() => {
+        analyser.getByteFrequencyData(buf);
+        let sum = 0;
+        for (const level of buf) sum += level;
+        this.onRemoteAudioLevel(link.id, Math.min(1, sum / buf.length / 55));
+      }, 100);
+    } catch {
+      // A level meter is optional. Playback must continue without it.
+    }
   }
 
-  async handleSignal(msg) {
-    const fromId = msg.fromPeerId;
-    if (!fromId) return;
-
-    if (msg.type === 'rtc:offer') {
-      const pc = this.ensurePeerConnection(fromId, { isAnswerer: true });
-      if (pc.signalingState !== 'stable') {
-        await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
-      }
-      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-
-      // Attach local audio track AFTER setRemoteDescription so Unified Plan matches the incoming audio transceiver cleanly
-      if (this.localStream) {
-        const audioTracks = this.localStream.getAudioTracks();
-        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
-        const audioTransceiver = transceivers.find(
-          (t) => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio'
-        );
-        if (audioTransceiver && audioTracks[0]) {
-          if (audioTransceiver.direction === 'recvonly') {
-            audioTransceiver.direction = 'sendrecv';
-          }
-          if (audioTransceiver.sender.track !== audioTracks[0]) {
-            await audioTransceiver.sender.replaceTrack(audioTracks[0]).catch(() => {});
-          }
-          tuneAudioSender(audioTransceiver.sender);
-        } else if (audioTracks[0]) {
-          const senders = pc.getSenders();
-          if (!senders.some((s) => s.track && s.track.id === audioTracks[0].id)) {
-            const sender = pc.addTrack(audioTracks[0], this.localStream);
-            tuneAudioSender(sender);
-          }
-        }
-      }
-
-      // A teacher relays already-connected student tracks to this newly
-      // connected participant before sending the answer.
-      this.attachForwardedStreams(fromId);
-
-      await this.flushPendingIce(fromId, pc);
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      this.rt.send({
-        type: 'rtc:answer',
-        targetPeerId: fromId,
-        sdp: answer,
-      });
-    } else if (msg.type === 'rtc:answer') {
-      const pc = this.peers.get(fromId);
-      if (pc && pc.signalingState === 'have-local-offer') {
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-        await this.flushPendingIce(fromId, pc);
-      }
-    } else if (msg.type === 'rtc:ice' && msg.candidate) {
-      const pc = this.peers.get(fromId);
-      if (!pc || !pc.remoteDescription) {
-        const q = this.pendingIce.get(fromId) || [];
-        q.push(msg.candidate);
-        this.pendingIce.set(fromId, q);
-      } else {
-        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
-      }
+  stopPlayback(link) {
+    link.output?.disconnect();
+    link.output = null;
+    if (link.meter) {
+      clearInterval(link.meter);
+      link.meter = null;
+      link.source.disconnect();
+      this.onRemoteAudioLevel(link.id, 0);
+    }
+    if (link.audio) {
+      link.track.onunmute = null;
+      link.audio.srcObject = null;
+      link.audio.remove();
     }
   }
 
   getAllAudioStreams() {
-    const streams = [];
-    if (this.localStream && this.localStream.getAudioTracks().length > 0) {
-      streams.push(this.localStream);
-    }
-    for (const audioEl of this.audioEls.values()) {
-      const s = audioEl?.srcObject;
-      if (s && typeof s.getAudioTracks === 'function' && s.getAudioTracks().length > 0) {
-        streams.push(s);
-      }
-    }
-    return streams;
+    return [this.localStream, ...Array.from(this.peers.values(), link => link.audio?.srcObject)]
+      .filter(Boolean);
   }
 
-  removePeer(remotePeerId) {
-    this.remoteSourceStreams.delete(remotePeerId);
-    this.pendingIce.delete(remotePeerId);
-    this.clearIceRestart(remotePeerId);
-    this.initiatedPeers.delete(remotePeerId);
-    const pc = this.peers.get(remotePeerId);
-    if (pc) {
-      pc.close();
-      this.peers.delete(remotePeerId);
-    }
-    const meterTimer = this.remoteMeterTimers.get(remotePeerId);
-    if (meterTimer) clearInterval(meterTimer);
-    this.remoteMeterTimers.delete(remotePeerId);
-    const playbackStream = this.playbackStreams.get(remotePeerId);
-    if (playbackStream) {
-      for (const track of playbackStream.getTracks()) playbackStream.removeTrack(track);
-    }
-    this.playbackStreams.delete(remotePeerId);
-
-    for (const [targetPeerId, sourceTracks] of this.forwardedTracks.entries()) {
-      const source = sourceTracks.get(remotePeerId);
-      if (!source) continue;
-      const targetPc = this.peers.get(targetPeerId);
-      let changed = false;
-      for (const sender of source.values()) {
-        try {
-          targetPc?.removeTrack(sender);
-          changed = true;
-        } catch {
-          // The target connection may already be closed.
-        }
-      }
-      sourceTracks.delete(remotePeerId);
-      if (sourceTracks.size === 0) this.forwardedTracks.delete(targetPeerId);
-      if (changed && targetPc?.signalingState === 'stable') {
-        this.callPeer(targetPeerId).catch(() => {});
-      }
-    }
-    this.forwardedTracks.delete(remotePeerId);
-    const audioEl = this.audioEls.get(remotePeerId);
-    if (audioEl) {
-      audioEl.srcObject = null;
-      audioEl.remove();
-      this.audioEls.delete(remotePeerId);
-    }
+  removePeer(id) {
+    const link = this.peers.get(id);
+    if (!link) return;
+    this.peers.delete(id);
+    clearTimeout(link.timer);
+    this.stopPlayback(link);
+    link.pc.close();
   }
 
   destroy() {
-    this.detachUnlockListeners();
-    this.pendingIce.clear();
-    this.remoteSourceStreams.clear();
-    this.forwardedTracks.clear();
-    this.remoteMeterTimers.clear();
-    this.playbackStreams.clear();
+    window.removeEventListener('click', this.unlockPlayback, true);
+    window.removeEventListener('keydown', this.unlockPlayback, true);
+    this.selfId = null;
+    this.micRequest = null;
+    this.micAvailable = false;
+    this.muted = true;
     if (this.localMeterTimer) {
       clearInterval(this.localMeterTimer);
       this.localMeterTimer = null;
     }
-    for (const id of [...this.peers.keys()]) {
-      this.removePeer(id);
-    }
+    for (const id of this.peers.keys()) this.removePeer(id);
     if (this.localStream) {
-      for (const track of this.localStream.getTracks()) {
-        track.stop();
-      }
+      for (const track of this.localStream.getTracks()) track.stop();
       this.localStream = null;
     }
     if (this.audioCtx) {

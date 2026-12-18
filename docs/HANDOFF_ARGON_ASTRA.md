@@ -50,7 +50,7 @@ Browser / PWA / APK Capacitor
                                           |- REST: auth, admin, jadwal, push
                                           |- JSON file store di server/data/
                                         di-expose via Cloudflare Quick Tunnel (PC Fatih)
-Audio kelas: WebRTC direct mesh antarsiswa (sinyalnya lewat WebSocket) dengan satu koneksi deterministik per pasangan; koneksi guru tetap dipakai untuk indikator berbicara. SFU belum dipasang.
+Guru dan siswa memakai WebRTC dua arah. Setiap pasangan memiliki satu koneksi langsung untuk suara. WebSocket meneruskan sinyal negosiasi. Siswa memulai koneksi ke guru, dan di antara dua siswa yang memulai adalah pemilik peerId lebih kecil secara leksikografis. Belum ada TURN atau SFU.
 ```
 
 - **Frontend:** React 19, Vite 6, Tailwind CSS 4. Kode di `app/`. Tanpa router library: routing manual di `app/src/App.jsx` (`parseAppRoute`).
@@ -118,7 +118,7 @@ docs/            dokumen ini
 - Pagination guru desktop dan mobile. Tombol + dan Duplikat menyisipkan halaman setelah halaman aktif lalu membukanya. Salinan punya ID elemen, grup dan isian baru. Klik nomor untuk membuka Atur halaman, pilih judul untuk berpindah atau seret pegangan untuk mengurutkan (juga panah atas/bawah saat pegangan fokus). Urutan dikirim lewat board:sync saat dilepas, mempertahankan halaman aktif dan mendukung Undo/Redo. Nomor yang ditulis di dalam materi tetap berupa konten.
 - **Shift+U**: bedah peran kata (grammar roles) offline tanpa AI (`grammarEngine.js`).
 - **Magnifier**: tahan Z, scroll untuk zoom level, efek lensa, tersinkron ke siswa.
-- Audio memakai capture mono dengan echo cancellation, noise suppression dan auto gain; sender dibatasi 64 kbps dengan prioritas tinggi, ICE candidate pool, dan restart ICE otomatis saat koneksi initiator terputus.
+- Audio mono memakai peredam gema, peredam bising, dan pengaturan gain otomatis. Target bitrate pengirim 64 kbps. `VoiceAudioManager` menyiapkan jalur `sendrecv` sejak masuk, memasang mic dengan `replaceTrack` saat tersedia dan memutar audio masuk meski izin mic ditolak. Saat jawaban hilang, pengirim mengulang tawaran yang sama. Koneksi yang sudah dinegosiasikan dapat dipulihkan dengan restart ICE. Perubahan peerId membersihkan koneksi lama dan mempertahankan status mic.
 - Saat guru menggeser atau mengubah objek, live board memakai `board:patch` berisi delta objek aktif, bukan snapshot semua slide. Siswa menerapkan patch per frame browser; `board:sync` tetap dipakai untuk perubahan struktural dan pemulihan snapshot. Klien realtime memakai generation guard, timeout yang tetap retry, dan exponential backoff ringan agar socket lama tidak memicu reconnect ganda.
 - Laser merah halus dengan buntut pendek yang cepat memudar. Pointer siswa ("tunjuk") dibroadcast realtime ke semua siswa dan guru, dengan warna berbeda per siswa dalam satu room.
 - Tampilan siswa memiliki pil kecil jumlah peserta di kiri atas. Toast mini kiri bawah memberi tahu peserta lain yang masuk/keluar dan nama guru saat sedang berbicara.
@@ -205,7 +205,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 - Repo **private**. Pembayaran langganan **manual** dulu (transfer, lalu admin ubah paket di dashboard). Harga promo Pro **Rp 50.000/bulan** sampai 31 Januari 2027 (lihat landing page).
 - VPS (Spaceship) **dibatalkan**: kartu debit Fatih ditolak. Render dan HuggingFace juga dicoba dan tidak jadi. Domain `pataklogistics.com` (Hostinger) ada tetapi **tidak dipakai** untuk produk ini. Alternatif yang dibahas: domain `.my.id` murah, atau named Cloudflare Tunnel.
 - Launcher Windows native sudah dibangun sebagai WinForms single-file di `desktop/BelajarBarengLauncher`; installer berpenanda aplikasi dan versi desktop penuh masih belum dibuat. Versi guru-mobile sudah ada sebagian.
-- Audio kelas memakai koneksi langsung WebRTC antarsiswa: satu sisi pasangan dipilih deterministik sebagai inisiator agar tidak terjadi offer ganda. Koneksi guru tetap dipertahankan untuk indikator berbicara, tetapi suara siswa tidak dirutekan melalui guru. Ini memakai O(n²) koneksi; SFU (LiveKit/mediasoup) diperlukan bila kelas jauh lebih besar.
+- Semua peserta harus bisa saling mendengar. Guru mengirim dan menerima suara setiap siswa. Siswa saling terhubung langsung tanpa melewati guru. Mematikan mic hanya mematikan suara keluar dari perangkat itu. HP yang masuk sebagai siswa bisa menjadi mic dengan mengaktifkan mic HP dan mematikan mic laptop.
 
 ---
 
@@ -230,6 +230,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 4. Service Worker bisa menyajikan HTML lama. Naikkan `CACHE_NAME` di `sw.js` saat ada perubahan besar. Jangan men-cache `/api` dan `/ws`.
 5. Beberapa API browser berbeda di iOS Safari (Web Push hanya jalan bila PWA terpasang). Tombol kalender di detail sudah diganti pengingat Web Push.
 6. Ukuran file besar: `ServerWorkspace.jsx` (~2900 baris), `BoardStage.jsx`, `index.js` server (~1300 baris). Edit dengan hati-hati, pecah bila memungkinkan.
+7. Status WebRTC `connected` pernah menyembunyikan audio satu arah. Saat izin mic siswa terlambat, tawaran `recvonly` membuat guru menjawab `sendonly`. Uji suara masuk di setiap penerima dengan membuka `/tests/voiceMesh.html` pada Vite localhost dan menekan tombol uji. Halaman ini memakai tiga nada buatan dan sinyal lokal, tanpa mic fisik atau kelas sungguhan.
 
 ---
 
@@ -243,10 +244,10 @@ Urutan prioritas usulan Argon:
 4. Push notification belum diuji di perangkat nyata.
 5. Hosting backend permanen (domain sendiri + named tunnel atau VPS) supaya tidak bergantung PC Fatih menyala.
 6. Penyimpanan ke database sungguhan bila pengguna bertambah.
-7. SFU audio (LiveKit/mediasoup) bila kebutuhan bicara antarsiswa dan kelas besar sudah dipastikan; launcher native sudah tersedia, tetapi installer berpenanda dan rilis APK publik masih belum dibuat.
+7. Audio masih memakai STUN saja. Uji HP dan laptop lintas Wi-Fi/operator seluler, sediakan TURN untuk jaringan yang menghalangi koneksi langsung. Jumlah koneksi tumbuh kuadratis terhadap jumlah peserta. Pertimbangkan SFU untuk kelas besar. Installer berpenanda dan rilis APK publik masih belum dibuat.
 8. Keamanan: tidak ada rate limiting. Komentar publik, Tertarik, dan login perlu dibatasi. Validasi input masih dasar.
 9. Pembayaran otomatis (saat ini manual).
-10. Tidak ada test otomatis. Verifikasi dilakukan manual dan lewat skrip Chrome headless sementara.
+10. Uji regresi WebRTC tersedia di `app/tests/voiceMesh.html` dan `app/tests/voiceMesh.js`. Uji ini belum berjalan otomatis di CI.
 
 ---
 
@@ -274,6 +275,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
+| 2026-12-18 | `fix(audio): keep every classroom voice connection bidirectional` | Astra | `App.jsx` dan `voiceAudio.js` membuat satu sambungan dua arah per pasangan guru dan siswa maupun antarsiswa. Izin mic terlambat, pemutaran diblokir dan koneksi ulang ditangani. Uji regresi di `app/tests/voiceMesh.*`. | Chrome lokal dengan nada buatan lolos 6/6 arah termasuk setelah guru masuk ulang dan satu jawaban hilang. Uji terpisah di ruang lokal port 4080 lolos 12/12 arah dengan 1 guru dan 3 siswa, juga penerimaan saat mic guru ditolak. Simulasi blokir autoplay, `node --check`, build dan sinkronisasi Android lolos. Sinkronisasi perlu diulang dengan akses profil Windows. Belum uji perangkat fisik, jaringan seluler atau tunnel publik. Backend tidak diubah atau dimulai ulang. |
 | 2026-12-18 | `pending` | Astra | Mengembalikan checkbox promosi admin pada dialog penutupan sementara. Pilihan promosi diteruskan lewat `room:paused`; feedback dapat disimpan tanpa mengubah jadwal menjadi `ended`. | `node --check` server, restart 4080, `/health` 200, dan build frontend lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji alur dua browser secara langsung. |
 | 2026-12-18 | `pending` | Astra | Memperbaiki tombol **Akhiri** yang melempar error runtime karena masih memanggil state promosi yang sudah dihapus. Tombol kembali membuka dialog penutupan sementara. | Build frontend lulus. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji klik manual di browser fisik. |
 | 2026-12-18 | `pending` | Astra | Audio siswa memakai koneksi langsung siswa-ke-siswa dengan inisiator deterministik per pasangan dan retry untuk koneksi yang gagal; suara tidak lagi dirutekan melalui guru. | Build frontend dan `node --check` voiceAudio lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji dua perangkat fisik/tunnel langsung. |
