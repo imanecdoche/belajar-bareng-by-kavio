@@ -276,7 +276,7 @@ function completeStudentJoin(room, peer, name) {
   broadcastRoster(room);
 }
 
-const NO_HOST_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes without a teacher -> auto-close room
+const NO_HOST_GRACE_MS = 30 * 60 * 1000; // keep a disconnected class recoverable for 30 minutes
 
 function scheduleNoHostClose(room) {
   if (!room) return;
@@ -291,35 +291,16 @@ function scheduleNoHostClose(room) {
       current.noHostTimer = null;
       return;
     }
-    recordScheduleClassEnd(current.code, current.hostEmail, {
-      scheduleId: current.scheduleId,
-      participantCount: current.participantCount || 0,
-      peakParticipants: current.peakParticipants || 0,
-    });
+    current.noHostTimer = null;
+    // A dropped teacher connection is recoverable. Keep the room and its
+    // schedule live so the teacher can reconnect with the same code; the
+    // normal empty-room timer still removes rooms that nobody is using.
     broadcastRoom(current, {
-      type: 'room:ended',
-      message: 'Kelas berakhir otomatis karena tidak ada pengajar selama 5 menit.',
+      type: 'room:teacher_absent',
+      message: 'Koneksi pengajar terputus sementara. Ruang kelas tetap menunggu pengajar.',
     });
-    if (current.pendingRequests) {
-      for (const reqObj of current.pendingRequests.values()) {
-        if (reqObj.peer) reqObj.peer.pendingRoomCode = null;
-        sendJson(reqObj.peer?.ws, {
-          type: 'room:join_rejected',
-          message: 'Kelas telah berakhir otomatis.',
-        });
-      }
-      current.pendingRequests.clear();
-    }
-    for (const p of current.peers.values()) {
-      p.roomCode = null;
-    }
-    current.peers.clear();
-    if (current.emptyTimer) {
-      clearTimeout(current.emptyTimer);
-      current.emptyTimer = null;
-    }
-    rooms.delete(current.code);
-  }, NO_HOST_TIMEOUT_MS);
+    broadcastRoster(current);
+  }, NO_HOST_GRACE_MS);
 }
 
 function sendRosterNow(room) {

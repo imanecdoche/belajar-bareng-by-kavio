@@ -50,7 +50,7 @@ Browser / PWA / APK Capacitor
                                           |- REST: auth, admin, jadwal, push
                                           |- JSON file store di server/data/
                                         di-expose via Cloudflare Quick Tunnel (PC Fatih)
-Audio kelas: WebRTC star topology melalui pengajar (sinyalnya lewat WebSocket); SFU belum dipasang.
+Audio kelas: WebRTC star topology melalui pengajar (sinyalnya lewat WebSocket); pengajar merelay track audio siswa ke peserta lain tanpa mesh penuh. SFU belum dipasang.
 ```
 
 - **Frontend:** React 19, Vite 6, Tailwind CSS 4. Kode di `app/`. Tanpa router library: routing manual di `app/src/App.jsx` (`parseAppRoute`).
@@ -135,7 +135,7 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 ### Kelas dan pengajar
 - **Wizard Buat Kelas** di `LandingScreen.jsx`: 3 subpage (Nama pengajar + kode kelas 3 karakter acak dengan tombol refresh dan copy; Pengaturan room; Nama kelas opsional + import template `.kavio` + pilihan Mulai Sekarang / Jadwalkan Kelas). Transisi geser-fade, tinggi tetap supaya tidak layout shift. Semua field rata kiri.
 - Jika Nama Kelas diisi dan tidak ada template, halaman 1 papan berisi teks nama kelas di tengah (`handleStartServer` di `App.jsx`).
-- **Handoff guru dan auto-close:** guru boleh keluar tanpa menutup kelas, guru lain bisa masuk dengan kode yang sama, kelas tanpa guru 5 menit otomatis tutup. Kode yang sedang dipakai guru lain ditolak (`ROOM_IN_USE`).
+- **Handoff guru dan pemulihan koneksi:** guru boleh keluar tanpa menutup kelas, guru lain bisa masuk dengan kode yang sama, dan koneksi guru yang terputus tidak langsung menandai kelas berakhir. Ruang tetap live dan dapat dipulihkan dengan kode yang sama; ruang kosong tetap dibersihkan oleh timer. Kode yang sedang dipakai guru lain ditolak (`ROOM_IN_USE`).
 
 ### Akun dan paket (`server/authStore.js`)
 - Login guru memakai akun `@kavio.id` (email + password, hash scrypt, token HMAC 30 hari). Login Google ada tapi bukan jalur utama. Login dan pemeriksaan sesi punya batas waktu permintaan 10 detik dan satu percobaan ulang setelah 1,2 detik untuk gangguan koneksi, HTTP 408/5xx atau respons rusak. Sesi lokal dipertahankan saat jaringan terganggu, dihapus saat pemeriksaan sesi mendapat 401/403.
@@ -205,7 +205,7 @@ Akun admin awal dibuat otomatis oleh `authStore.js` bila belum ada admin. Email 
 - Repo **private**. Pembayaran langganan **manual** dulu (transfer, lalu admin ubah paket di dashboard). Harga promo Pro **Rp 50.000/bulan** sampai 31 Januari 2027 (lihat landing page).
 - VPS (Spaceship) **dibatalkan**: kartu debit Fatih ditolak. Render dan HuggingFace juga dicoba dan tidak jadi. Domain `pataklogistics.com` (Hostinger) ada tetapi **tidak dipakai** untuk produk ini. Alternatif yang dibahas: domain `.my.id` murah, atau named Cloudflare Tunnel.
 - Launcher Windows native sudah dibangun sebagai WinForms single-file di `desktop/BelajarBarengLauncher`; installer berpenanda aplikasi dan versi desktop penuh masih belum dibuat. Versi guru-mobile sudah ada sebagian.
-- Audio kelas memakai star topology WebRTC: siswa hanya terhubung ke guru, sehingga jumlah koneksi turun dari O(n²) menjadi O(n). Siswa tetap dapat mengirim mic ke guru, tetapi audio siswa tidak dirutekan langsung ke siswa lain. SFU (LiveKit/mediasoup) masih diperlukan bila kelak semua siswa harus saling mendengar atau kelas jauh lebih besar.
+- Audio kelas memakai star topology WebRTC: setiap siswa tetap hanya terhubung ke guru, lalu guru merelay track audio siswa ke koneksi peserta lain. Jumlah koneksi tetap O(n), suara siswa dapat didengar peserta lain, dan tidak ada mesh penuh O(n²). SFU (LiveKit/mediasoup) masih diperlukan bila kelas jauh lebih besar atau relay browser guru menjadi batas.
 
 ---
 
@@ -274,6 +274,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
+| 2026-12-18 | `pending` | Astra | `voiceAudio.js` merelay track audio siswa melalui koneksi guru agar suara peserta terdengar ke peserta lain; ruang tetap live saat koneksi guru terputus dan dapat dipulihkan dengan kode yang sama. | `node --check` server, restart 4080, `/health` 200, dan build frontend lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji WebRTC nyata di dua perangkat dan belum menguji pemulihan koneksi melalui tunnel. |
 | 2026-12-18 | `0f487f3` | Astra | Kelas langsung membuat rekaman sesi internal, meneruskan `scheduleId`/`isDirect`, menerima feedback `/endclassprom`, dan mengarahkan guru ke detail analitik setelah menutup kelas. Rekaman langsung tidak muncul di daftar jadwal publik. | `node --check` server, restart port 4080, `/health` 200, build frontend, serta uji fungsi sesi langsung + feedback lolos. `npx cap sync android` gagal karena `uv_os_get_passwd ENOMEM`; belum uji dua browser secara langsung sampai feedback tersimpan. |
 | 2026-12-17 | `feat(schedule): expose public schedule list with gated teacher tools` | Astra | Endpoint GET `/api/schedules/public` hanya field publik, ScheduledClassesPage memuat endpoint ini tanpa akun dan menampilkan Lihat Detail. Buat/Mulai/Hapus/Copy/partisipan tetap untuk pengajar/admin. | Endpoint publik, node --check, restart 4080, health, build, cap sync, Chrome tanpa akun dengan dua jadwal dan kontrol admin tersembunyi lolos. Belum uji akun non-guru tersimpan atau HP fisik. |
 | 2026-12-17 | `pending` | Astra | ScheduledClassesPage.jsx membatasi endpoint guru dan kontrol Buat/Mulai/Copy/Hapus berdasarkan role `teacher`/`admin`; pengunjung dan akun non-guru memakai daftar publik dengan `interestedCount` yang benar. | Build lolos. `npx cap sync android` gagal di lingkungan ini karena Node ENOMEM (`uv_os_get_passwd`); uji browser dan commit masih perlu dilakukan. |

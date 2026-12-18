@@ -34,18 +34,29 @@ function tuneAudioSender(sender) {
 export class VoiceAudioManager {
   constructor(
     realtimeClient,
-    { onStatus, onRemoteAudioLevel, onLocalAudioLevel, shouldTrackRemoteAudioLevel } = {}
+    {
+      onStatus,
+      onRemoteAudioLevel,
+      onLocalAudioLevel,
+      shouldTrackRemoteAudioLevel,
+      shouldForwardRemoteAudio,
+    } = {}
   ) {
     this.rt = realtimeClient;
     this.onStatus = onStatus || (() => {});
     this.onRemoteAudioLevel = onRemoteAudioLevel || (() => {});
     this.onLocalAudioLevel = onLocalAudioLevel || (() => {});
     this.shouldTrackRemoteAudioLevel = shouldTrackRemoteAudioLevel || (() => true);
+    this.shouldForwardRemoteAudio = shouldForwardRemoteAudio || (() => false);
     this.localStream = null;
     this.peers = new Map(); // remotePeerId -> RTCPeerConnection
     this.initiatedPeers = new Set();
     this.iceRestartTimers = new Map();
     this.audioEls = new Map(); // remotePeerId -> HTMLAudioElement
+    this.playbackStreams = new Map(); // remotePeerId -> mixed MediaStream
+    this.remoteMeterTimers = new Map();
+    this.remoteSourceStreams = new Map(); // sourcePeerId -> MediaStream, used by teacher relay
+    this.forwardedTracks = new Map(); // targetPeerId -> sourcePeerId -> trackId -> RTCRtpSender
     this.pendingIce = new Map(); // remotePeerId -> RTCIceCandidateInit[]
     this.muted = true;
     this.audioCtx = null;
@@ -254,6 +265,11 @@ export class VoiceAudioManager {
       const remoteStream =
         e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
 
+      if (this.shouldForwardRemoteAudio()) {
+        this.remoteSourceStreams.set(remotePeerId, remoteStream);
+        this.forwardRemoteAudio(remotePeerId, remoteStream);
+      }
+
       let audioEl = this.audioEls.get(remotePeerId);
       if (!audioEl) {
         audioEl = document.createElement('audio');
@@ -266,16 +282,25 @@ export class VoiceAudioManager {
         document.body.appendChild(audioEl);
         this.audioEls.set(remotePeerId, audioEl);
       }
-      audioEl.srcObject = remoteStream;
+      let playbackStream = this.playbackStreams.get(remotePeerId);
+      if (!playbackStream) {
+        playbackStream = new MediaStream();
+        this.playbackStreams.set(remotePeerId, playbackStream);
+      }
+      if (!playbackStream.getTracks().some((track) => track.id === e.track.id)) {
+        playbackStream.addTrack(e.track);
+      }
+      audioEl.srcObject = playbackStream;
       this.attachUnlockListeners();
       audioEl.play().catch(() => {});
 
       try {
         if (!this.shouldTrackRemoteAudioLevel()) return;
+        if (this.remoteMeterTimers.has(remotePeerId)) return;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
           this.audioCtx = this.audioCtx || new AudioCtx();
-          const src = this.audioCtx.createMediaStreamSource(remoteStream);
+          const src = this.audioCtx.createMediaStreamSource(playbackStream);
           const analyser = this.audioCtx.createAnalyser();
           analyser.fftSize = 256;
           src.connect(analyser);
@@ -290,6 +315,7 @@ export class VoiceAudioManager {
             for (let i = 0; i < buf.length; i += 1) sum += buf[i];
             this.onRemoteAudioLevel(remotePeerId, Math.min(1, sum / buf.length / 55));
           }, 100);
+          this.remoteMeterTimers.set(remotePeerId, timer);
         }
       } catch {
         // ignore
@@ -320,8 +346,53 @@ export class VoiceAudioManager {
     return pc;
   }
 
+  addForwardedTracks(targetPeerId, sourcePeerId, stream) {
+    if (!stream?.getAudioTracks || targetPeerId === sourcePeerId) return false;
+    const pc = this.peers.get(targetPeerId);
+    if (!pc || pc.connectionState === 'closed') return false;
+    let targetSources = this.forwardedTracks.get(targetPeerId);
+    if (!targetSources) {
+      targetSources = new Map();
+      this.forwardedTracks.set(targetPeerId, targetSources);
+    }
+    let sourceTracks = targetSources.get(sourcePeerId);
+    if (!sourceTracks) {
+      sourceTracks = new Map();
+      targetSources.set(sourcePeerId, sourceTracks);
+    }
+    let changed = false;
+    for (const track of stream.getAudioTracks()) {
+      if (sourceTracks.has(track.id)) continue;
+      const sender = pc.addTrack(track, stream);
+      tuneAudioSender(sender);
+      sourceTracks.set(track.id, sender);
+      changed = true;
+    }
+    return changed;
+  }
+
+  attachForwardedStreams(targetPeerId) {
+    if (!this.shouldForwardRemoteAudio()) return false;
+    let changed = false;
+    for (const [sourcePeerId, stream] of this.remoteSourceStreams.entries()) {
+      if (this.addForwardedTracks(targetPeerId, sourcePeerId, stream)) changed = true;
+    }
+    return changed;
+  }
+
+  forwardRemoteAudio(sourcePeerId, stream) {
+    if (!this.shouldForwardRemoteAudio()) return;
+    for (const [targetPeerId] of this.peers.entries()) {
+      if (targetPeerId === sourcePeerId) continue;
+      if (this.addForwardedTracks(targetPeerId, sourcePeerId, stream)) {
+        this.callPeer(targetPeerId).catch(() => {});
+      }
+    }
+  }
+
   async callPeer(remotePeerId) {
     const pc = this.ensurePeerConnection(remotePeerId);
+    if (pc.signalingState !== 'stable') return;
     this.initiatedPeers.add(remotePeerId);
     const offer = await pc.createOffer({ iceRestart: false });
     await pc.setLocalDescription(offer);
@@ -395,6 +466,10 @@ export class VoiceAudioManager {
         }
       }
 
+      // A teacher relays already-connected student tracks to this newly
+      // connected participant before sending the answer.
+      this.attachForwardedStreams(fromId);
+
       await this.flushPendingIce(fromId, pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
@@ -436,6 +511,7 @@ export class VoiceAudioManager {
   }
 
   removePeer(remotePeerId) {
+    this.remoteSourceStreams.delete(remotePeerId);
     this.pendingIce.delete(remotePeerId);
     this.clearIceRestart(remotePeerId);
     this.initiatedPeers.delete(remotePeerId);
@@ -444,6 +520,35 @@ export class VoiceAudioManager {
       pc.close();
       this.peers.delete(remotePeerId);
     }
+    const meterTimer = this.remoteMeterTimers.get(remotePeerId);
+    if (meterTimer) clearInterval(meterTimer);
+    this.remoteMeterTimers.delete(remotePeerId);
+    const playbackStream = this.playbackStreams.get(remotePeerId);
+    if (playbackStream) {
+      for (const track of playbackStream.getTracks()) playbackStream.removeTrack(track);
+    }
+    this.playbackStreams.delete(remotePeerId);
+
+    for (const [targetPeerId, sourceTracks] of this.forwardedTracks.entries()) {
+      const source = sourceTracks.get(remotePeerId);
+      if (!source) continue;
+      const targetPc = this.peers.get(targetPeerId);
+      let changed = false;
+      for (const sender of source.values()) {
+        try {
+          targetPc?.removeTrack(sender);
+          changed = true;
+        } catch {
+          // The target connection may already be closed.
+        }
+      }
+      sourceTracks.delete(remotePeerId);
+      if (sourceTracks.size === 0) this.forwardedTracks.delete(targetPeerId);
+      if (changed && targetPc?.signalingState === 'stable') {
+        this.callPeer(targetPeerId).catch(() => {});
+      }
+    }
+    this.forwardedTracks.delete(remotePeerId);
     const audioEl = this.audioEls.get(remotePeerId);
     if (audioEl) {
       audioEl.srcObject = null;
@@ -455,6 +560,10 @@ export class VoiceAudioManager {
   destroy() {
     this.detachUnlockListeners();
     this.pendingIce.clear();
+    this.remoteSourceStreams.clear();
+    this.forwardedTracks.clear();
+    this.remoteMeterTimers.clear();
+    this.playbackStreams.clear();
     if (this.localMeterTimer) {
       clearInterval(this.localMeterTimer);
       this.localMeterTimer = null;

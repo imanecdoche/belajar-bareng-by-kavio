@@ -299,6 +299,7 @@ export default function App() {
         }
       },
       shouldTrackRemoteAudioLevel: () => sessionRef.current?.role === 'client',
+      shouldForwardRemoteAudio: () => sessionRef.current?.role === 'server',
     });
 
     realtimeRef.current = rt;
@@ -480,8 +481,9 @@ export default function App() {
         if (typeof msg.allStudentsMuted === 'boolean') {
           setAllStudentsMuted(msg.allStudentsMuted);
         }
-        // Heal only the student -> teacher connection. Students do not create
-        // audio connections to one another, keeping the room O(n) instead of O(n²).
+        // Students keep one audio connection to the teacher. The teacher
+        // relays student tracks back to the other participants, avoiding a
+        // full student-to-student mesh while still enabling group audio.
         if (sessionRef.current?.role === 'client') {
           const host = roster.find((p) => p?.role === 'server');
           if (host?.peerId) {
