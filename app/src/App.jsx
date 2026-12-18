@@ -65,7 +65,7 @@ function parseAppRoute() {
     return { mode: 'admin', room: '' };
   }
   if (rawPath === '/endclassprom' || rawPath.startsWith('/endclassprom/')) {
-    return { mode: 'endclassprom', room: '' };
+    return { mode: 'endclassprom', room };
   }
   if (rawPath === '/jadwal') {
     return { mode: 'schedules', room: '', scheduleId: '' };
@@ -383,7 +383,7 @@ export default function App() {
           if (msg.showPromo) {
             releaseMobileLandscape();
             setSession(null);
-            navigateTo('/endclassprom');
+            navigateTo(`/endclassprom?room=${encodeURIComponent(msg.roomCode || sessionRef.current?.roomCode || '')}`);
             return;
           }
           setClassEndedModal({
@@ -918,7 +918,7 @@ export default function App() {
   }
 
   if (!session && route.mode === 'endclassprom') {
-    return transition(<EndClassPromPage onNavigate={navigateTo} />);
+    return transition(<EndClassPromPage roomCode={route.room} onNavigate={navigateTo} />);
   }
 
   if (!session) {

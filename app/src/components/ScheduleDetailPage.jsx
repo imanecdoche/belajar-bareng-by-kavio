@@ -204,6 +204,13 @@ function formatCountdownParts(targetMs, nowMs) {
   return `${pad(days)}:${pad(hours)}:${pad(mins)}:${pad(secs)}`;
 }
 
+function formatDuration(seconds) {
+  const total = Math.max(0, Number(seconds) || 0);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return hours ? `${hours}j ${minutes}m` : `${minutes}m`;
+}
+
 export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -680,6 +687,42 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 </p>
               )}
             </section>
+
+            {schedule.isOwner && schedule.status === 'ended' && schedule.analytics && (
+              <section className="schedule-band space-y-3 text-left">
+                <div>
+                  <h2 className="text-[15px] font-bold text-[#121824]">Analitik Kelas</h2>
+                  <p className="text-[12px] text-[#64748B]">Ringkasan sesi dan tanggapan peserta.</p>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    ['Total peserta', schedule.analytics.participantCount || 0],
+                    ['Puncak hadir', schedule.analytics.peakParticipants || 0],
+                    ['Rating', schedule.analytics.ratingCount ? `${schedule.analytics.averageRating}/5` : 'Belum ada'],
+                    ['Durasi', formatDuration(schedule.analytics.durationSec)],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-xl bg-[#F4F7FA] px-3 py-3">
+                      <p className="text-[11px] text-[#64748B]">{label}</p>
+                      <p className="mt-1 text-[16px] font-extrabold text-[#121824]">{value}</p>
+                    </div>
+                  ))}
+                </div>
+                {schedule.analytics.feedback?.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[12px] font-bold text-[#475569]">Feedback peserta</p>
+                    {schedule.analytics.feedback.slice().reverse().map((entry, index) => (
+                      <div key={`${entry.createdAt || 'feedback'}-${index}`} className="rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+                        <div className="flex items-center justify-between gap-2 text-[12px]">
+                          <strong className="text-[#121824]">{entry.rating ? `${entry.rating}/5` : 'Tanpa rating'}</strong>
+                          <time className="text-[#64748B]">{entry.createdAt ? commentTime.format(entry.createdAt) : ''}</time>
+                        </div>
+                        {entry.feedback && <p className="mt-1 text-[13px] text-[#334155]">{entry.feedback}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Primary Join CTA & Live Countdown */}
             <div className="schedule-join space-y-2 text-center">

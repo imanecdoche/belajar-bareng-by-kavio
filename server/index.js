@@ -22,7 +22,8 @@ import {
   createSchedule,
   updateSchedule,
   markScheduleLiveByRoomCode,
-  markScheduleEndedByRoomCode,
+  recordScheduleClassEnd,
+  addScheduleFeedbackByRoomCode,
   deleteSchedule,
   addInterest,
   registerScheduleReminder,
@@ -229,6 +230,9 @@ function completeStudentJoin(room, peer, name) {
   peer.handRaised = false;
   peer.micMuted = true;
   room.peers.set(peer.peerId, peer);
+  const currentClients = Array.from(room.peers.values()).filter((item) => item.role === 'client').length;
+  room.participantCount = (room.participantCount || 0) + 1;
+  room.peakParticipants = Math.max(room.peakParticipants || 0, currentClients);
 
   sendJson(peer.ws, {
     type: 'room:joined',
@@ -275,7 +279,10 @@ function scheduleNoHostClose(room) {
       current.noHostTimer = null;
       return;
     }
-    markScheduleEndedByRoomCode(current.code, current.hostEmail);
+    recordScheduleClassEnd(current.code, current.hostEmail, {
+      participantCount: current.participantCount || 0,
+      peakParticipants: current.peakParticipants || 0,
+    });
     broadcastRoom(current, {
       type: 'room:ended',
       message: 'Kelas berakhir otomatis karena tidak ada pengajar selama 5 menit.',
@@ -565,6 +572,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (urlPath === '/api/schedules/feedback' && req.method === 'POST') {
+    try {
+      const body = await readRequestJson(req);
+      const result = addScheduleFeedbackByRoomCode(body.roomCode, body);
+      sendHttpJson(res, result.status || 200, result);
+    } catch (err) {
+      sendHttpJson(res, 400, { error: err?.message || 'Gagal menyimpan umpan balik.' });
+    }
+    return;
+  }
+
   if (urlPath === '/api/schedules' && req.method === 'POST') {
     const user = getBearerUser(req);
     if (!user) {
@@ -828,6 +846,8 @@ wss.on('connection', (ws) => {
           allStudentsMuted: initialAllMuted,
           emptyTimer: null,
           noHostTimer: null,
+          participantCount: 0,
+          peakParticipants: 0,
         };
         rooms.set(code, room);
       } else {
@@ -1015,7 +1035,10 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'room:end') {
       if (peer.role !== 'server') return;
-      markScheduleEndedByRoomCode(room.code, room.hostEmail);
+      recordScheduleClassEnd(room.code, room.hostEmail, {
+        participantCount: room.participantCount || 0,
+        peakParticipants: room.peakParticipants || 0,
+      });
       if (room.emptyTimer) {
         clearTimeout(room.emptyTimer);
         room.emptyTimer = null;

@@ -9,6 +9,7 @@ import {
   XIcon,
 } from './icons';
 import { releaseMobileLandscape } from '../lib/mobileOrientation';
+import { submitScheduleFeedback } from '../lib/scheduleClient';
 
 const BANK_ACCOUNTS = [
   {
@@ -41,7 +42,7 @@ const communities = [
   { title: 'Komunitas Discord', action: 'Gabung Server', url: 'https://discord.gg/eVa763mez', icon: '/discord.png' },
 ];
 
-export default function EndClassPromPage({ onNavigate }) {
+export default function EndClassPromPage({ roomCode = '', onNavigate }) {
   const [step, setStep] = useState(1);
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
@@ -49,6 +50,8 @@ export default function EndClassPromPage({ onNavigate }) {
   const [bankOpen, setBankOpen] = useState(false);
   const [copiedId, setCopiedId] = useState('');
   const [action, setAction] = useState('');
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
 
   useEffect(() => {
     if (!action) return;
@@ -82,6 +85,23 @@ export default function EndClassPromPage({ onNavigate }) {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+  };
+
+  const handleNext = async () => {
+    if (action || feedbackSubmitting) return;
+    if (step === 1 && roomCode && (rating > 0 || feedback.trim())) {
+      setFeedbackSubmitting(true);
+      setFeedbackError('');
+      try {
+        await submitScheduleFeedback(roomCode, { rating, feedback });
+      } catch (err) {
+        setFeedbackError(err?.message || 'Umpan balik belum tersimpan. Coba lagi.');
+        setFeedbackSubmitting(false);
+        return;
+      }
+      setFeedbackSubmitting(false);
+    }
+    setAction('next');
   };
 
   const titles = [
@@ -208,6 +228,7 @@ export default function EndClassPromPage({ onNavigate }) {
                     placeholder="Ceritakan kesan atau saran kamu tentang kelas tadi..."
                     className="bb-input bg-[#F8FAFC] p-4 text-[14px] text-left resize-none"
                   />
+                  {feedbackError && <p role="alert" className="text-[12px] text-[#DC2626]">{feedbackError}</p>}
                 </div>
               </div>
             )}
@@ -319,10 +340,10 @@ export default function EndClassPromPage({ onNavigate }) {
           <button
             type="button"
             disabled={!!action}
-            onClick={() => setAction('next')}
+            onClick={handleNext}
             className="bb-btn-primary w-full h-[52px] text-[15px] font-bold motion-safe:active:scale-[0.985]"
           >
-            <span>{step === 1 || step === 4 ? 'Lanjut' : step === 2 ? 'Aku Mau Membantu' : 'Selesai'}</span>
+            <span>{feedbackSubmitting ? 'Menyimpan…' : step === 1 || step === 4 ? 'Lanjut' : step === 2 ? 'Aku Mau Membantu' : 'Selesai'}</span>
             <ArrowRightIcon size={18} />
           </button>
         </div>

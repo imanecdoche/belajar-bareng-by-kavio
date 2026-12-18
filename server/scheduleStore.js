@@ -72,6 +72,40 @@ function saveSchedules(db) {
   fs.writeFileSync(SCHEDULES_FILE, JSON.stringify(db, null, 2), 'utf8');
 }
 
+function getAnalytics(schedule) {
+  const analytics = schedule.analytics || {};
+  return {
+    startedAt: Number(analytics.startedAt || schedule.liveStartedAt || 0) || null,
+    endedAt: Number(analytics.endedAt || schedule.endedAt || 0) || null,
+    participantCount: Math.max(0, Number(analytics.participantCount) || 0),
+    peakParticipants: Math.max(0, Number(analytics.peakParticipants) || 0),
+    durationSec: Math.max(0, Number(analytics.durationSec) || 0),
+    feedback: Array.isArray(analytics.feedback) ? analytics.feedback : [],
+  };
+}
+
+function ownerAnalytics(schedule) {
+  const analytics = getAnalytics(schedule);
+  const feedback = analytics.feedback.map((entry) => ({
+    rating: entry.rating,
+    feedback: entry.feedback || '',
+    createdAt: entry.createdAt,
+  }));
+  const ratings = feedback.filter((entry) => Number.isInteger(entry.rating) && entry.rating >= 1 && entry.rating <= 5);
+  return {
+    startedAt: analytics.startedAt,
+    endedAt: analytics.endedAt,
+    participantCount: analytics.participantCount,
+    peakParticipants: analytics.peakParticipants,
+    durationSec: analytics.durationSec,
+    ratingCount: ratings.length,
+    averageRating: ratings.length
+      ? Math.round((ratings.reduce((sum, entry) => sum + entry.rating, 0) / ratings.length) * 10) / 10
+      : 0,
+    feedback,
+  };
+}
+
 function makeScheduleId() {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
   let out = '';
@@ -168,6 +202,7 @@ export function getPublicScheduleById(id, viewerUser = null, viewerIp = '', view
   };
 
   if (isOwner) {
+    base.analytics = ownerAnalytics(found);
     base.interested = (found.interested || []).map((p) => ({
       id: p.id,
       name: p.name,
@@ -305,6 +340,8 @@ export function markScheduleLiveByRoomCode(roomCode, teacherUser = null) {
   if (target.status !== 'live') {
     target.status = 'live';
     target.liveStartedAt = Date.now();
+    const analytics = getAnalytics(target);
+    target.analytics = { ...analytics, startedAt: target.liveStartedAt };
     saveSchedules(db);
   }
   return target;
@@ -330,6 +367,53 @@ export function markScheduleEndedByRoomCode(roomCode, teacherEmail = '') {
     saveSchedules(db);
   }
   return target;
+}
+
+export function recordScheduleClassEnd(roomCode, teacherEmail = '', stats = {}) {
+  const target = markScheduleEndedByRoomCode(roomCode, teacherEmail);
+  if (!target) return null;
+  const db = loadSchedules();
+  const stored = db.schedules.find((schedule) => schedule.id === target.id);
+  if (!stored) return null;
+  const analytics = getAnalytics(stored);
+  const endedAt = Number(stats.endedAt || stored.endedAt || Date.now());
+  const startedAt = analytics.startedAt || Number(stored.liveStartedAt || 0) || null;
+  stored.analytics = {
+    ...analytics,
+    startedAt,
+    endedAt,
+    participantCount: Math.max(analytics.participantCount, Number(stats.participantCount) || 0),
+    peakParticipants: Math.max(analytics.peakParticipants, Number(stats.peakParticipants) || 0),
+    durationSec: startedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : analytics.durationSec,
+  };
+  saveSchedules(db);
+  return stored;
+}
+
+export function addScheduleFeedbackByRoomCode(roomCode, { rating = 0, feedback = '' } = {}) {
+  const normalizedCode = String(roomCode || '').trim().toUpperCase();
+  const numericRating = Math.floor(Number(rating));
+  const cleanFeedback = String(feedback || '').trim().slice(0, 1000);
+  if (!normalizedCode || (numericRating < 1 || numericRating > 5) && !cleanFeedback) {
+    return { error: 'Rating atau umpan balik wajib diisi.', status: 400 };
+  }
+  if (numericRating && (numericRating < 1 || numericRating > 5)) {
+    return { error: 'Rating harus antara 1 dan 5.', status: 400 };
+  }
+  const db = loadSchedules();
+  const target = db.schedules.find((schedule) =>
+    String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
+  );
+  if (!target) return { error: 'Jadwal kelas tidak ditemukan.', status: 404 };
+  const analytics = getAnalytics(target);
+  analytics.feedback.push({
+    rating: numericRating || null,
+    feedback: cleanFeedback,
+    createdAt: Date.now(),
+  });
+  target.analytics = analytics;
+  saveSchedules(db);
+  return { ok: true };
 }
 
 export function deleteSchedule(id, teacherUser) {

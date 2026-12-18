@@ -73,6 +73,13 @@ export async function updateScheduledClass(id, patch) {
   return data.schedule;
 }
 
+export function submitScheduleFeedback(roomCode, payload) {
+  return apiFetch('/api/schedules/feedback', {
+    method: 'POST',
+    body: JSON.stringify({ roomCode, ...payload }),
+  });
+}
+
 export function sendScheduleDiscordAnnouncement(id) {
   return apiFetch(`/api/schedules/${encodeURIComponent(id)}/discord-announcement`, {
     method: 'POST',
