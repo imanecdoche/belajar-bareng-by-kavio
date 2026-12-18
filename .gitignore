@@ -12,3 +12,8 @@ dist/
 server/data/
 server/bin/
 server/logs/
+
+desktop/BelajarBarengLauncher/publish/
+desktop/BelajarBarengLauncher/bin/
+desktop/BelajarBarengLauncher/obj/
+.dotnet-home/
