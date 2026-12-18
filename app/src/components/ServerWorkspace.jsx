@@ -183,7 +183,6 @@ export default function ServerWorkspace({
   const [redoStack, setRedoStack] = useState([]);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const openEndConfirm = () => {
-    setShowPromo(false);
     setShowEndConfirm(true);
   };
   const [chatOpen, setChatOpen] = useState(false);
