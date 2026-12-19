@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import './brandLanding.css';
 import LessonPreview from './LessonPreview';
 import {
   MonitorIcon,
@@ -116,10 +118,31 @@ const OTHER_SUBJECTS = [
 ];
 
 export default function BrandLandingPage({ onNavigate }) {
+  const landing = useRef(null);
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+    const elements = landing.current.querySelectorAll('[data-reveal]');
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        target.dataset.reveal = 'visible';
+        observer.unobserve(target);
+      }
+    }, { rootMargin: '0px 0px -12px' });
+    for (const element of elements) {
+      element.dataset.reveal = 'pending';
+      observer.observe(element);
+    }
+    return () => {
+      observer.disconnect();
+      for (const element of elements) element.dataset.reveal = '';
+    };
+  }, []);
+
   return (
-    <div className="min-h-screen w-full bg-[#F4F7FA] text-[#121824] flex flex-col">
+    <div ref={landing} className="brand-landing min-h-screen w-full bg-[#F4F7FA] text-[#121824] flex flex-col">
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white">
+      <header className="brand-header sticky top-0 z-30">
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
           <button
             type="button"
@@ -136,7 +159,7 @@ export default function BrandLandingPage({ onNavigate }) {
             </span>
           </button>
 
-          <nav className="hidden lg:flex items-center gap-6 text-[13.5px] font-semibold text-[#526075]">
+          <nav className="hidden xl:flex items-center gap-5 text-[13.5px] font-semibold text-[#526075]">
             <a
               href="#perbandingan"
               className="hover:text-[#121824] transition whitespace-nowrap shrink-0"
@@ -204,68 +227,35 @@ export default function BrandLandingPage({ onNavigate }) {
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="bg-[#F4F7FA] py-16 sm:py-24">
-          <div className="max-w-[1200px] mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-5 space-y-6">
-              <div className="flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#526075] whitespace-nowrap shrink-0">
-                  Produk Resmi
-                </span>
-                <img
-                  src="/kavio-academy-navy.png"
-                  alt="Kavio Academy"
-                  className="h-6 w-auto object-contain shrink-0"
-                />
-              </div>
-
-              <h1 className="text-[38px] sm:text-[48px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#121824]">
-                Papan tulis real-time. Fokus penuh tanpa kamera.
+        <section className="brand-hero">
+          <div className="brand-hero-grid">
+            <div className="brand-intro">
+              <img data-enter="1" src="/kavio-academy-navy.png" alt="Kavio Academy" className="brand-kavio" />
+              <h1>
+                <span className="brand-hero-line"><span>Papan tulis</span></span>{' '}
+                <span className="brand-hero-line"><span>yang hidup.</span></span>
               </h1>
-
-              <p className="text-[16px] sm:text-[17px] leading-[1.6] text-[#526075]">
-                Papan tulis interaktif real-time dengan suara jernih dua arah. Dirancang agar guru
-                dan siswa fokus penuh pada materi, hemat kuota, dan nyaman di laptop maupun HP.
+              <p data-enter="3" className="brand-lede">
+                Mengajar dan belajar di papan tulis real-time. Tulis, gambar, dan kerjakan soal bersama sambil ngobrol dua arah, tanpa kamera.
               </p>
-
-              <div className="grid grid-cols-2 sm:w-fit items-center gap-2.5 sm:gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('/kelas/server')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[13px] sm:text-[14.5px] font-bold tracking-[0.02em] transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <span>BUKA KELAS</span>
-                  <ChevronRightIcon size={16} className="shrink-0" />
+              <div data-enter="4" className="brand-hero-actions">
+                <button type="button" className="brand-action brand-action-primary"
+                  onClick={() => onNavigate?.('/kelas/server')}>
+                  Buka Kelas <ArrowRightIcon size={18} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('/kelas/client')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3.5 rounded-xl bg-white hover:bg-[#E2E8F0] text-[#121824] text-[13px] sm:text-[14.5px] font-bold tracking-[0.02em] transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <span>MASUK KELAS</span>
-                  <ChevronRightIcon size={16} className="shrink-0" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('/jadwal')}
-                  className="col-span-2 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#E5EEFF] hover:bg-[#D6E5FF] text-[#0043D1] text-[13px] sm:text-[14.5px] font-bold transition cursor-pointer"
-                >
-                  <span>Lihat Jadwal Kelas Gratis</span>
-                  <ChevronRightIcon size={16} />
+                <button type="button" className="brand-action brand-action-secondary"
+                  onClick={() => onNavigate?.('/kelas/client')}>
+                  Masuk Kelas <ChevronRightIcon size={18} />
                 </button>
               </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('/kelas')}
-                  className="text-[13px] font-semibold text-[#526075] hover:text-[#0052FF] transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Atau pilih peran lewat Portal /kelas →
+              <div data-enter="5" className="brand-hero-links">
+                <button type="button" onClick={() => onNavigate?.('/jadwal')}>
+                  Lihat Jadwal Kelas Gratis <ArrowUpRightIcon size={16} />
                 </button>
+                <a href="#fitur">Jelajahi fitur</a>
               </div>
             </div>
-
-            <div className="lg:col-span-7 min-w-0">
+            <div className="brand-demo" data-enter="2">
               <LessonPreview />
             </div>
           </div>
@@ -278,8 +268,8 @@ export default function BrandLandingPage({ onNavigate }) {
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
                 KENAPA BELAJAR BARENG
               </p>
-              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                Bukan sekadar video call dengan share screen.
+              <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                <span>Bukan sekadar video call dengan share screen.</span>
               </h2>
               <p className="text-[15.5px] leading-[1.6] text-[#526075]">
                 Google Meet dan Zoom Meeting dibuat untuk rapat kantor berbasis kamera. Belajar
@@ -290,7 +280,7 @@ export default function BrandLandingPage({ onNavigate }) {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-12">
               {/* Conventional Video Call Card */}
-              <div className="bg-[#F4F7FA] rounded-[24px] p-8 sm:p-10 space-y-6">
+              <div data-reveal="" className="brand-card bg-[#F4F7FA] rounded-[24px] p-8 sm:p-10 space-y-6">
                 <div>
                   <h3 className="text-[20px] font-extrabold tracking-[-0.02em] text-[#121824]">
                     Google Meet &amp; Zoom Meeting
@@ -316,7 +306,7 @@ export default function BrandLandingPage({ onNavigate }) {
               </div>
 
               {/* Belajar Bareng Card */}
-              <div className="bg-[#121824] text-white rounded-[24px] p-8 sm:p-10 space-y-6">
+              <div data-reveal="" className="brand-card bg-[#121824] text-white rounded-[24px] p-8 sm:p-10 space-y-6">
                 <div>
                   <h3 className="text-[20px] font-extrabold tracking-[-0.02em] text-white">
                     Belajar Bareng by Kavio Academy
@@ -351,8 +341,8 @@ export default function BrandLandingPage({ onNavigate }) {
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
                 UNTUK BERBAGAI MATA PELAJARAN
               </p>
-              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                Dioptimalkan untuk Bahasa Inggris, siap untuk pelajaran lainnya.
+              <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                <span>Dioptimalkan untuk Bahasa Inggris, siap untuk pelajaran lainnya.</span>
               </h2>
               <p className="text-[15.5px] leading-[1.6] text-[#526075]">
                 Dirancang dari kebutuhan nyata kelas bahasa, namun tetap leluasa untuk menguraikan
@@ -362,7 +352,7 @@ export default function BrandLandingPage({ onNavigate }) {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-12">
               {/* Featured English Card */}
-              <div className="lg:col-span-5 bg-[#0052FF] text-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-6">
+              <div data-reveal="" className="brand-card lg:col-span-5 bg-[#0052FF] text-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
                   <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#BFDBFE]">
                     FOKUS UTAMA
@@ -397,7 +387,7 @@ export default function BrandLandingPage({ onNavigate }) {
                 {OTHER_SUBJECTS.map((subj) => (
                   <div
                     key={subj.title}
-                    className="bg-white rounded-[20px] p-6 sm:p-7 space-y-2.5"
+                    data-reveal="" className="brand-card bg-white rounded-[20px] p-6 sm:p-7 space-y-2.5"
                   >
                     <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#121824]">
                       {subj.title}
@@ -419,8 +409,8 @@ export default function BrandLandingPage({ onNavigate }) {
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
                 DIRANCANG UNTUK MENGAJAR
               </p>
-              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                Semua alat kelas yang benar-benar dipakai.
+              <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                <span>Semua alat kelas yang benar-benar dipakai.</span>
               </h2>
             </div>
 
@@ -430,7 +420,7 @@ export default function BrandLandingPage({ onNavigate }) {
                 return (
                   <div
                     key={item.title}
-                    className="bg-[#F4F7FA] rounded-[20px] p-7 space-y-4"
+                    data-reveal="" className="brand-card bg-[#F4F7FA] rounded-[20px] p-7 space-y-4"
                   >
                     <div className="w-11 h-11 rounded-xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
                       <IconComponent size={20} />
@@ -455,14 +445,14 @@ export default function BrandLandingPage({ onNavigate }) {
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
                 DUA PERAN, SATU RUANG
               </p>
-              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                Pengalaman berbeda untuk guru dan siswa.
+              <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                <span>Pengalaman berbeda untuk guru dan siswa.</span>
               </h2>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-12">
               {/* Server Card */}
-              <div className="bg-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-8">
+              <div data-reveal="" className="brand-card bg-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-8">
                 <div className="space-y-6">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center shrink-0">
@@ -511,7 +501,7 @@ export default function BrandLandingPage({ onNavigate }) {
               </div>
 
               {/* Client Card */}
-              <div className="bg-[#121824] text-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-8">
+              <div data-reveal="" className="brand-card bg-[#121824] text-white rounded-[24px] p-8 sm:p-10 flex flex-col justify-between gap-8">
                 <div className="space-y-6">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-[#1E293B] text-[#00D2FF] flex items-center justify-center shrink-0">
@@ -565,18 +555,18 @@ export default function BrandLandingPage({ onNavigate }) {
         {/* Paket & Langganan Section */}
         <section id="paket" className="bg-white py-20 sm:py-24">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
-            <div className="text-center max-w-[620px] mx-auto space-y-3">
+            <div className="max-w-[680px] space-y-3">
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
                 PAKET PENGAJAR
               </p>
-              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                Mulai gratis, naik ke Pro saat kelas berkembang.
+              <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                <span>Mulai gratis, naik ke Pro saat kelas berkembang.</span>
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12 max-w-[920px] mx-auto">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
               {/* Free Plan */}
-              <div className="bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-8">
+              <div data-reveal="" className="brand-card bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-8">
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-[18px] font-bold text-[#121824]">Free</h3>
@@ -623,7 +613,7 @@ export default function BrandLandingPage({ onNavigate }) {
               </div>
 
               {/* Pro Plan */}
-              <div className="bg-[#121824] text-white rounded-[24px] p-8 flex flex-col justify-between gap-8">
+              <div data-reveal="" className="brand-card bg-[#121824] text-white rounded-[24px] p-8 flex flex-col justify-between gap-8">
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-[18px] font-bold text-white">Pro</h3>
@@ -695,8 +685,8 @@ export default function BrandLandingPage({ onNavigate }) {
               <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#0052FF]">
                 HUBUNGI ADMIN
               </p>
-              <h2 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                Butuh aktivasi Pro, akun pengajar, atau bantuan kelas?
+              <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
+                <span>Butuh aktivasi Pro, akun pengajar, atau bantuan kelas?</span>
               </h2>
               <p className="text-[15.5px] leading-[1.6] text-[#526075]">
                 Tim admin Kavio Academy siap membantu aktivasi paket Pro, pembuatan akun pengajar
@@ -704,9 +694,9 @@ export default function BrandLandingPage({ onNavigate }) {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12 max-w-[920px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
               {/* WhatsApp Admin Card */}
-              <div className="bg-white rounded-[24px] p-8 flex flex-col justify-between gap-6">
+              <div data-reveal="" className="brand-card bg-white rounded-[24px] p-8 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
                   <div className="w-11 h-11 rounded-xl bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center shrink-0">
                     <MessageSquareIcon size={20} />
@@ -739,7 +729,7 @@ export default function BrandLandingPage({ onNavigate }) {
               </div>
 
               {/* Email Resmi Card */}
-              <div className="bg-white rounded-[24px] p-8 flex flex-col justify-between gap-6">
+              <div data-reveal="" className="brand-card bg-white rounded-[24px] p-8 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
                   <div className="w-11 h-11 rounded-xl bg-[#EEF4FF] text-[#0052FF] flex items-center justify-center shrink-0">
                     <SendIcon size={20} />
@@ -774,14 +764,14 @@ export default function BrandLandingPage({ onNavigate }) {
 
         {/* Final CTA Band */}
         <section className="bg-[#0052FF] py-16 sm:py-20">
-          <div className="max-w-[760px] mx-auto px-5 sm:px-8 text-center space-y-6">
-            <h2 className="text-[30px] sm:text-[40px] font-extrabold leading-[1.12] tracking-[-0.03em] text-white">
-              Siap mulai sesi belajar berikutnya?
+          <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-6">
+            <h2 data-reveal="" className="text-[30px] sm:text-[40px] font-extrabold leading-[1.12] tracking-[-0.03em] text-white">
+              <span>Siap mulai sesi belajar berikutnya?</span>
             </h2>
-            <p className="text-[16px] text-[#DBEAFE]">
+            <p data-reveal="" className="text-[16px] text-[#DBEAFE]">
               Buka ruang kelas sekarang atau masuk menggunakan kode kelas dari pengajar.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <div data-reveal="" className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => onNavigate?.('/kelas/server')}
@@ -809,6 +799,7 @@ export default function BrandLandingPage({ onNavigate }) {
               <div className="flex items-center gap-2.5">
                 <img
                   src="/logomark.svg"
+                  loading="lazy"
                   alt="Belajar Bareng"
                   className="w-8 h-8 object-contain shrink-0"
                 />
@@ -818,6 +809,7 @@ export default function BrandLandingPage({ onNavigate }) {
               </div>
               <img
                 src="/kavio-academy-white.png"
+                loading="lazy"
                 alt="Kavio Academy"
                 className="h-8 w-auto object-contain shrink-0"
               />

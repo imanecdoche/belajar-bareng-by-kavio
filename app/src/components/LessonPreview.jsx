@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import './lessonPreview.css';
-import TeacherScreen from './TeacherScreen';
+
+const TeacherScreen = lazy(() => import('./TeacherScreen'));
 
 const scenes = [
   { id: 'board', title: 'Bedah kalimat & latihan' },
@@ -17,9 +18,25 @@ export default function LessonPreview() {
   const [index, setIndex] = useState(0);
   const [screen, setScreen] = useState(null);
   const [zoomed, setZoomed] = useState(false);
+  const [playPreview, setPlayPreview] = useState(false);
   const dialog = useRef(null);
+  const monitor = useRef(null);
   const scene = scenes[index];
   const source = (role) => `/class-preview/${scene.id}-${role}.png`;
+
+  useEffect(() => {
+    if (!('IntersectionObserver' in window) ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setPlayPreview(true);
+      observer.disconnect();
+    }, { threshold: 0.25 });
+    observer.observe(monitor.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const teacherImage = <img src={source('teacher')} alt="" width="1440" height="900" loading="lazy" />;
 
   function move(step) {
     setZoomed(false);
@@ -56,13 +73,17 @@ export default function LessonPreview() {
       }}>
       <div className="lesson-devices">
         <div className="lesson-stand" aria-hidden="true" />
-        <button type="button" className="lesson-monitor" onClick={() => openScreen('teacher')}
+        <button ref={monitor} type="button" className="lesson-monitor" onClick={() => openScreen('teacher')}
           aria-label={`Perbesar layar guru, ${scene.title}`} aria-haspopup="dialog">
-          <TeacherScreen key={scene.id} scene={scene.id} />
+          {playPreview ? (
+            <Suspense fallback={teacherImage}>
+              <TeacherScreen key={scene.id} scene={scene.id} />
+            </Suspense>
+          ) : teacherImage}
         </button>
         <button type="button" className="lesson-phone" onClick={() => openScreen('student')}
           aria-label={`Perbesar layar siswa, ${scene.title}`} aria-haspopup="dialog">
-          <img src={source('student')} alt="" width="896" height="414" />
+          <img src={source('student')} alt="" width="896" height="414" loading="lazy" />
         </button>
       </div>
       {navigation()}
@@ -80,9 +101,15 @@ export default function LessonPreview() {
           <div className="lesson-scroll" key={scene.id}>
             <button type="button" className="lesson-zoom" aria-pressed={zoomed}
               aria-label="Ukuran asli" onClick={() => setZoomed(value => !value)}>
-              {screen === 'teacher'
-                ? <TeacherScreen scene={scene.id} />
-                : <img src={source(screen)} alt={scene.title} />}
+              {screen === 'teacher' && playPreview ? (
+                <Suspense fallback={teacherImage}>
+                  <TeacherScreen scene={scene.id} />
+                </Suspense>
+              ) : (
+                <img src={source(screen)} alt={scene.title}
+                  width={screen === 'teacher' ? 1440 : 896}
+                  height={screen === 'teacher' ? 900 : 414} />
+              )}
             </button>
           </div>
         )}

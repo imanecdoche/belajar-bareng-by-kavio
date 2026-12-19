@@ -1,0 +1,137 @@
+.brand-landing {
+  --landing-ease: cubic-bezier(.2, .7, .2, 1);
+}
+.brand-header {
+  background: rgb(255 255 255 / .94);
+  border-bottom: 1px solid #12182412;
+}
+.brand-landing main > section[id] { scroll-margin-top: 78px; }
+.brand-hero {
+  background: radial-gradient(ellipse at 82% 40%, #cbdcff 0%, transparent 57%), #f4f7fa;
+}
+.brand-hero-grid {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 52px 20px 42px;
+  display: grid;
+  align-items: center;
+  gap: 36px;
+}
+.brand-intro { position: relative; }
+.brand-kavio { width: auto; height: 28px; margin-bottom: 23px; }
+.brand-intro h1 {
+  font-size: clamp(3rem, 8vw, 5.3rem);
+  line-height: .99;
+  font-weight: 800;
+  letter-spacing: -.075em;
+}
+.brand-hero-line { display: block; overflow: clip; padding: .05em .09em .12em 0; }
+.brand-hero-line > span { display: block; }
+.brand-hero-line:last-child { color: #0052ff; }
+.brand-lede {
+  color: #384963;
+  font-size: clamp(1rem, 1.6vw, 1.125rem);
+  line-height: 1.65;
+  max-width: 38ch;
+  margin-top: 18px;
+}
+.brand-hero-actions, .brand-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 26px;
+}
+.brand-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 50px;
+  border-radius: 12px;
+  padding-inline: 16px;
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.brand-action-primary { background: #0052ff; color: white; }
+.brand-action-primary:hover { background: #0044d9; }
+.brand-action-secondary { background: white; box-shadow: inset 0 0 0 1px #dae1ec; }
+.brand-hero-links { gap: 10px 20px; margin-top: 16px; }
+.brand-hero-links > * {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0043d1;
+  cursor: pointer;
+}
+.brand-hero-links > :last-child { color: #384963; }
+.brand-demo {
+  min-width: 0;
+  padding: clamp(13px, 2vw, 27px);
+  border: 1px solid #ffffffb8;
+  border-radius: clamp(20px, 3vw, 36px);
+  background: linear-gradient(150deg, #ffffffc9, #edf3ff80);
+  box-shadow: 0 24px 64px -42px #163364a0, inset 0 1px 0 #fff;
+}
+.brand-landing main h2 {
+  font-size: clamp(1.9rem, 4.5vw, 3.65rem);
+  letter-spacing: -.054em;
+  text-wrap: balance;
+}
+.brand-landing h2[data-reveal] { overflow: clip; padding-block: .04em .13em; }
+.brand-landing h2[data-reveal] > span { display: block; }
+.brand-card { box-shadow: inset 0 0 0 1px #788ba71a; }
+.brand-landing :is(button, a):focus-visible {
+  outline: 2px solid #3184ff;
+  outline-offset: 4px;
+}
+@media (min-width: 640px) {
+  .brand-hero-grid { padding-inline: 32px; }
+}
+@media (min-width: 1024px) {
+  .brand-hero-grid {
+    grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+    gap: clamp(24px, 3vw, 44px);
+    padding-block: 70px;
+    min-height: min(840px, calc(100svh - 72px));
+  }
+  .brand-intro h1 { font-size: clamp(3.5rem, 5.8vw, 5.3rem); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand-landing [data-reveal="pending"]:not(:focus-within) { opacity: 0; }
+  .brand-landing h2[data-reveal="visible"] > span { animation: brand-text-in 650ms var(--landing-ease) both; }
+  .brand-landing :not(h2)[data-reveal="visible"]:not(:focus-within) {
+    animation: brand-in 630ms var(--landing-ease) var(--reveal-delay, 0ms) both;
+  }
+  .brand-card:nth-child(3n + 2) { --reveal-delay: 65ms; }
+  .brand-card:nth-child(3n + 3) { --reveal-delay: 120ms; }
+  .brand-hero-line > span { animation: brand-text-in 820ms var(--landing-ease) 100ms both; }
+  .brand-hero-line:last-child > span { animation-delay: 205ms; }
+  .brand-hero [data-enter] { animation: brand-in 760ms var(--landing-ease) both; }
+  .brand-hero [data-enter="2"] { animation-delay: 150ms; }
+  .brand-hero [data-enter="3"] { animation-delay: 310ms; }
+  .brand-hero [data-enter="4"] { animation-delay: 375ms; }
+  .brand-hero [data-enter="5"] { animation-delay: 440ms; }
+  .brand-hero :focus-within[data-enter] { animation: none; }
+  .brand-landing :is(button, a) { transition: translate 180ms var(--landing-ease), background-color 180ms, color 180ms; }
+  .brand-landing :is(button, a):active { translate: 0 1px; }
+  .brand-landing :is(button, a) svg { transition: translate 220ms var(--landing-ease); }
+  @media (hover: hover) {
+    .brand-card { transition: translate 240ms var(--landing-ease), box-shadow 240ms; }
+    .brand-card:hover { translate: 0 -3px; box-shadow: inset 0 0 0 1px #788ba730, 0 18px 38px -24px #12182450; }
+    .brand-landing :is(button, a):hover:not(:active) { translate: 0 -2px; }
+    .brand-landing :is(.brand-action, .brand-hero-links button):hover svg { translate: 3px 0; }
+  }
+}
+@keyframes brand-in {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes brand-text-in {
+  from { opacity: 0; transform: translateY(.8em); }
+  to { opacity: 1; transform: translateY(0); }
+}
