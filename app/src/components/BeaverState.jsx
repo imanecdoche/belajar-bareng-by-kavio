@@ -1,8 +1,9 @@
-import { ArrowRight, RotateCw } from 'lucide-react';
+import { ArrowRight, Lock, RotateCw } from 'lucide-react';
 import './beaverState.css';
 
-export default function BeaverState({ title, description, action, onAction, retry = false, compact = false }) {
+export default function BeaverState({ title, description, action, onAction, retry = false, compact = false, locked = false }) {
   const ActionIcon = retry ? RotateCw : ArrowRight;
+  const Title = locked ? 'h1' : 'p';
   return (
     <div className={`beaver-state${compact ? ' beaver-state-compact' : ''}`}>
       <div className="beaver-art" aria-hidden="true">
@@ -22,10 +23,11 @@ export default function BeaverState({ title, description, action, onAction, retr
           <i className="beaver-paw beaver-paw-left" />
           <i className="beaver-paw beaver-paw-right" />
         </div>
+        {locked && <Lock className="beaver-lock" size={18} />}
       </div>
       <div>
         <div role="status">
-          <p className="beaver-state-title">{title}</p>
+          <Title className="beaver-state-title">{title}</Title>
           {description && <p className="beaver-state-description">{description}</p>}
         </div>
         {action && onAction && (

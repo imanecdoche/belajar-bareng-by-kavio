@@ -3,7 +3,7 @@ import { usePageLoading } from './PageTransition';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchAdminOverview, updateAdminUser } from '../lib/authClient';
 import TeacherLoginForm from './TeacherLoginForm';
-import { ArrowRightIcon, LogOutIcon, PlusIcon, UsersIcon } from './icons';
+import { LogOutIcon, PlusIcon, UsersIcon } from './icons';
 
 function formatDateId(ts) {
   if (!ts) return 'Selamanya';
@@ -142,31 +142,15 @@ export default function AdminDashboard({
 
   if (authUser.role !== 'admin') {
     return (
-      <div className="min-h-screen w-full bg-[#F4F7FA] flex items-center justify-center p-6">
-        <div className="bg-white rounded-3xl p-6 max-w-[380px] w-full text-center space-y-4 shadow-[0_14px_40px_rgba(18,24,36,0.10)]">
-          <h1 className="text-[18px] font-bold text-[#121824]">Akses Khusus Admin</h1>
-          <p className="text-[13px] text-[#64748B] leading-relaxed">
-            Akun <strong className="text-[#121824]">{authUser.email}</strong> terdaftar sebagai pengajar biasa.
-          </p>
-          <div className="flex flex-col gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => onNavigate?.('/kelas/server')}
-              className="bb-btn-primary h-10 text-[13px]"
-            >
-              <span>Buka Halaman Guru</span>
-              <ArrowRightIcon size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="h-10 rounded-xl bg-[#F3F5F8] text-[13px] font-semibold text-[#526075] hover:text-[#121824] cursor-pointer"
-            >
-              Keluar Akun
-            </button>
-          </div>
+      <main className="min-h-screen w-full bg-[#F4F7FA] flex items-center justify-center p-5">
+        <div className="w-full max-w-[600px]">
+          <BeaverState locked
+            title="Khusus Admin"
+            description="Halaman ini hanya bisa dibuka oleh admin Belajar Bareng."
+            action="Ke Portal Kelas"
+            onAction={() => onNavigate?.('/kelas')} />
         </div>
-      </div>
+      </main>
     );
   }
 

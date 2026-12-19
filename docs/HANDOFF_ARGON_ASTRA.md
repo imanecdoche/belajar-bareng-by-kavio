@@ -139,6 +139,8 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 - **Handoff guru dan pemulihan koneksi:** guru boleh keluar tanpa menutup kelas, guru lain bisa masuk dengan kode yang sama, dan koneksi guru yang terputus tidak langsung menandai kelas berakhir. Ruang tetap live dan dapat dipulihkan dengan kode yang sama; ruang kosong tetap dibersihkan oleh timer. Kode yang sedang dipakai guru lain ditolak (`ROOM_IN_USE`).
 
 ### Akun dan paket (`server/authStore.js`)
+
+- Pengguna non-admin yang membuka `/admin` melihat Beaver dengan gembok, judul **Khusus Admin** dan satu tombol **Ke Portal Kelas**. Tamu tetap melihat formulir masuk.
 - Login guru memakai akun `@kavio.id` (email + password, hash scrypt, token HMAC 30 hari). Login Google ada tapi bukan jalur utama. Login dan pemeriksaan sesi punya batas waktu permintaan 10 detik dan satu percobaan ulang setelah 1,2 detik untuk gangguan koneksi, HTTP 408/5xx atau respons rusak. Sesi lokal dipertahankan saat jaringan terganggu, dihapus saat pemeriksaan sesi mendapat 401/403.
 - Plan `free` dan `pro`, bisa kedaluwarsa. Dashboard admin untuk membuat/mengubah pengguna dan paket.
 - **Free:** maks 5 peserta, tanpa PIN, tanpa persetujuan, tanpa rekam, PDF, simpan/muat materi, dan poll. **Pro:** semua fitur. Penegakan ada di server (`index.js`, `room.hostPlan`) dan UI (`RoomSettingsForm.jsx`, `ProUpgradeModal.jsx`).
@@ -284,6 +286,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | `feat(admin): show Beaver on restricted access page` | Astra | Tampilan akses non-admin memakai Beaver dengan gembok dan tautan ke portal. | Chrome 390 dan 1440 px menguji tampilan non-admin dan navigasi. Form login tamu, build, dan sinkronisasi Android lolos. Belum diuji di HP fisik. |
 | 2026-12-19 | `feat(schedule): let owners close scheduled classes` | Astra | Penutupan permanen dari detail, status publik `closed`, dan pemblokiran masuk kembali. | Chrome 390 dan 1440 px dengan server/data uji. Izin pemilik, penolakan admin nonpemilik dan tamu, batal, polling publik, keluar ruang aktif, blokir pembuatan/masuk kembali, komentar, minat, dan status setelah reload diuji. Build, sinkronisasi Android dan pemeriksaan sintaks backend lolos. Belum diuji di HP fisik atau menutup jadwal sungguhan. |
 | 2026-12-19 | `feat(ui): add Beaver empty and loading failure states` | Astra | Empty state dan gagal muat untuk jadwal, detail jadwal dan admin. Form menampilkan pesan tindakan yang ramah. | Chrome lokal dengan simulasi koneksi gagal, respons tidak valid, HTTP 404/500/503, retry, reset filter, dan reduced motion. Build web dan sinkronisasi Android lolos. Belum diuji di HP fisik. |
 | 2026-12-19 | `feat(landing): redesign hero and reveal content on scroll` | Astra | Hero beranda, reveal judul dan kartu, interaksi tombol, dan lazy load animasi pratinjau. | Build dan sinkronisasi Android lolos. Chrome 320, 390, 768, 1024 dan 1440 px lolos uji scroll, tautan fitur, dialog pratinjau, navigasi jadwal dan overflow. Preferensi reduced motion diuji di 320 px. Belum diuji di HP fisik. |
