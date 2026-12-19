@@ -220,6 +220,11 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [now, setNow] = useState(() => Date.now());
   const [copiedLink, setCopiedLink] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState('');
+  const closed = schedule?.status === 'closed';
+  const ended = schedule?.status === 'ended';
   useEffect(() => {
     if (!joining) return;
     if (schedule?.status !== 'live') {
@@ -312,7 +317,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     const poller = setInterval(() => {
       fetchScheduleDetail(scheduleId)
         .then((data) => {
-          if (data) setSchedule(data);
+          if (data) setSchedule(prev => prev?.id === data.id && prev.status === 'closed' && data.status !== 'closed' ? prev : data);
         })
         .catch(() => {});
     }, 3_000);
@@ -334,6 +339,24 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     } catch {
       setReminder('');
       setReminderError('Pengingat gagal diaktifkan. Silakan coba lagi.');
+    }
+  };
+
+  const handleCloseClass = async () => {
+    if (!schedule?.canClose || closed || closing) return;
+    setCloseError('');
+    setClosing(true);
+    try {
+      const result = await updateScheduledClass(scheduleId, { status: 'closed' });
+      if (result?.status !== 'closed') throw new Error('Status penutupan belum tersimpan.');
+      setSchedule(prev => ({
+        ...prev, status: result.status, canClose: false, commentsDisabled: true,
+      }));
+      setCloseOpen(false);
+    } catch {
+      setCloseError('Kelas belum berhasil ditutup. Coba lagi.');
+    } finally {
+      setClosing(false);
     }
   };
 
@@ -544,7 +567,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <p className="text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#0052FF]">
-                    {schedule.status === 'live' ? 'Sedang Berlangsung' : 'Kelas Terjadwal'}
+                    {closed ? 'Kelas Ditutup' : schedule.status === 'live' ? 'Sedang Berlangsung' : 'Kelas Terjadwal'}
                   </p>
                   <h1 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#121824]">
                     {schedule.className}
@@ -599,7 +622,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 </div>
               )}
 
-              <div className="schedule-actions grid grid-cols-4 gap-2.5 pt-2">
+              {!closed && <div className="schedule-actions grid grid-cols-4 gap-2.5 pt-2">
                 {!schedule.isOwner && (
                   <button
                     type="button"
@@ -677,16 +700,22 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                     <span>{discordSending ? 'Mengirim…' : 'Discord'}</span>
                   </button>
                 )}
-              </div>
-              {reminderError && <p role="alert" className="text-xs text-[#DC2626]">{reminderError}</p>}
-              {discordStatus && (
+                {schedule.canClose && (
+                  <button type="button" onClick={() => { setCloseError(''); setCloseOpen(true); }}
+                    className="min-h-10 px-3 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 text-[13px] font-bold cursor-pointer">
+                    Tutup Kelas
+                  </button>
+                )}
+              </div>}
+              {!closed && reminderError && <p role="alert" className="text-xs text-[#DC2626]">{reminderError}</p>}
+              {!closed && discordStatus && (
                 <p role="status" className={`text-xs ${discordStatus.startsWith('Pengumuman') ? 'text-[#059669]' : 'text-[#DC2626]'}`}>
                   {discordStatus}
                 </p>
               )}
             </section>
 
-            {schedule.isOwner && schedule.status === 'ended' && schedule.analytics && (
+            {schedule.isOwner && (ended || closed) && schedule.analytics && (
               <section className="schedule-band space-y-3 text-left">
                 <div>
                   <h2 className="text-[15px] font-bold text-[#121824]">Analitik Kelas</h2>
@@ -730,25 +759,27 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                 aria-busy={joining}
                 onClick={() => setJoining(true)}
                 className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold tracking-wide inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(0,82,255,0.22)] ${
-                  schedule.status === 'ended'
+                  ended || closed
                     ? 'bg-[#94A3B8] disabled:opacity-100 shadow-none'
                     : 'bg-[#0052FF] hover:bg-[#0043D1] disabled:opacity-45'
                 }`}
               >
-                <span>{joining ? 'MEMBUKA KELAS…' : schedule.status === 'ended' ? 'KELAS BERAKHIR' : 'MASUK KELAS'}</span>
-                {schedule.status !== 'ended' && <ArrowRightIcon size={17} />}
+                <span>{closed ? 'KELAS DITUTUP' : ended ? 'KELAS BERAKHIR' : joining ? 'MEMBUKA KELAS…' : 'MASUK KELAS'}</span>
+                {!ended && !closed && <ArrowRightIcon size={17} />}
               </button>
               <p className="text-[13px] font-semibold text-[#475569] font-sans">
                 {schedule.status === 'live'
                   ? 'Kelas sudah dimulai! Klik tombol di atas untuk langsung masuk.'
-                  : schedule.status === 'ended'
-                    ? 'Kelas ini sudah berakhir.'
-                  : `Kelas dimulai dalam: ${formatCountdownParts(schedule.scheduledAt, now)}`}
+                  : closed
+                    ? 'Pemilik jadwal telah menutup kelas ini.'
+                    : ended
+                      ? 'Kelas ini sudah berakhir.'
+                      : `Kelas dimulai dalam: ${formatCountdownParts(schedule.scheduledAt, now)}`}
               </p>
             </div>
 
             {/* Public Anonymous Comments */}
-            <section className="schedule-band py-5 sm:py-6 space-y-4 text-left">
+            {!closed && <section className="schedule-band py-5 sm:py-6 space-y-4 text-left">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-bold text-[#121824]">
                   Komentar Publik ({(schedule.comments || []).length})
@@ -776,13 +807,38 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
                     name={cmtName} setName={setCmtName} onPost={handleCommentPosted} />
                 )}
               </div>
-            </section>
+            </section>}
           </>
         )}
       </main>
 
+      {closeOpen && !closed && schedule?.canClose && (
+        <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+          aria-labelledby="close-class-title" onCancel={event => {
+            if (closing) event.preventDefault();
+            else setCloseOpen(false);
+          }}
+          className="m-auto w-[calc(100%-2.5rem)] max-w-sm rounded-2xl bg-white p-6 text-left text-[#121824] shadow-xl backdrop:bg-black/40">
+          <h2 id="close-class-title" className="text-lg font-extrabold">Tutup kelas terjadwal?</h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#526075]">
+            Peserta tidak bisa masuk lagi. Jika kelas sedang berjalan, sesi akan ditutup untuk semua.
+          </p>
+          {closeError && <p role="alert" className="mt-3 text-sm text-red-700">{closeError}</p>}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" onClick={handleCloseClass} disabled={closing}
+              className="min-h-10 rounded-xl bg-red-700 px-4 text-sm font-bold text-white disabled:opacity-60">
+              {closing ? 'Menutup…' : 'Tutup Kelas'}
+            </button>
+            <button type="button" autoFocus onClick={() => setCloseOpen(false)} disabled={closing}
+              className="min-h-10 rounded-xl bg-[#F4F7FA] px-4 text-sm font-bold disabled:opacity-60">
+              Batal
+            </button>
+          </div>
+        </dialog>
+      )}
+
       {/* Lihat Partisipan Large Dialog */}
-      {participantsOpen && schedule && (
+      {!closed && participantsOpen && schedule && (
         <div
           onClick={() => setParticipantsOpen(false)}
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -851,7 +907,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       )}
 
       {/* Owner Edit Modal */}
-      {editOpen && (
+      {!closed && editOpen && (
         <div
           onClick={() => setEditOpen(false)}
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -996,7 +1052,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         </div>
       )}
 
-      {interestSuccessModalOpen && (
+      {!closed && interestSuccessModalOpen && (
         <dialog
           ref={node => { if (node && !node.open) node.showModal(); }}
           aria-labelledby="interest-success-title"
@@ -1032,7 +1088,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       )}
 
       {/* Already Joined Dialog */}
-      {alreadyJoinedModalOpen && (
+      {!closed && alreadyJoinedModalOpen && (
         <div
           onClick={() => setAlreadyJoinedModalOpen(false)}
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -1061,7 +1117,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       )}
 
       {/* Tertarik Modal */}
-      {interestOpen && (
+      {!closed && interestOpen && (
         <div
           onClick={() => setInterestOpen(false)}
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"

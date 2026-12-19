@@ -214,7 +214,8 @@ export default function ScheduledClassesPage({
     try {
       await updateScheduledClass(item.id, { status: 'live' });
     } catch {
-      // continue starting room even if status update fails
+      setActionError('Kelas belum bisa dimulai. Coba buka detail jadwal.');
+      return;
     }
     onStartScheduledClass?.({
       name: item.teacherName || authUser?.name || 'Kak Fatih',
@@ -401,7 +402,7 @@ export default function ScheduledClassesPage({
                       {!canManage && <button type="button" onClick={() => onNavigate?.(`/jadwal/${item.id}`)} className="bb-btn-primary h-9 px-4 text-[12.5px] font-bold whitespace-nowrap">
                         Lihat Detail <ArrowRightIcon size={14} />
                       </button>}
-                      {canManage && <button
+                      {canManage && item.status !== 'closed' && <button
                         type="button"
                         onClick={() => handleStartNow(item)}
                         className="bb-btn-primary h-9 px-4 text-[12.5px] font-bold whitespace-nowrap"

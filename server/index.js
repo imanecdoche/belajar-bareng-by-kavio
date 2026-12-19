@@ -22,6 +22,7 @@ import {
   createSchedule,
   createDirectClassSession,
   updateSchedule,
+  isScheduledRoomClosed,
   markScheduleLiveByRoomCode,
   recordScheduleClassEnd,
   openScheduleFeedbackByRoomCode,
@@ -62,7 +63,7 @@ function generateRoomCode() {
     suffix += chars[Math.floor(Math.random() * chars.length)];
   }
   const code = `KAV-${suffix}`;
-  return rooms.has(code) ? generateRoomCode() : code;
+  return rooms.has(code) || isScheduledRoomClosed(code) ? generateRoomCode() : code;
 }
 
 function normalizeRoomCode(raw) {
@@ -656,10 +657,27 @@ const server = http.createServer(async (req, res) => {
     }
     try {
       const body = await readRequestJson(req);
-      const result = updateSchedule(scheduleMatch[1], user, body);
+      const scheduleId = scheduleMatch[1];
+      const activeRoom = body.status === 'closed'
+        ? [...rooms.values()].find(room => room.scheduleId === scheduleId)
+        : null;
+      const result = updateSchedule(scheduleId, user, body, activeRoom);
       if (result.error) {
         sendHttpJson(res, result.status || 400, { error: result.error });
         return;
+      }
+      if (body.status === 'closed' && activeRoom) {
+        const event = { type: 'room:closed', scheduleId };
+        broadcastRoom(activeRoom, event);
+        for (const peer of activeRoom.peers.values()) peer.roomCode = null;
+        for (const { peer } of activeRoom.pendingRequests?.values() || []) {
+          peer.pendingRoomCode = null;
+          sendJson(peer.ws, event);
+        }
+        clearTimeout(activeRoom.emptyTimer);
+        clearTimeout(activeRoom.noHostTimer);
+        clearTimeout(activeRoom.rosterTimer);
+        rooms.delete(activeRoom.code);
       }
       sendHttpJson(res, 200, { schedule: result.schedule });
     } catch (err) {
@@ -819,6 +837,10 @@ wss.on('connection', (ws) => {
       };
 
       const requestedCode = normalizeRoomCode(msg.roomCode);
+      if (requestedCode && isScheduledRoomClosed(requestedCode)) {
+        sendJson(ws, { type: 'room:error', code: 'ROOM_CLOSED', message: 'Kelas sudah ditutup oleh pemilik jadwal.' });
+        return;
+      }
       const code = requestedCode || generateRoomCode();
       let room = rooms.get(code);
       const initialSettings = enforcePlanSettings(normalizeRoomSettings(msg.settings || {}));
@@ -966,11 +988,13 @@ wss.on('connection', (ws) => {
       const code = normalizeRoomCode(msg.roomCode);
       const room = rooms.get(code);
       if (!room) {
+        const closed = isScheduledRoomClosed(code);
         sendJson(ws, {
           type: 'room:error',
-          code: 'ROOM_NOT_FOUND',
+          code: closed ? 'ROOM_CLOSED' : 'ROOM_NOT_FOUND',
           roomCode: code,
-          message: `Kelas dengan kode "${code || '-'}" tidak ditemukan atau belum dimulai Guru.`,
+          message: closed ? 'Kelas sudah ditutup oleh pemilik jadwal.'
+            : `Kelas dengan kode "${code || '-'}" tidak ditemukan atau belum dimulai Guru.`,
         });
         return;
       }

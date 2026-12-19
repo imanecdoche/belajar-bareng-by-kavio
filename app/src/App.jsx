@@ -376,6 +376,16 @@ export default function App() {
         if (msg.newRequest) {
           playHandRaiseSound();
         }
+      } else if (msg.type === 'room:closed') {
+        voice.destroy();
+        rt.disconnect();
+        releaseMobileLandscape();
+        setSession(null);
+        setConnecting(false);
+        setWaitingApproval(null);
+        setPinPrompt(null);
+        setClassEndedModal(null);
+        navigateTo(`/jadwal/${encodeURIComponent(msg.scheduleId)}`);
       } else if (msg.type === 'room:paused') {
         if (sessionRef.current?.role === 'client') {
           voice.destroy();

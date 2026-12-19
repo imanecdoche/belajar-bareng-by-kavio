@@ -199,6 +199,8 @@ export function getPublicScheduleById(id, viewerUser = null, viewerIp = '', view
     }),
     createdAt: found.createdAt,
     isOwner: Boolean(isOwner),
+    canClose: Boolean(viewerUser?.email && !found.isDirect && found.status !== 'closed' &&
+      viewerUser.email.toLowerCase() === String(found.teacherEmail || '').toLowerCase()),
   };
 
   if (isOwner) {
@@ -240,6 +242,10 @@ export function createSchedule({
     throw new Error('Waktu jadwal tidak boleh di masa lalu.');
   }
   const db = loadSchedules();
+  const normalizedCode = String(roomCode || '').trim().toUpperCase().slice(0, 12) || 'KAV';
+  if (db.schedules.some(s => !s.isDirect && s.roomCode === normalizedCode && s.status === 'closed')) {
+    throw new Error('Pilih kode yang berbeda dari kelas yang sudah ditutup.');
+  }
   let id = makeScheduleId();
   while (db.schedules.some((s) => s.id === id)) {
     id = makeScheduleId();
@@ -249,7 +255,7 @@ export function createSchedule({
     id,
     teacherEmail: String(teacherEmail || '').toLowerCase(),
     teacherName: String(teacherName || 'Pengajar').trim().slice(0, 60),
-    roomCode: String(roomCode || '').trim().toUpperCase().slice(0, 12) || 'KAV',
+    roomCode: normalizedCode,
     className: String(className || 'Kelas Belajar Bareng').trim().slice(0, 100),
     material: String(material || '').trim().slice(0, 240),
     scheduledAt: ts,
@@ -316,7 +322,7 @@ export function createDirectClassSession({
   return record;
 }
 
-export function updateSchedule(id, teacherUser, patch = {}) {
+export function updateSchedule(id, teacherUser, patch = {}, activeRoom = null) {
   const db = loadSchedules();
   const idx = db.schedules.findIndex((s) => s.id === id);
   if (idx === -1) return { error: 'Jadwal tidak ditemukan.', status: 404 };
@@ -326,6 +332,21 @@ export function updateSchedule(id, teacherUser, patch = {}) {
     String(teacherUser.email || '').toLowerCase() ===
       String(target.teacherEmail || '').toLowerCase();
   if (!isOwner) return { error: 'Akses ditolak.', status: 403 };
+
+  if (patch.status === 'closed') {
+    if (target.isDirect || !teacherUser.email ||
+        teacherUser.email.toLowerCase() !== String(target.teacherEmail || '').toLowerCase()) {
+      return { error: 'Hanya pemilik jadwal yang bisa menutup kelas.', status: 403 };
+    }
+    if (target.status !== 'closed') {
+      if (activeRoom?.scheduleId === target.id) applyScheduleEnd(target, activeRoom);
+      target.status = 'closed';
+      target.commentsDisabled = true;
+      saveSchedules(db);
+    }
+    return { schedule: target };
+  }
+  if (target.status === 'closed') return { error: 'Kelas sudah ditutup.', status: 409 };
 
   if (patch.status && ['scheduled', 'live', 'ended'].includes(patch.status)) {
     target.status = patch.status;
@@ -366,6 +387,10 @@ export function updateSchedule(id, teacherUser, patch = {}) {
   return { schedule: target };
 }
 
+export function isScheduledRoomClosed(roomCode) {
+  return loadSchedules().schedules.some(s => !s.isDirect && s.roomCode === roomCode && s.status === 'closed');
+}
+
 export function markScheduleLiveByRoomCode(roomCode, teacherUser = null) {
   const normalizedCode = String(roomCode || '').trim().toUpperCase();
   if (!normalizedCode) return null;
@@ -373,7 +398,7 @@ export function markScheduleLiveByRoomCode(roomCode, teacherUser = null) {
   const target = db.schedules.find((schedule) =>
     String(schedule.roomCode || '').trim().toUpperCase() === normalizedCode
   );
-  if (!target) return null;
+  if (!target || target.status === 'closed') return null;
 
   const isOwner =
     teacherUser?.role === 'admin' ||
@@ -407,7 +432,7 @@ export function markScheduleEndedByRoomCode(roomCode, teacherEmail = '') {
     return null;
   }
 
-  if (target.status !== 'ended') {
+  if (target.status !== 'ended' && target.status !== 'closed') {
     target.status = 'ended';
     target.endedAt = Date.now();
     saveSchedules(db);
@@ -425,6 +450,13 @@ export function recordScheduleClassEnd(roomCode, teacherEmail = '', stats = {}) 
   if (!stored) return null;
   const normalizedEmail = String(teacherEmail || '').trim().toLowerCase();
   if (normalizedEmail && normalizedEmail !== String(stored.teacherEmail || '').toLowerCase()) return null;
+  if (stored.status === 'closed') return stored;
+  applyScheduleEnd(stored, stats);
+  saveSchedules(db);
+  return stored;
+}
+
+function applyScheduleEnd(stored, stats) {
   stored.status = 'ended';
   stored.endedAt = Number(stats.endedAt || Date.now());
   const analytics = getAnalytics(stored);
@@ -438,8 +470,6 @@ export function recordScheduleClassEnd(roomCode, teacherEmail = '', stats = {}) 
     peakParticipants: Math.max(analytics.peakParticipants, Number(stats.peakParticipants) || 0),
     durationSec: startedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : analytics.durationSec,
   };
-  saveSchedules(db);
-  return stored;
 }
 
 export function openScheduleFeedbackByRoomCode(roomCode, teacherEmail = '') {
@@ -530,6 +560,7 @@ export function addInterest(
   if (!target) throw new Error('Jadwal tidak ditemukan.');
 
   const cleanIp = String(ip || '').trim();
+  if (target.status === 'closed') throw new Error('Kelas sudah ditutup.');
   const cleanPhone = hasAccount ? String(phone || '').trim().slice(0, 24) : '';
   target.interested = target.interested || [];
 
