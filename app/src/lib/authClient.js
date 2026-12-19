@@ -61,7 +61,7 @@ async function apiRequest(path, { method = 'GET', body, token } = {}) {
         if (!res.ok) {
           throw Object.assign(new Error(data?.error || `Permintaan gagal (${res.status}).`), { status: res.status });
         }
-        if (path.startsWith('/api/auth/') && (!data?.user || (method === 'POST' && !data.token))) {
+        if (path.startsWith('/api/auth/') && (!data?.user || (method === 'POST' && path !== '/api/auth/profile' && !data.token))) {
           throw new Error();
         }
         return data;
@@ -112,6 +112,15 @@ export async function fetchCurrentUser() {
     }
     return getStoredUser();
   }
+}
+
+export async function saveProfileName(name) {
+  const token = getStoredToken();
+  if (!token) throw Object.assign(new Error('Sesi berakhir.'), { status: 401 });
+  const data = await apiRequest('/api/auth/profile', { method: 'POST', body: { name }, token });
+  if (getStoredToken() !== token) throw Object.assign(new Error('Akun berubah.'), { status: 401 });
+  saveAuthSession(null, data.user);
+  return data.user;
 }
 
 export async function fetchAdminOverview() {

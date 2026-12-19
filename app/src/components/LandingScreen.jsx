@@ -57,7 +57,7 @@ export default function LandingScreen({
   onJoinClient,
   authUser = null,
   onAuthChange,
-  onLogout,
+  accountMenu,
   errorMessage = '',
   roomNotFoundModal = null,
   onDismissRoomNotFound,
@@ -262,6 +262,7 @@ export default function LandingScreen({
         isServerWizard ? 'px-5 py-5 sm:px-8 sm:py-7' : 'items-center justify-center p-6 sm:p-8'
       }`}
     >
+      {!isServerWizard && <div className="absolute right-5 top-5 z-40">{accountMenu}</div>}
       {isServerWizard && (
         <header className="w-full max-w-[960px] mx-auto flex items-center justify-between gap-3 pb-6 sm:pb-10">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -286,13 +287,6 @@ export default function LandingScreen({
             )}
             <button
               type="button"
-              onClick={onLogout}
-              className="h-8 px-2.5 rounded-lg bg-white text-[#526075] hover:text-[#121824] text-[11.5px] font-semibold cursor-pointer"
-            >
-              Keluar
-            </button>
-            <button
-              type="button"
               onClick={() => onNavigate?.('/jadwal')}
               title="Kelas Terjadwal"
               aria-label="Kelas Terjadwal"
@@ -309,6 +303,7 @@ export default function LandingScreen({
             >
               <HomeIcon size={16} />
             </button>
+            {accountMenu}
           </div>
         </header>
       )}

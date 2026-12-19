@@ -1,4 +1,6 @@
 import PageTransition from './components/PageTransition';
+import AccountMenu from './components/AccountMenu';
+import AccountPage from './components/AccountPage';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import LandingScreen from './components/LandingScreen';
 import BrandLandingPage from './components/BrandLandingPage';
@@ -33,6 +35,10 @@ function parseAppRoute() {
   const rawPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
   const room = (params.get('room') || '').trim().toUpperCase();
+
+  if (rawPath === '/akun') return { mode: 'account', room: '' };
+  if (rawPath === '/akun/langganan') return { mode: 'subscription', room: '' };
+  if (rawPath === '/akun/pengaturan') return { mode: 'settings', room: '' };
 
   if (
     rawPath === '/kelas/server' ||
@@ -214,6 +220,8 @@ export default function App() {
       document.title = 'Unduh Aplikasi — Belajar Bareng by Kavio Academy';
     } else if (route.mode === 'admin') {
       document.title = 'Admin Langganan — Belajar Bareng by Kavio Academy';
+    } else if (['account', 'subscription', 'settings'].includes(route.mode)) {
+      document.title = 'Akun Saya — Belajar Bareng by Kavio Academy';
     } else if (route.mode === 'schedules') {
       document.title = 'Kelas Terjadwal — Belajar Bareng by Kavio Academy';
     } else if (route.mode === 'schedule-detail') {
@@ -901,34 +909,46 @@ export default function App() {
   const pageKey = session
     ? `workspace-${session.role}-${session.roomCode}`
     : `${route.mode}-${route.scheduleId || route.room}-${['server', 'admin'].includes(route.mode) && !!authUser}`;
+  const accountMenu = <AccountMenu user={authUser} inClass={Boolean(session)}
+    onNavigate={navigateTo} onLogout={() => {
+      if (session) handleLeaveOrEnd({ endRoom: false });
+      handleLogoutAuth();
+      navigateTo('/');
+    }} />;
   const transition = (page) => (
     <PageTransition key={pageKey} mode={session ? 'workspace' : route.mode}>
       {page}
     </PageTransition>
   );
 
+  if (!session && ['account', 'subscription', 'settings'].includes(route.mode)) {
+    return transition(<AccountPage mode={route.mode} user={authUser} accountMenu={accountMenu}
+      onNavigate={navigateTo} onUserChange={handleAuthChange} />);
+  }
+
   if (!session && route.mode === 'admin') {
     return transition(
       <AdminDashboard
         authUser={authUser}
         onAuthChange={handleAuthChange}
-        onLogout={handleLogoutAuth}
+        accountMenu={accountMenu}
         onNavigate={navigateTo}
       />
     );
   }
 
   if (!session && route.mode === 'home') {
-    return transition(<BrandLandingPage onNavigate={navigateTo} />);
+    return transition(<BrandLandingPage onNavigate={navigateTo} accountMenu={accountMenu} />);
   }
 
   if (!session && route.mode === 'download') {
-    return transition(<DownloadPage onNavigate={navigateTo} />);
+    return transition(<DownloadPage onNavigate={navigateTo} accountMenu={accountMenu} />);
   }
 
   if (!session && route.mode === 'schedules') {
     return transition(
       <ScheduledClassesPage
+        accountMenu={accountMenu}
         authUser={authUser}
         onNavigate={navigateTo}
         onStartScheduledClass={handleStartServer}
@@ -939,6 +959,7 @@ export default function App() {
   if (!session && route.mode === 'schedule-detail') {
     return transition(
       <ScheduleDetailPage
+        accountMenu={accountMenu}
         scheduleId={route.scheduleId}
         onNavigate={navigateTo}
       />
@@ -946,7 +967,7 @@ export default function App() {
   }
 
   if (!session && route.mode === 'endclassprom') {
-    return transition(<EndClassPromPage roomCode={route.room} onNavigate={navigateTo} />);
+    return transition(<EndClassPromPage roomCode={route.room} onNavigate={navigateTo} accountMenu={accountMenu} />);
   }
 
   if (!session) {
@@ -959,7 +980,7 @@ export default function App() {
         onJoinClient={handleJoinClient}
         authUser={authUser}
         onAuthChange={handleAuthChange}
-        onLogout={handleLogoutAuth}
+        accountMenu={accountMenu}
         errorMessage={errorMessage}
         roomNotFoundModal={roomNotFoundModal}
         onDismissRoomNotFound={() => setRoomNotFoundModal(null)}
@@ -980,6 +1001,7 @@ export default function App() {
   if (session.role === 'server') {
     return transition(
       <ServerWorkspace
+        accountMenu={accountMenu}
         roomCode={session.roomCode}
         teacherName={session.name}
         startedAt={session.startedAt}
@@ -1027,6 +1049,7 @@ export default function App() {
 
   return transition(
     <ClientWorkspace
+      accountMenu={accountMenu}
       roomCode={session.roomCode}
       studentName={session.name}
       startedAt={session.startedAt}

@@ -165,6 +165,7 @@ export default function ScheduledClassesPage({
   authUser,
   onNavigate,
   onStartScheduledClass,
+  accountMenu,
 }) {
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -272,6 +273,7 @@ export default function ScheduledClassesPage({
           >
             <HomeIcon size={16} />
           </button>
+          {accountMenu}
         </div>
       </header>
 

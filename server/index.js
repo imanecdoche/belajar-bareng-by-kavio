@@ -9,6 +9,7 @@ import {
   signSessionToken,
   verifySessionToken,
   upsertSignedInUser,
+  updateOwnProfile,
   getUserByEmail,
   getEffectivePlan,
   listAllUsers,
@@ -472,6 +473,35 @@ const server = http.createServer(async (req, res) => {
       sendHttpJson(res, 200, { token, user });
     } catch (err) {
       sendHttpJson(res, 401, { error: err?.message || 'Autentikasi Google gagal.' });
+    }
+    return;
+  }
+
+  if (urlPath === '/api/auth/profile' && req.method === 'POST') {
+    const user = getBearerUser(req);
+    if (!user) {
+      sendHttpJson(res, 401, { error: 'Masuk kembali untuk mengubah profil.' });
+      return;
+    }
+    if (user.status === 'suspended') {
+      sendHttpJson(res, 403, { error: 'Akun Anda sedang dinonaktifkan.' });
+      return;
+    }
+    try {
+      const body = await readRequestJson(req);
+      const name = typeof body?.name === 'string' ? body.name.trim() : '';
+      if (!name || name.length > 60 || /[\x00-\x1F\x7F]/.test(name)) {
+        sendHttpJson(res, 400, { error: 'Isi nama dengan 1–60 karakter.' });
+        return;
+      }
+      const updated = updateOwnProfile(user.email, name);
+      if (!updated) {
+        sendHttpJson(res, 403, { error: 'Akun tidak tersedia.' });
+        return;
+      }
+      sendHttpJson(res, 200, { user: updated });
+    } catch {
+      sendHttpJson(res, 500, { error: 'Nama belum tersimpan.' });
     }
     return;
   }

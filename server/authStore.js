@@ -261,7 +261,7 @@ export function upsertSignedInUser({ email, name, picture }) {
   const record = {
     ...(existing || {}),
     email: cleanEmail,
-    name: name || existing?.name || cleanEmail.split('@')[0],
+    name: existing?.name || name || cleanEmail.split('@')[0],
     picture: picture || existing?.picture || '',
     role: shouldBeAdmin ? 'admin' : 'teacher',
     plan: existing?.plan || (shouldBeAdmin ? 'pro' : 'free'),
@@ -277,6 +277,16 @@ export function upsertSignedInUser({ email, name, picture }) {
   db.users[cleanEmail] = record;
   saveDb(db);
   return pub;
+}
+
+export function updateOwnProfile(email, name) {
+  const db = loadDb();
+  const user = db.users[email];
+  if (!user || user.status === 'suspended') return null;
+  const updated = { ...user, name };
+  db.users[email] = updated;
+  saveDb(db);
+  return sanitizePublicUser(updated);
 }
 
 export function getUserByEmail(email) {

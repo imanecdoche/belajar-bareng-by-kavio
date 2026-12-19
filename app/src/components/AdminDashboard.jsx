@@ -3,7 +3,7 @@ import { usePageLoading } from './PageTransition';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchAdminOverview, updateAdminUser } from '../lib/authClient';
 import TeacherLoginForm from './TeacherLoginForm';
-import { LogOutIcon, PlusIcon, UsersIcon } from './icons';
+import { PlusIcon, UsersIcon } from './icons';
 
 function formatDateId(ts) {
   if (!ts) return 'Selamanya';
@@ -21,7 +21,7 @@ function formatDateId(ts) {
 export default function AdminDashboard({
   authUser,
   onAuthChange,
-  onLogout,
+  accountMenu,
   onNavigate,
 }) {
   const [stats, setStats] = useState(null);
@@ -113,6 +113,7 @@ export default function AdminDashboard({
   if (!authUser) {
     return (
       <div className="min-h-screen w-full bg-[#F4F7FA] flex items-center justify-center p-6">
+        <div className="absolute right-5 top-5 z-40">{accountMenu}</div>
         <div className="w-full max-w-[380px] space-y-6 text-center">
           <div className="flex flex-col items-center space-y-2">
             <img src="/logo-full.svg" alt="Belajar Bareng" className="h-24 w-auto object-contain" />
@@ -143,6 +144,7 @@ export default function AdminDashboard({
   if (authUser.role !== 'admin') {
     return (
       <main className="min-h-screen w-full bg-[#F4F7FA] flex items-center justify-center p-5">
+        <div className="absolute right-5 top-5 z-40">{accountMenu}</div>
         <div className="w-full max-w-[600px]">
           <BeaverState locked
             title="Khusus Admin"
@@ -188,14 +190,7 @@ export default function AdminDashboard({
           >
             Buka Kelas
           </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            title="Keluar Akun"
-            className="w-9 h-9 rounded-xl bg-[#F3F5F8] text-[#526075] hover:text-[#121824] flex items-center justify-center cursor-pointer transition"
-          >
-            <LogOutIcon size={16} />
-          </button>
+          {accountMenu}
         </div>
       </header>
 

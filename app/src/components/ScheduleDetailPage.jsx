@@ -212,7 +212,7 @@ function formatDuration(seconds) {
   return hours ? `${hours}j ${minutes}m` : `${minutes}m`;
 }
 
-export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
+export default function ScheduleDetailPage({ scheduleId, onNavigate, accountMenu }) {
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(true);
   usePageLoading(loading);
@@ -519,11 +519,12 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
             className="size-11 sm:size-12 object-contain shrink-0 select-none"
           />
           <span className="flex flex-col items-start gap-1 leading-tight text-[#121824]">
-            <span className="text-[16px] sm:text-[19px] font-extrabold tracking-[0.02em] whitespace-nowrap">BELAJAR BARENG</span>
+            <span className="text-[14px] sm:text-[19px] font-extrabold tracking-[0.02em]">BELAJAR BARENG</span>
             <span className="text-xs sm:text-[13px] font-semibold text-[#526075]">by Kavio Academy</span>
           </span>
         </button>
 
+        <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => onNavigate?.('/kelas')}
@@ -533,6 +534,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         >
           <HomeIcon size={22} />
         </button>
+        {accountMenu}
+        </div>
       </header>
       <nav className="schedule-band pb-4" aria-label="Navigasi jadwal">
         <a href="/jadwal"

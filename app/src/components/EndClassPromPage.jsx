@@ -42,7 +42,7 @@ const communities = [
   { title: 'Komunitas Discord', action: 'Gabung Server', url: 'https://discord.gg/eVa763mez', icon: '/discord.png' },
 ];
 
-export default function EndClassPromPage({ roomCode = '', onNavigate }) {
+export default function EndClassPromPage({ roomCode = '', onNavigate, accountMenu }) {
   const [step, setStep] = useState(1);
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
@@ -125,6 +125,7 @@ export default function EndClassPromPage({ roomCode = '', onNavigate }) {
             <span className="text-[14px] font-extrabold tracking-[0.04em] text-[#121824]">
               BELAJAR BARENG
             </span>
+            <div className="ml-auto">{accountMenu}</div>
           </header>
 
           <section className="promo-step">

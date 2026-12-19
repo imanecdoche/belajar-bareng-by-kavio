@@ -31,6 +31,7 @@ import {
 
 export default function ClientWorkspace({
   roomCode,
+  accountMenu,
   studentName,
   startedAt,
   classEndedModal,
@@ -364,6 +365,7 @@ export default function ClientWorkspace({
     >
       {/* Full-Bleed 16:9 Mirroring Board */}
       <main className="w-full h-full relative">
+        <div className="absolute right-3 top-3 z-40">{accountMenu}</div>
         <button
           type="button"
           onClick={(event) => {

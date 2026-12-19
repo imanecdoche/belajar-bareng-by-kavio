@@ -652,7 +652,7 @@ const CAPTURE_COMBINED_SLIDE = {
   ],
 };
 
-export default function DownloadPage({ onNavigate }) {
+export default function DownloadPage({ onNavigate, accountMenu }) {
   const [activeTab, setActiveTab] = useState('grammar');
   const params =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -1109,21 +1109,22 @@ export default function DownloadPage({ onNavigate }) {
             </button>
           </nav>
 
-          <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate?.('/kelas/client')}
-              className="px-4 py-2.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+              className="hidden lg:inline-flex px-4 py-2.5 rounded-xl bg-[#F4F7FA] hover:bg-[#E2E8F0] text-[#121824] text-[13.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
             >
               Masuk Kelas
             </button>
             <button
               type="button"
               onClick={() => onNavigate?.('/kelas/server')}
-              className="px-4 py-2.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[13.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+              className="hidden lg:inline-flex px-4 py-2.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] text-white text-[13.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
             >
               Buka Kelas
             </button>
+            {accountMenu}
           </div>
         </div>
       </header>

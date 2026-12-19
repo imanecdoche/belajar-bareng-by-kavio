@@ -128,6 +128,7 @@ const TOOLS = [
 
 export default function ServerWorkspace({
   roomCode,
+  accountMenu,
   teacherName,
   startedAt,
   hostPlan = 'free',
@@ -1734,6 +1735,7 @@ export default function ServerWorkspace({
             <LogOutIcon size={16} />
             <span className="hidden sm:inline">Akhiri</span>
           </button>
+          {accountMenu}
         </div>
       </header>
       )}
@@ -1859,6 +1861,7 @@ export default function ServerWorkspace({
                 : 'translate-x-0 opacity-100'
             }`}
           >
+            {accountMenu}
             <button
               type="button"
               onClick={onToggleMic}
