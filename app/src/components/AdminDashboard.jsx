@@ -1,3 +1,4 @@
+import BeaverState from './BeaverState';
 import { usePageLoading } from './PageTransition';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchAdminOverview, updateAdminUser } from '../lib/authClient';
@@ -25,8 +26,9 @@ export default function AdminDashboard({
 }) {
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
-  usePageLoading(loading);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  usePageLoading(loading && authUser?.role === 'admin');
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -41,13 +43,13 @@ export default function AdminDashboard({
   const loadOverview = useCallback(async () => {
     if (!authUser || authUser.role !== 'admin') return;
     setLoading(true);
-    setError('');
+    setLoadFailed(false);
     try {
       const data = await fetchAdminOverview();
       setStats(data.stats || null);
       setUsers(Array.isArray(data.users) ? data.users : []);
-    } catch (err) {
-      setError(err?.message || 'Gagal memuat data admin.');
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -63,8 +65,8 @@ export default function AdminDashboard({
     try {
       await updateAdminUser(payload);
       await loadOverview();
-    } catch (err) {
-      setError(err?.message || 'Gagal memperbarui akun.');
+    } catch {
+      setError('Perubahan akun belum tersimpan. Coba lagi.');
     } finally {
       setBusyEmail('');
     }
@@ -220,6 +222,11 @@ export default function AdminDashboard({
           </div>
         )}
 
+        {loading && !stats ? (
+          <p role="status" className="text-sm text-[#475569]">Memuat data pengajar…</p>
+        ) : loadFailed ? (
+          <BeaverState title="Data pengajar belum bisa dimuat" action="Coba lagi" onAction={loadOverview} retry />
+        ) : (<>
         {/* Stats Row */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {[
@@ -345,9 +352,9 @@ export default function AdminDashboard({
           {loading && users.length === 0 ? (
             <div className="p-8 text-center text-[13px] text-[#64748B]">Memuat data...</div>
           ) : filteredUsers.length === 0 ? (
-            <div className="p-8 text-center text-[13px] text-[#64748B]">
-              Tidak ada pengajar yang cocok.
-            </div>
+            <BeaverState compact title={users.length ? 'Tidak ada pengajar yang cocok' : 'Belum ada akun pengajar'}
+              action={users.length ? 'Reset filter' : undefined}
+              onAction={() => { setSearch(''); setFilter('all'); }} />
           ) : (
             filteredUsers.map((u) => {
               const isBusy = busyEmail === u.email;
@@ -470,6 +477,7 @@ export default function AdminDashboard({
             })
           )}
         </div>
+        </>)}
       </main>
 
       {/* Reset Password Dialog */}

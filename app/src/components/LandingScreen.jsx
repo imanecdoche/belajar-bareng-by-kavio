@@ -189,8 +189,8 @@ export default function LandingScreen({
       const parsed = await parseBoardTemplateFile(file);
       setTemplateSnapshot(parsed);
       setTemplateFileName(file.name);
-    } catch (err) {
-      setTemplateError(err?.message || 'Gagal membaca file template .kavio.');
+    } catch {
+      setTemplateError('Template belum bisa dibuka. Pilih file .kavio yang valid.');
     }
   };
 
@@ -230,8 +230,8 @@ export default function LandingScreen({
             templateSnapshot,
           });
           onNavigate?.('/jadwal');
-        } catch (err) {
-          setScheduleError(err?.message || 'Gagal menjadwalkan kelas.');
+        } catch {
+          setScheduleError('Jadwal belum tersimpan. Periksa isian dan coba lagi.');
         } finally {
           setScheduling(false);
         }

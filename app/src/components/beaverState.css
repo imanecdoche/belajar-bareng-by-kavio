@@ -1,0 +1,93 @@
+.beaver-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px 30px;
+  padding: clamp(18px, 4vw, 36px);
+  border-radius: 20px;
+  background: linear-gradient(120deg, #edf3ff, #fff 68%);
+  color: #121824;
+  text-align: left;
+}
+.beaver-state-compact { padding: 12px 18px; gap: 12px 18px; }
+.beaver-state-title { font-size: clamp(17px, 3vw, 23px); font-weight: 800; letter-spacing: -.035em; }
+.beaver-state-compact .beaver-state-title { font-size: 15px; }
+.beaver-state-description { color: #475569; font-size: 13px; line-height: 1.6; margin-top: 4px; }
+.beaver-state-action {
+  display: inline-flex; align-items: center; gap: 9px;
+  min-height: 40px; padding: 0 12px; margin-top: 13px;
+  border-radius: 10px; background: #0052ff; color: white;
+  font-weight: 700; font-size: 13px; cursor: pointer;
+}
+.beaver-state-action:hover { background: #0043cf; }
+.beaver-state-action:focus-visible { outline: 2px solid #0052ff; outline-offset: 3px; }
+.beaver-art {
+  position: relative; isolation: isolate; flex: none;
+  font-size: clamp(112px, 20vw, 158px); width: 1em; height: .98em;
+  border-radius: 50%; background: radial-gradient(circle at 45% 40%, #f8fbff, #dce8ff 73%, transparent 74%);
+}
+.beaver-state-compact .beaver-art { font-size: 84px; }
+.beaver-mascot { position: absolute; inset: 0; }
+.beaver-mascot i, .beaver-head, .beaver-shadow { display: block; position: absolute; }
+.beaver-shadow { inset: 85% 10% 2%; border-radius: 50%; background: radial-gradient(ellipse, #283d6840, transparent 70%); }
+.beaver-tail {
+  width: 40%; height: 27%; left: 57%; top: 52%; border-radius: 48%;
+  transform-origin: left center; transform: rotate(-38deg);
+  background: repeating-linear-gradient(45deg, transparent 0 9%, #52271335 10% 13%), repeating-linear-gradient(-45deg, transparent 0 9%, #52271335 10% 13%), linear-gradient(#985d3e, #573020);
+  box-shadow: inset 0 .025em .04em #f4ac754d;
+}
+.beaver-body {
+  width: 48%; height: 46%; left: 21%; top: 43%; border-radius: 48% 48% 43% 43%;
+  background: radial-gradient(ellipse at 45% 52%, #e6a777 0 27%, #ac6741 62%, #824328 92%);
+  box-shadow: inset -.03em -.03em .06em #5f311c66;
+}
+.beaver-ear {
+  width: 20%; height: 21%; top: 14%; border-radius: 50%;
+  background: radial-gradient(circle at 53% 55%, #8f4933 28%, #d89362 43%, #a6613c 72%);
+}
+.beaver-ear-left { left: 20%; transform: rotate(-16deg); }
+.beaver-ear-right { left: 55%; transform: rotate(16deg); }
+.beaver-head {
+  left: 17%; top: 22%; width: 60%; height: 50%; border-radius: 48% 50% 44% 46%;
+  background: radial-gradient(ellipse at 39% 20%, #e9ac77, #bb754d 52%, #904d30 88%);
+  box-shadow: inset -.04em -.04em .065em #61361c66, inset .02em .02em .045em #ffd7a987;
+}
+.beaver-eye {
+  width: 12%; height: 19%; top: 29%; border-radius: 50%;
+  background: radial-gradient(circle at 37% 24%, white 0 14%, transparent 16%), #281911;
+}
+.beaver-eye-left { left: 26%; } .beaver-eye-right { left: 63%; }
+.beaver-teeth {
+  width: 23%; height: 24%; top: 74%; left: 39%; border-radius: 0 0 24% 24%;
+  background: linear-gradient(90deg, #fff6df 47%, #93765a 48% 52%, #fff6df 53%);
+}
+.beaver-muzzle {
+  width: 67%; height: 36%; top: 49%; left: 17%; border-radius: 48%;
+  background: radial-gradient(ellipse at 43% 29%, #ffdbb1, #d68f60);
+}
+.beaver-nose {
+  width: 24%; height: 19%; top: 44%; left: 38%; border-radius: 48% 48% 60% 60%;
+  background: radial-gradient(ellipse at 36% 27%, #a37763, #3c2318 68%);
+}
+.beaver-paw {
+  width: 18%; height: 12%; top: 82%; border-radius: 48%;
+  background: linear-gradient(165deg, #b87551, #73432f);
+}
+.beaver-paw-left { left: 20%; transform: rotate(-12deg); }
+.beaver-paw-right { left: 53%; transform: rotate(12deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .beaver-mascot { animation: beaver-hop 850ms cubic-bezier(.24,.72,.23,1) both; }
+  .beaver-eye { animation: beaver-blink 2.4s 2; }
+  .beaver-state-action { transition: background-color 180ms, transform 180ms; }
+  .beaver-state-action:active { transform: translateY(2px); }
+}
+@keyframes beaver-hop {
+  0% { opacity: 0; transform: translateY(7%) scale(.85,.9); }
+  52% { opacity: 1; transform: translateY(-7%) scale(.98,1.02); }
+  77% { transform: translateY(1%) scale(1.04,.97); }
+  100% { transform: none; }
+}
+@keyframes beaver-blink {
+  0%, 86%, 95%, 100% { transform: scaleY(1); }
+  90% { transform: scaleY(.12); }
+}

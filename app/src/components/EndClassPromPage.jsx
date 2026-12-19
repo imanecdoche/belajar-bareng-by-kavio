@@ -94,8 +94,8 @@ export default function EndClassPromPage({ roomCode = '', onNavigate }) {
       setFeedbackError('');
       try {
         await submitScheduleFeedback(roomCode, { rating, feedback });
-      } catch (err) {
-        setFeedbackError(err?.message || 'Umpan balik belum tersimpan. Coba lagi.');
+      } catch {
+        setFeedbackError('Umpan balik belum tersimpan. Coba lagi.');
         setFeedbackSubmitting(false);
         return;
       }

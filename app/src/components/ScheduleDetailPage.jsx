@@ -1,3 +1,4 @@
+import BeaverState from './BeaverState';
 import { whatsappLinks } from '../lib/whatsappLinks';
 import { usePageLoading } from './PageTransition';
 import { ChevronLeft, Heart, MessageCircle, UserRound } from 'lucide-react';
@@ -55,8 +56,8 @@ function CommentForm({ scheduleId, parentId = null, name, setName, onPost }) {
       });
       onPost(comment);
       setCmtText('');
-    } catch (err) {
-      setCmtError(err?.message || 'Gagal mengirim komentar.');
+    } catch {
+      setCmtError('Gagal mengirim komentar.');
     } finally {
       setCmtSubmitting(false);
     }
@@ -215,7 +216,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(true);
   usePageLoading(loading);
-  const [error, setError] = useState('');
+  const [loadIssue, setLoadIssue] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [copiedLink, setCopiedLink] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -276,7 +277,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
   const loadDetail = useCallback(async () => {
     if (!scheduleId) return;
     setLoading(true);
-    setError('');
+    setLoadIssue(null);
     try {
       const data = await fetchScheduleDetail(scheduleId);
       setSchedule(data);
@@ -290,7 +291,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         }
       }
     } catch (err) {
-      setError(err?.message || 'Jadwal kelas tidak ditemukan.');
+      setLoadIssue(err.status === 404 ? 'missing' : 'unavailable');
     } finally {
       setLoading(false);
     }
@@ -305,8 +306,9 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     return () => clearInterval(timer);
   }, []);
 
+  const hasSchedule = Boolean(schedule);
   useEffect(() => {
-    if (!scheduleId) return;
+    if (!scheduleId || !hasSchedule || loadIssue) return;
     const poller = setInterval(() => {
       fetchScheduleDetail(scheduleId)
         .then((data) => {
@@ -315,7 +317,7 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
         .catch(() => {});
     }, 3_000);
     return () => clearInterval(poller);
-  }, [scheduleId]);
+  }, [scheduleId, hasSchedule, loadIssue]);
 
   const handleReminder = async () => {
     setReminder('pending');
@@ -329,9 +331,9 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       }
       await registerScheduleReminder(scheduleId, subscription);
       setReminder('active');
-    } catch (err) {
+    } catch {
       setReminder('');
-      setReminderError(err.message || 'Pengingat gagal diaktifkan. Silakan coba lagi.');
+      setReminderError('Pengingat gagal diaktifkan. Silakan coba lagi.');
     }
   };
 
@@ -385,8 +387,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       } else {
         setInterestSuccessModalOpen(true);
       }
-    } catch (err) {
-      setIntError(err?.message || 'Gagal mengirim.');
+    } catch {
+      setIntError('Gagal mengirim.');
     } finally {
       setIntSubmitting(false);
     }
@@ -459,8 +461,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
       });
       await loadDetail();
       setEditOpen(false);
-    } catch (err) {
-      setEditError(err?.message || 'Gagal menyimpan perubahan jadwal.');
+    } catch {
+      setEditError('Gagal menyimpan perubahan jadwal.');
     } finally {
       setEditSubmitting(false);
     }
@@ -473,8 +475,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
     try {
       await sendScheduleDiscordAnnouncement(scheduleId);
       setDiscordStatus('Pengumuman terkirim ke Discord.');
-    } catch (err) {
-      setDiscordStatus(err?.message || 'Gagal mengirim pengumuman Discord.');
+    } catch {
+      setDiscordStatus('Gagal mengirim pengumuman Discord.');
     } finally {
       setDiscordSending(false);
     }
@@ -527,19 +529,15 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
           <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] text-[13px] text-[#64748B]">
             Memuat detail kelas...
           </div>
-        ) : error || !schedule ? (
-          <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] space-y-3 text-left">
-            <p className="text-[15px] font-bold text-[#121824]">
-              {error || 'Jadwal kelas tidak ditemukan.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => onNavigate?.('/kelas')}
-              className="bb-btn-primary h-10 px-4 text-[13px]"
-            >
-              Ke Portal Kelas
-            </button>
-          </div>
+        ) : loadIssue || !schedule ? (
+          <section className="schedule-band pb-5">
+            {loadIssue === 'unavailable' ? (
+              <BeaverState title="Detail kelas belum bisa dimuat" action="Coba lagi" onAction={loadDetail} retry />
+            ) : (
+              <BeaverState title="Jadwal tidak ditemukan" action="Lihat jadwal"
+                onAction={() => onNavigate?.('/jadwal')} />
+            )}
+          </section>
         ) : (
           <>
             <section className="schedule-band pb-5 sm:pb-7 space-y-4 text-left [overflow-wrap:anywhere]">
@@ -767,9 +765,8 @@ export default function ScheduleDetailPage({ scheduleId, onNavigate }) {
 
               <div className="space-y-2 pt-1">
                 {(schedule.comments || []).length === 0 ? (
-                  <p className="text-[12.5px] text-[#64748B]">
-                    Belum ada komentar. Jadilah yang pertama bertanya!
-                  </p>
+                  <BeaverState compact title="Belum ada komentar"
+                    description={schedule.commentsDisabled ? undefined : 'Jadilah yang pertama bertanya.'} />
                 ) : (
                   <CommentThread scheduleId={scheduleId} comments={schedule.comments} isOwner={schedule.isOwner}
                     onLike={(id, result) => setSchedule(prev => prev && ({

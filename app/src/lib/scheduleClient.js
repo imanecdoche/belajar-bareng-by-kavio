@@ -16,19 +16,21 @@ async function apiFetch(path, options = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Permintaan gagal (${res.status})`);
+    throw Object.assign(new Error('Permintaan jadwal gagal.'), { status: res.status });
   }
   return data;
 }
 
 export async function fetchTeacherSchedules() {
   const data = await apiFetch('/api/schedules', { method: 'GET' });
-  return data.schedules || [];
+  if (!Array.isArray(data?.schedules)) throw new Error('Daftar jadwal tidak valid.');
+  return data.schedules;
 }
 
 export async function fetchPublicSchedules() {
   const data = await apiFetch('/api/schedules/public', { method: 'GET' });
-  return data.schedules || [];
+  if (!Array.isArray(data?.schedules)) throw new Error('Daftar jadwal tidak valid.');
+  return data.schedules;
 }
 
 export async function createScheduledClass(payload) {
@@ -62,6 +64,9 @@ export async function fetchScheduleDetail(id) {
     method: 'GET',
     headers: commentHeaders(),
   });
+  if (!data?.schedule || typeof data.schedule !== 'object' || !data.schedule.id) {
+    throw new Error('Detail jadwal tidak valid.');
+  }
   return data.schedule;
 }
 

@@ -21,7 +21,8 @@ export default function TeacherLoginForm({ onSuccess, onError }) {
       });
       onSuccess?.(data.user);
     } catch (err) {
-      onError?.(err?.message || 'Email atau password salah.');
+      onError?.(err?.status === 401 ? 'Email atau kata sandi salah.' : err?.status === 403
+        ? 'Akun ini tidak memiliki akses pengajar.' : 'Belum bisa masuk. Coba lagi sebentar.');
     } finally {
       setLoading(false);
     }

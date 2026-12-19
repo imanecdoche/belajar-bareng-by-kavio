@@ -1,8 +1,8 @@
+import BeaverState from './BeaverState';
 import { usePageLoading } from './PageTransition';
 import { useState, useEffect, useRef } from 'react';
 import { Search, X, ListFilter, ArrowUpDown, ChevronDown } from 'lucide-react';
 import {
-  CalendarIcon,
   CopyIcon,
   CheckIcon,
   HomeIcon,
@@ -169,7 +169,9 @@ export default function ScheduledClassesPage({
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   usePageLoading(loading);
-  const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [actionError, setActionError] = useState('');
   const [copiedId, setCopiedId] = useState('');
   const [expandedInterestId, setExpandedInterestId] = useState('');
   const [search, setSearch] = useState('');
@@ -189,13 +191,13 @@ export default function ScheduledClassesPage({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setError('');
+    setLoadFailed(false);
     (signedIn ? fetchTeacherSchedules() : fetchPublicSchedules())
       .then(list => { if (active) setSchedules(list); })
-      .catch(err => { if (active) setError(err?.message || 'Gagal memuat daftar kelas terjadwal.'); })
+      .catch(() => { if (active) setLoadFailed(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [signedIn, authUser?.email, authUser?.role]);
+  }, [signedIn, authUser?.email, authUser?.role, attempt]);
 
   const handleCopyLink = async (id) => {
     const url = `${window.location.origin}/jadwal/${id}`;
@@ -225,11 +227,12 @@ export default function ScheduledClassesPage({
   };
 
   const handleDelete = async (id) => {
+    setActionError('');
     try {
       await deleteScheduledClass(id);
       setSchedules((prev) => prev.filter((s) => s.id !== id));
-    } catch (err) {
-      setError(err?.message || 'Gagal menghapus jadwal.');
+    } catch {
+      setActionError('Jadwal belum terhapus. Coba lagi.');
     }
   };
 
@@ -276,12 +279,14 @@ export default function ScheduledClassesPage({
           <h1 className="text-[22px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#121824]">
             Kelas Terjadwal
           </h1>
-          <span aria-live="polite" className="text-[12px] tabular-nums font-semibold text-[#64748B]">
-            {results.length} jadwal
-          </span>
+          {!loading && !loadFailed && (
+            <span aria-live="polite" className="text-[12px] tabular-nums font-semibold text-[#64748B]">
+              {results.length} jadwal
+            </span>
+          )}
         </div>
 
-        {(
+        {!loading && !loadFailed && schedules.length > 0 && (
           <div className="schedule-tools grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_160px_174px] gap-2">
             <div className="schedule-control col-span-2 sm:col-span-1">
               <Search size={17} className="shrink-0 motion-safe:transition-transform" />
@@ -300,28 +305,21 @@ export default function ScheduledClassesPage({
           </div>
         )}
 
+        {actionError && <p role="alert" className="text-sm text-[#B42318]">{actionError}</p>}
         {loading ? (
           <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] text-[13px] text-[#64748B]">
             Memuat kelas terjadwal...
           </div>
-        ) : error ? (
-          <div className="rounded-xl px-4 py-3 text-[13px] font-medium bg-red-500/10 border border-red-500/25 text-[var(--bb-danger)]">
-            {error}
-          </div>
+        ) : loadFailed ? (
+          <BeaverState title="Jadwal belum bisa dimuat" action="Coba lagi" retry
+            onAction={() => setAttempt(value => value + 1)} />
         ) : schedules.length === 0 ? (
-          <div className="bg-white rounded-2xl p-6 border border-[var(--bb-border)] space-y-3 text-left">
-            <div className="flex items-center gap-2.5 text-[#526075]">
-              <CalendarIcon size={18} />
-              <p className="text-[14px] font-semibold text-[#121824]">
-                Belum ada kelas terjadwal
-              </p>
-            </div>
-            <p className="text-[13px] text-[#64748B]">
-              Jadwalkan kelas dari halaman Buat Kelas agar siswa bisa melihat detail dan mendaftar pengingat.
-            </p>
-          </div>
+          <BeaverState title="Belum ada kelas terjadwal"
+            action={canManage ? 'Buat jadwal' : 'Ke beranda'}
+            onAction={() => onNavigate?.(canManage ? '/kelas/server' : '/')} />
         ) : results.length === 0 ? (
-          <p className="py-4 text-[13px] text-[#526075]">Tidak ada jadwal yang cocok.</p>
+          <BeaverState title="Tidak ada jadwal yang cocok" action="Reset filter"
+            onAction={() => { setSearch(''); setPeriod('all'); searchRef.current?.focus(); }} />
         ) : (
           <div className="space-y-3">
             {results.map((item) => {
@@ -457,7 +455,7 @@ export default function ScheduledClassesPage({
           </div>
         )}
       </main>
-      <ScheduleAlertOffer />
+      {!loading && !loadFailed && <ScheduleAlertOffer />}
     </div>
   );
 }

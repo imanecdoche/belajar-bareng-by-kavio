@@ -21,8 +21,8 @@ export default function GoogleSignInButton({ onSuccess, onError }) {
           try {
             const data = await loginWithGoogleCredential(response.credential);
             onSuccess?.(data.user);
-          } catch (err) {
-            onError?.(err?.message || 'Gagal masuk dengan Google.');
+          } catch {
+            onError?.('Belum bisa masuk dengan Google. Coba lagi sebentar.');
           } finally {
             setLoading(false);
           }
