@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 27">
+  <!-- Simple Icons 5.24.0, windows. Gradient and shading added. -->
+  <defs>
+    <radialGradient id="fill" cx="38%" cy="10%" r="95%">
+      <stop stop-color="#71d5ff"/>
+      <stop offset=".54" stop-color="#0096ee"/>
+      <stop offset="1" stop-color="#0052cb"/>
+    </radialGradient>
+    <path id="logo" fill-rule="evenodd" d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
+  </defs>
+  <use href="#logo" fill="#0052cb" y="1"/>
+  <use href="#logo" fill="url(#fill)"/>
+</svg>

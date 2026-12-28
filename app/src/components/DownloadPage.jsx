@@ -1,8 +1,8 @@
+import windowsLogo from './windows.svg';
+import androidLogo from './android.svg';
 import { useMemo, useState } from 'react';
 import BoardStage from './BoardStage';
 import {
-  MonitorIcon,
-  SmartphoneIcon,
   DownloadIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
@@ -1406,7 +1406,7 @@ export default function DownloadPage({ onNavigate, accountMenu }) {
               <div className="bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-8">
                 <div className="space-y-5">
                   <div className="w-12 h-12 rounded-2xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
-                    <MonitorIcon size={22} />
+                    <img src={windowsLogo} width={26} alt="" className="drop-shadow-sm" />
                   </div>
                   <div>
                     <h3 className="text-[21px] font-extrabold tracking-[-0.02em] text-[#121824]">
@@ -1454,7 +1454,7 @@ export default function DownloadPage({ onNavigate, accountMenu }) {
               <div className="bg-[#F4F7FA] rounded-[24px] p-8 flex flex-col justify-between gap-8">
                 <div className="space-y-5">
                   <div className="w-12 h-12 rounded-2xl bg-white text-[#0052FF] flex items-center justify-center shrink-0">
-                    <SmartphoneIcon size={22} />
+                    <img src={androidLogo} width={34} alt="" className="drop-shadow-sm" />
                   </div>
                   <div>
                     <h3 className="text-[21px] font-extrabold tracking-[-0.02em] text-[#121824]">

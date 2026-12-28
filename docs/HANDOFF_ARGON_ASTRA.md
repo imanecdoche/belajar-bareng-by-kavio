@@ -177,6 +177,8 @@ Lihat papan real-time, pinch-to-zoom dan pan, tombol tunjuk, angkat tangan, mic,
 ### Lain-lain
 Landing page marketing (`BrandLandingPage.jsx`) dengan tombol Lihat Jadwal Kelas Gratis di bawah Buka/Masuk Kelas menuju `/jadwal` (daftar publik; alat administrasi khusus pengajar/admin), halaman unduh (Windows dan Android ditandai "Segera Datang"), PWA fullscreen, blokir shortcut browser dan seleksi teks di semua mode.
 
+Kartu aplikasi di `/unduh` memakai SVG Windows 10 dan Android dari Simple Icons dengan gradasi dan bayangan lokal.
+
 Beranda (`BrandLandingPage.jsx`, `brandLanding.css`) menempatkan CTA dan pratinjau kelas di hero. Judul hero dan tujuh judul bagian muncul per kata dengan jeda 75 ms. Judul bagian dan kartu di bawahnya muncul sekali saat masuk layar lewat IntersectionObserver. Konten tetap di DOM agar tata letak, tautan jangkar, dan fokus keyboard tetap bekerja. Preferensi reduced motion menonaktifkan reveal dan animasi demo.
 
 Pratinjau beranda (`LessonPreview.jsx`, `lessonPreview.css`) memasangkan monitor guru dan HP siswa mendatar. Tujuh pasang tangkapan layar di `app/public/class-preview/` berasal dari ServerWorkspace (1440×900) dan ClientWorkspace (896×414) dengan data contoh Simple Present. Panah mengganti pasangan gambar, klik perangkat membuka dialog, klik gambar untuk ukuran asli. Gambar memakai lazy loading. Modul animasi `TeacherScreen.jsx` baru dimuat saat monitor terlihat jika animasi diizinkan. Gambar statis menjadi tampilan awal. Jika UI kelas berubah, ambil ulang PNG dan sesuaikan koordinat animasi.
@@ -290,6 +292,7 @@ Format: `tanggal | commit | oleh | ringkasan | catatan`
 
 | Tanggal | Commit | Oleh | Ringkasan | Catatan |
 | --- | --- | --- | --- | --- |
+| 2026-12-28 | `feat(download): use filled platform logos` | Astra | Logo Windows 10 dan Android pada kartu unduh. | Build dan cap sync Android lolos. Belum diuji visual di perangkat. |
 | 2026-12-28 | `feat(landing): reveal headings word by word` | Astra | Animasi per kata pada judul beranda. | Build dan cap sync Android lolos. Chrome lokal 320 dan 1440 px memeriksa jeda, 390 px memeriksa reduced motion. Belum diuji di HP fisik. |
 | 2026-12-19 | `feat(account): add profile and global account menu` | Astra | Avatar, opsi akun, konfirmasi keluar, profil dan langganan, edit nama tersimpan. | Chrome lokal dan server uji dengan akun buatan menguji menu di halaman publik dan kelas, Buka/Masuk Kelas, izin API, simpan nama dan reload, paket dan masa aktif, serta batal/konfirmasi keluar. Build, pemeriksaan sintaks backend dan sinkronisasi Android lolos. Belum diuji di HP fisik. |
 | 2026-12-19 | `feat(admin): show Beaver on restricted access page` | Astra | Tampilan akses non-admin memakai Beaver dengan gembok dan tautan ke portal. | Chrome 390 dan 1440 px menguji tampilan non-admin dan navigasi. Form login tamu, build, dan sinkronisasi Android lolos. Belum diuji di HP fisik. |
