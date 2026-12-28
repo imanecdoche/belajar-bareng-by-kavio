@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import './brandLanding.css';
 import LessonPreview from './LessonPreview';
 import {
@@ -117,6 +117,15 @@ const OTHER_SUBJECTS = [
   },
 ];
 
+function RevealWords({ children, start = 0 }) {
+  return children.split(' ').map((word, index) => (
+    <Fragment key={index}>
+      {index > 0 && ' '}
+      <span className="brand-word" style={{ '--word-delay': (start + index) * 75 + 'ms' }}>{word}</span>
+    </Fragment>
+  ));
+}
+
 export default function BrandLandingPage({ onNavigate, accountMenu }) {
   const landing = useRef(null);
   useEffect(() => {
@@ -233,8 +242,8 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
             <div className="brand-intro">
               <img data-enter="1" src="/kavio-academy-navy.png" alt="Kavio Academy" className="brand-kavio" />
               <h1>
-                <span className="brand-hero-line"><span>Papan tulis</span></span>{' '}
-                <span className="brand-hero-line"><span>yang hidup.</span></span>
+                <span className="brand-hero-line"><RevealWords>Papan tulis</RevealWords></span>{' '}
+                <span className="brand-hero-line"><RevealWords start={2}>yang hidup.</RevealWords></span>
               </h1>
               <p data-enter="3" className="brand-lede">
                 Mengajar dan belajar di papan tulis real-time. Tulis, gambar, dan kerjakan soal bersama sambil ngobrol dua arah, tanpa kamera.
@@ -270,7 +279,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
                 KENAPA BELAJAR BARENG
               </p>
               <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                <span>Bukan sekadar video call dengan share screen.</span>
+                <RevealWords>Bukan sekadar video call dengan share screen.</RevealWords>
               </h2>
               <p className="text-[15.5px] leading-[1.6] text-[#526075]">
                 Google Meet dan Zoom Meeting dibuat untuk rapat kantor berbasis kamera. Belajar
@@ -343,7 +352,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
                 UNTUK BERBAGAI MATA PELAJARAN
               </p>
               <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                <span>Dioptimalkan untuk Bahasa Inggris, siap untuk pelajaran lainnya.</span>
+                <RevealWords>Dioptimalkan untuk Bahasa Inggris, siap untuk pelajaran lainnya.</RevealWords>
               </h2>
               <p className="text-[15.5px] leading-[1.6] text-[#526075]">
                 Dirancang dari kebutuhan nyata kelas bahasa, namun tetap leluasa untuk menguraikan
@@ -411,7 +420,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
                 DIRANCANG UNTUK MENGAJAR
               </p>
               <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                <span>Semua alat kelas yang benar-benar dipakai.</span>
+                <RevealWords>Semua alat kelas yang benar-benar dipakai.</RevealWords>
               </h2>
             </div>
 
@@ -447,7 +456,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
                 DUA PERAN, SATU RUANG
               </p>
               <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                <span>Pengalaman berbeda untuk guru dan siswa.</span>
+                <RevealWords>Pengalaman berbeda untuk guru dan siswa.</RevealWords>
               </h2>
             </div>
 
@@ -561,7 +570,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
                 PAKET PENGAJAR
               </p>
               <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                <span>Mulai gratis, naik ke Pro saat kelas berkembang.</span>
+                <RevealWords>Mulai gratis, naik ke Pro saat kelas berkembang.</RevealWords>
               </h2>
             </div>
 
@@ -687,7 +696,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
                 HUBUNGI ADMIN
               </p>
               <h2 data-reveal="" className="text-[30px] sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#121824]">
-                <span>Butuh aktivasi Pro, akun pengajar, atau bantuan kelas?</span>
+                <RevealWords>Butuh aktivasi Pro, akun pengajar, atau bantuan kelas?</RevealWords>
               </h2>
               <p className="text-[15.5px] leading-[1.6] text-[#526075]">
                 Tim admin Kavio Academy siap membantu aktivasi paket Pro, pembuatan akun pengajar
@@ -767,7 +776,7 @@ export default function BrandLandingPage({ onNavigate, accountMenu }) {
         <section className="bg-[#0052FF] py-16 sm:py-20">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-6">
             <h2 data-reveal="" className="text-[30px] sm:text-[40px] font-extrabold leading-[1.12] tracking-[-0.03em] text-white">
-              <span>Siap mulai sesi belajar berikutnya?</span>
+              <RevealWords>Siap mulai sesi belajar berikutnya?</RevealWords>
             </h2>
             <p data-reveal="" className="text-[16px] text-[#DBEAFE]">
               Buka ruang kelas sekarang atau masuk menggunakan kode kelas dari pengajar.
